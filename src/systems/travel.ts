@@ -7,7 +7,7 @@ import type { GameState, LocationDef, RouteDef } from '../engine/types';
 import { capacity, packWeight } from './inv';
 import { shortOf } from './npc';
 import { enterScene, trigger } from './scenes';
-import { advance, travelSlow } from './world';
+import { advance, isSnowing, isWet, setMark, travelSlow } from './world';
 
 export function knownLocations(s: GameState): LocationDef[] {
   return LOCATIONS.filter((l) => s.discovered.includes(l.id) && testAll(s, l.if));
@@ -25,6 +25,8 @@ export function travelFactor(s: GameState): number {
   return m;
 }
 export const routeMinutes = (s: GameState, r: RouteDef): number => Math.round((r.min * travelFactor(s)) / 5) * 5;
+/** Under the trees: everything but open roads and the rail line. Untagged routes are forest paths. */
+export const underTrees = (r: RouteDef): boolean => !r.tags?.length || r.tags.some((t) => t !== 'road' && t !== 'rail');
 
 export function depart(s: GameState, locId: string, routeId: string): void {
   const l = LOCATION[locId];
@@ -36,6 +38,7 @@ export function depart(s: GameState, locId: string, routeId: string): void {
   s.cabin.barred = false; delete s.flags['door_barred'];
   feed(s, 'The road', 'h');
   feed(s, `You pull the door to and take ${r.name.toLowerCase()}. ${r.desc}`);
+  if (underTrees(r)) emit({ type: 'sound', id: 'walk' });
   if (s.companion) feed(s, `${shortOf(s, s.companion)} walks a few paces behind.`, 'q');
 }
 
@@ -69,6 +72,7 @@ function arriveHome(s: GameState): void {
   s.stats.mind = clamp(s.stats.mind + (s.fire.heat >= 13 ? 6 : 1) + (lit ? 3 : 0));
   s.director.tension = clamp(s.director.tension - 12);
   if (s.companion) s.companion = null;
+  if (isWet(s.weather) || isSnowing(s.weather)) setMark(s, 'mud');
   emit({ type: 'home' });
 }
 
@@ -90,6 +94,7 @@ export function walkOn(s: GameState): void {
   const r = l.routes.find((x) => x.id === w.route) ?? l.routes[0];
   s.vars[`route:${l.id}`] = l.routes.indexOf(r);
   const per = (r.min / Math.max(1, Math.round(r.min / 40))) * travelFactor(s);
+  if (underTrees(r)) emit({ type: 'sound', id: 'walk' });
   advance(s, per, 'travel');
   if (s.flags['dead'] || s.ended) return;
   w.leg += 1;

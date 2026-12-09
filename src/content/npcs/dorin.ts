@@ -1,7 +1,7 @@
 import type { Encounter, JournalEntry, NpcDef } from '../../engine/types';
 import {
   afterDark, any, bond, bondUp, cue, day, die, dmg, flag, give, goHome, has, hasTag, hurt, later, learn, noflag,
-  note, npc as npcIs, npcTo, remember, residents, season, set, snd, st, take, takeTag, talk, tense, unset,
+  mark, note, npc as npcIs, npcTo, remember, residents, season, set, snd, st, take, takeTag, talk, tense, unset,
 } from '../../engine/dsl';
 
 // Flags: dorin_wounded (leg not yet dressed), dorin_robbed, dorin_left (walked away from),
@@ -212,7 +212,7 @@ export const encounters: Encounter[] = [
             fx: [take('rifle'), npcTo('dorin', 'leave'), tense(-6)] },
           { w: 4,
             text: `The axe comes through the top panel. He looks at you through the split, breathing hard, and something in your face stops him. "Keep it," he says. "It suits you." He goes.`,
-            fx: [dmg('door', -25), npcTo('dorin', 'leave'), st('mind', -8), tense(6)] },
+            fx: [dmg('door', -25), npcTo('dorin', 'leave'), st('mind', -8), tense(6), mark('axe_panel')] },
         ] },
       { label: 'Keep the door barred and wait', risk: 'risky',
         outcomes: [

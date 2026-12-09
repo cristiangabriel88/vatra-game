@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENCOUNTERS } from '../src/content/index';
+import { ENCOUNTERS, LOCATION } from '../src/content/index';
 import { ITEM } from '../src/content/items';
 import { RECIPES } from '../src/content/recipes';
 import { test as cond } from '../src/engine/cond';
@@ -10,7 +10,7 @@ import { clockText, dayOf, newGame, phaseOf, rnd, SAVE_VERSION } from '../src/en
 import * as game from '../src/game';
 import { add, count, countTag } from '../src/systems/inv';
 import { choicesOf, choose, eligible, pickEncounter } from '../src/systems/scenes';
-import { advance } from '../src/systems/world';
+import { advance, warmthStep } from '../src/systems/world';
 
 const fresh = (seed = 7) => { const s = newGame(seed, 'forgiving'); game.begin(s); return s; };
 
@@ -149,5 +149,251 @@ describe('determinism', () => {
     expect(xs).toEqual(ys);
     const mean = xs.reduce((p, c) => p + c, 0) / xs.length;
     expect(mean).toBeGreaterThan(0.4); expect(mean).toBeLessThan(0.6);
+  });
+});
+
+// ------------------------------------------------------------- the picture
+import { classOf, deriveCabin, signature, stageOf } from '../src/scene/derive';
+import { toggleCabinLight } from '../src/game';
+import { move } from '../src/systems/inv';
+import { MARKS } from '../src/content/marks';
+import { fadeMarks, mendMarks } from '../src/systems/world';
+
+describe('the cabin picture follows the state', () => {
+  const home = (): ReturnType<typeof newGame> => { const s = newGame(7, 'forgiving'); s.flags['stoked'] = true; return s; };
+
+  it('shows what is stored in the cabin and not what is carried', () => {
+    const s = home();
+    s.stash = []; s.pack.push({ id: 'birch_log', n: 4 });
+    expect(deriveCabin(s).piles).toHaveLength(0);
+    move(s, 'pack', s.pack.findIndex((x) => x.id === 'birch_log'), 4);
+    const piles = deriveCabin(s).piles;
+    expect(piles).toHaveLength(1);
+    expect(piles[0]).toMatchObject({ cls: 'logs', n: 4, stage: 2 });
+    move(s, 'stash', 0, 4);
+    expect(deriveCabin(s).piles).toHaveLength(0);
+  });
+
+  it('grows and shrinks the woodpile with the real count', () => {
+    expect([0, 1, 2, 3, 5, 6, 10, 11, 20, 21].map(stageOf)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4, 5]);
+    const s = home();
+    s.stash = [{ id: 'oak_log', n: 12 }];
+    const before = signature(deriveCabin(s));
+    s.stash[0].n = 2;
+    const m = deriveCabin(s);
+    expect(m.piles[0].stage).toBe(1);
+    expect(signature(m)).not.toBe(before);
+    expect(classOf('twigs')).toBe('kindling');
+    expect(classOf('newspaper')).toBe('paper');
+    expect(classOf('hatchet')).toBeNull();
+  });
+
+  it('lights a lamp left in the cabin apart from the fire, and it burns down', () => {
+    const s = home();
+    s.fire.heat = 0;
+    s.stash.push({ id: 'oil_lamp', n: 1, c: 2 }, { id: 'matches', n: 3 });
+    expect(deriveCabin(s).lamps[0]).toMatchObject({ id: 'oil_lamp', lit: false });
+    toggleCabinLight(s, 'oil_lamp');
+    expect(deriveCabin(s).lamps[0].lit).toBe(true);
+    toggleCabinLight(s, 'oil_lamp');
+    expect(deriveCabin(s).lamps[0].lit).toBe(false);
+    toggleCabinLight(s, 'oil_lamp');
+    advance(s, 600);
+    expect(deriveCabin(s).lamps[0].lit).toBe(false);
+    expect(s.cabin.lights['oil_lamp']).toBeUndefined();
+  });
+
+  it('a lamp taken into the pack is no longer a light in the room', () => {
+    const s = home();
+    s.stash.push({ id: 'storm_lamp', n: 1, c: 90 }, { id: 'matches', n: 3 });
+    toggleCabinLight(s, 'storm_lamp');
+    move(s, 'stash', s.stash.findIndex((x) => x.id === 'storm_lamp'), 1);
+    expect(deriveCabin(s).lamps).toHaveLength(0);
+    expect(s.cabin.lights['storm_lamp']).toBeUndefined();
+  });
+
+  it('shows the bar, displayed things and nothing of yours in another building', () => {
+    const s = home();
+    s.cabin.barred = true; s.cabin.placed = ['clock'];
+    expect(deriveCabin(s)).toMatchObject({ barred: true, placed: ['clock'], home: true });
+    s.where = { at: 'loc', loc: 'halt' };
+    expect(deriveCabin(s)).toMatchObject({ home: false, barred: false, placed: [], piles: [] });
+  });
+
+  it('survives a save, and repairs a save from before lamps and marks', () => {
+    const s = home();
+    s.cabin.lights['candle'] = true; s.cabin.marks.push({ id: 'mud', day: 2 });
+    const back = unpack(pack(s))!;
+    expect(back.cabin.lights).toEqual({ candle: true });
+    expect(back.cabin.marks).toEqual([{ id: 'mud', day: 2 }]);
+    const old = JSON.parse(JSON.stringify(s)); delete old.cabin.lights; delete old.cabin.marks;
+    const fixed = migrate(old)!;
+    expect(fixed.cabin.lights).toEqual({});
+    expect(fixed.cabin.marks).toEqual([]);
+  });
+
+  it('keeps other things left in the room, merged by kind, with their wear', () => {
+    const s = home();
+    s.stash = [{ id: 'canned_beans', n: 2 }, { id: 'canned_beans', n: 1 }, { id: 'axe', n: 1, c: 20 }, { id: 'damp_branches', n: 3 }];
+    const m = deriveCabin(s);
+    expect(m.stored).toEqual(expect.arrayContaining([{ id: 'canned_beans', n: 3, c: 100 }, { id: 'axe', n: 1, c: 20 }]));
+    expect(m.rack).toEqual([]);
+    s.cabin.upgrades.push('hearth_rack');
+    expect(deriveCabin(s).rack).toEqual([{ id: 'damp_branches', n: 3 }]);
+  });
+
+  it('shows residents unless they are out at their work by day, and the guests of the day', () => {
+    const s = home();
+    s.npcs = { bogdan: { status: 'home', job: 'wood', bond: 3, mem: [], since: 0, hungry: 0 }, ilinca: { status: 'home', job: 'mend', bond: 3, mem: [], since: 0, hungry: 0 }, vasile: { status: 'met', job: 'rest', bond: 1, mem: [], since: 0, hungry: 0 } };
+    s.t = 2 * 1440 + 11 * 60;
+    expect(deriveCabin(s).people.map((p) => p.id)).toEqual(['ilinca']);
+    s.t = 2 * 1440 + 20 * 60;
+    expect(deriveCabin(s).people.map((p) => p.id)).toEqual(['bogdan', 'ilinca']);
+    s.vars['guest:vasile'] = dayOf(s);
+    expect(deriveCabin(s).people.map((p) => p.id)).toEqual(['bogdan', 'ilinca', 'vasile']);
+    expect(deriveCabin(s).household).toEqual(['bogdan', 'ilinca']);
+  });
+
+  it('leaves traces that fade, are cleaned away, or go when the part is mended', () => {
+    const s = home();
+    apply(s, [{ t: 'mark', id: 'mud', on: true }, { t: 'mark', id: 'pane_resin', on: true }, { t: 'mark', id: 'burn', on: true }]);
+    expect(deriveCabin(s).marks).toEqual(['mud', 'pane_resin', 'burn']);
+    expect(game.marksToClean(s).map((x) => x.id)).toEqual(['mud']);
+    game.cleanMark(s, 'mud');
+    expect(deriveCabin(s).marks).toEqual(['pane_resin', 'burn']);
+    apply(s, [{ t: 'mark', id: 'mud', on: true }]);
+    s.t += 2 * 1440; fadeMarks(s);
+    expect(deriveCabin(s).marks).toEqual(['pane_resin', 'burn']);
+    s.cabin.parts.windows = 50; mendMarks(s, 'windows');
+    expect(deriveCabin(s).marks).toContain('pane_resin');
+    s.cabin.parts.windows = 80; mendMarks(s, 'windows');
+    expect(deriveCabin(s).marks).toEqual(['burn']);
+    apply(s, [{ t: 'mark', id: 'burn', on: false }]);
+    expect(deriveCabin(s).marks).toEqual([]);
+  });
+
+  it('every trace the content leaves is one the picture knows', () => {
+    const seen = new Set<string>();
+    const walk = (x: unknown): void => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { const o = x as Record<string, unknown>; if (o.t === 'mark') seen.add(String(o.id)); Object.values(o).forEach(walk); } };
+    walk(ENCOUNTERS);
+    expect(seen.size).toBeGreaterThan(10);
+    for (const id of seen) expect(MARKS[id], id).toBeDefined();
+  });
+});
+
+// ------------------------------------------------------------- out of doors
+import { INDOOR, deriveOut, outSignature, sunAt, viewOf } from '../src/scene/outdoor';
+import type { GameState } from '../src/engine/types';
+
+describe('the outdoor picture follows the state', () => {
+  const put = (s: GameState, where: GameState['where']): GameState => { s.where = where; s.scene = null; return s; };
+  const way = (tag: string, not: string[] = []): GameState['where'] => {
+    for (const l of Object.values(LOCATION)) for (const r of l.routes) if (r.tags?.includes(tag) && !not.some((x) => r.tags?.includes(x))) return { at: 'travel', to: l.id, route: r.id, leg: 1, legs: 3, back: false };
+    throw new Error(`no route tagged ${tag}`);
+  };
+
+  it('paints the place you are at, and the country between places by the kind of way', () => {
+    const s = newGame(7, 'forgiving');
+    expect(viewOf(put(s, { at: 'loc', loc: 'weir' })).view).toBe('weir');
+    expect(viewOf(put(s, { at: 'loc', loc: 'blind' })).view).toBe('blind');
+    expect(viewOf(put(s, way('rail'))).view).toBe('line');
+    expect(viewOf(put(s, way('water', ['rail']))).view).toBe('stream');
+    expect(viewOf(put(s, { at: 'cabin' })).kind).toBe('cabin');
+    // rooms and the ground underneath are not painted as open country
+    for (const loc of ['tunnel', 'mine', 'train']) expect(INDOOR).toContain(viewOf(put(s, { at: 'loc', loc })).kind);
+  });
+
+  it('shows the yard only from your own cabin, and only what has been built or found there', () => {
+    const s = put(newGame(7, 'forgiving'), { at: 'cabin' });
+    expect(deriveOut(s).yard).toBeNull();
+    s.cabin.upgrades = [];
+    expect(deriveOut(s, true).yard).toEqual({ ups: [], marks: [], well: false });
+    s.cabin.upgrades = ['chopping_block', 'woodshed_roof']; s.flags['found_well'] = true;
+    s.cabin.marks = [{ id: 'sill_smudges', day: 1 }];
+    expect(deriveOut(s, true).yard).toEqual({ ups: ['chopping_block', 'woodshed_roof'], marks: ['sill_smudges'], well: true });
+  });
+
+  it('puts smoke at a chimney and light in a window only where a hearth has been lit', () => {
+    const s = put(newGame(7, 'forgiving'), { at: 'loc', loc: 'weir' });
+    expect(deriveOut(s).hearth).toBe(false);
+    s.flags['hearth_weir'] = true;
+    expect(deriveOut(s).hearth).toBe(true);
+    put(s, { at: 'loc', loc: 'farm' });
+    expect(deriveOut(s).hearth).toBe(false);
+  });
+
+  it('lays snow and strips the leaves with the season and the weather', () => {
+    const s = put(newGame(7, 'forgiving'), { at: 'loc', loc: 'weir' });
+    s.weather = 'clear';
+    const autumn = deriveOut(s);
+    expect(autumn.snow).toBe(0);
+    expect(autumn.leaves).toBeGreaterThan(0.5);
+    s.weather = 'blizzard';
+    expect(deriveOut(s)).toMatchObject({ snow: 1, ice: true });
+    s.weather = 'downpour';
+    expect(deriveOut(s).flood).toBe(true);
+  });
+
+  it('repaints when something painted changes, not with the hour or the rain', () => {
+    const s = put(newGame(7, 'forgiving'), { at: 'loc', loc: 'halt' });
+    s.weather = 'clear';
+    const a = outSignature(deriveOut(s));
+    s.t += 5 * 60; s.weather = 'rain';
+    expect(outSignature(deriveOut(s))).toBe(a);
+    s.flags['signal_fixed'] = true;
+    expect(outSignature(deriveOut(s))).not.toBe(a);
+  });
+
+  it('the sun is up by day and under the horizon at night', () => {
+    expect(sunAt(12).e).toBeGreaterThan(0.4);
+    expect(sunAt(2).e).toBeLessThan(0);
+    expect(sunAt(22).e).toBeLessThan(0);
+    expect(sunAt(9).t).toBeLessThan(sunAt(15).t);
+  });
+});
+
+describe('warmth', () => {
+  const cold =(heat: number) => { const s = fresh(); s.fire.heat = heat; s.fire.fuel = []; s.stats.warmth = 60; return s; };
+
+  it('runs out steadily at home with no fire, or only embers', () => {
+    for (const heat of [0, 9]) {
+      const s = cold(heat);
+      advance(s, 60);
+      expect(s.stats.warmth, `heat ${heat}`).toBeLessThan(59);
+    }
+  });
+
+  it('climbs by a burning fire, but a low one cannot make you warm', () => {
+    const s = fresh();
+    s.fire.heat = 60; s.fire.fuel = [{ id: 'oak_log', left: 999, total: 999 }]; s.stats.warmth = 30;
+    advance(s, 60);
+    expect(s.stats.warmth).toBeGreaterThan(36);
+    const low = fresh();
+    low.fire.heat = 15; low.fire.fuel = []; low.stats.warmth = 80;
+    advance(low, 60);
+    expect(low.stats.warmth).toBeLessThan(80);
+  });
+
+  it('falls outside and on the road, and less while you work', () => {
+    const s = cold(60);
+    s.flags['outdoors'] = true;
+    expect(warmthStep(s, 'idle')).toBeLessThan(0);
+    expect(warmthStep(s, 'work')).toBeLessThan(0);
+    expect(warmthStep(s, 'work')).toBeGreaterThan(warmthStep(s, 'idle'));
+    delete s.flags['outdoors'];
+    s.where = { at: 'travel', to: 'village', route: 'cart_road', leg: 0, legs: 3, back: false };
+    expect(warmthStep(s, 'travel')).toBeLessThan(0);
+    expect(warmthStep(s, 'travel')).toBeGreaterThan(warmthStep(s, 'idle'));
+  });
+
+  it('asleep, the bed keeps your heat, and the morning says so', () => {
+    const s = fresh();
+    advance(s, 10 * 60); // morning: no night visitors to break the sleep
+    s.fire.heat = 0; s.fire.fuel = []; s.stats.warmth = 60; s.scene = null;
+    expect(warmthStep(s, 'sleep')).toBeGreaterThan(warmthStep(s, 'idle'));
+    add(s, 'blanket', 1, { quiet: true, to: 'stash' });
+    game.sleep(s, 120);
+    expect(s.stats.warmth).toBeGreaterThan(55);
+    expect(s.feed[s.feed.length - 1].s).toMatch(/the bed was warm/);
   });
 });

@@ -220,7 +220,7 @@ export const encounters: Encounter[] = [
     onEnter: [snd('voice')],
     choices: [
       { label: 'Listen to the end', time: 10,
-        text: '"Eight is—" and the count, and then: "Nine is—" A scrape. Someone has taken the microphone away. A door shuts, quite gently, in a room far off.',
+        text: '"Eight is..." and the count, and then: "Nine is..." A scrape. Someone has taken the microphone away. A door shuts, quite gently, in a room far off.',
         fx: [inc('radio'), set('know_hearth_houses'), note('nine_hearths'), note('radio_child'), st('mind', -3), tense(4)] },
       { label: 'Turn it off before nine',
         text: 'You stop it at seven. You sit looking at your own fireplace, which is lit, and wondering what number it would be given.',
@@ -250,10 +250,10 @@ export const encounters: Encounter[] = [
     onEnter: [snd('voice'), tense(6)],
     choices: [
       { label: '"This is the cabin."',
-        text: '"Cabin." A long breath. "Good. We thought that fire was out. Keep it—" The spring runs down mid-word. Crank as you may, there is only hiss after.',
+        text: '"Cabin." A long breath. "Good. We thought that fire was out. Keep it..." The spring runs down mid-word. Crank as you may, there is only hiss after.',
         fx: [inc('radio'), set('radio_contact'), note('radio_contact'), st('mind', 5), tense(4)] },
       { label: '"Who are you?"',
-        text: '"Tower. No." A pause, as if checking. "Not the tower now. Who is—" The voice thins out. You are left with the question you asked.',
+        text: '"Tower. No." A pause, as if checking. "Not the tower now. Who is..." The voice thins out. You are left with the question you asked.',
         fx: [inc('radio'), set('radio_contact'), note('radio_contact'), st('mind', -3), tense(5)] },
       { label: 'Say nothing. Turn it off',
         text: '"Say again," it asks, patient, fainter. You hold the crank still until the dial goes dark. You were told once not to answer. You cannot remember by whom.',

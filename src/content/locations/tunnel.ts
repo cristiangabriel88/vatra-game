@@ -28,7 +28,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Read the date stone', once: true, time: 5,
-          text: `Above the keystone: TUNEL Nr. 4 — 1896 — 900 m. Below, smaller, cut by a different hand: nine crosses in a row. Men who did not come out, or something else counted.`,
+          text: `Above the keystone: TUNEL Nr. 4, 1896, 900 m. Below, smaller, cut by a different hand: nine crosses in a row. Men who did not come out, or something else counted.`,
           fx: [note('tunnel_date')],
         },
         {

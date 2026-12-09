@@ -1,7 +1,7 @@
 import type { Encounter, JournalEntry, NpcDef } from '../../engine/types';
 import {
   all, any, at, bond, bondUp, flag, give, inc, learn, noflag, note, npc as npcIs, npcTo, remember,
-  season, set, snd, st, tense, v,
+  mark, season, set, snd, st, tense, v,
 } from '../../engine/dsl';
 
 // Flags: petra_name_given / _refused / _false (the roll-call), petra_knows_you, petra_told_house,
@@ -185,6 +185,7 @@ export const encounters: Encounter[] = [
 
   { id: 'petra.chalk', trig: 'cabin', cat: 'quiet', beats: ['comfort'], w: 3, once: true,
     when: [npcIs('petra', 'home')],
+    onEnter: [mark('chalk')],
     text: [
       { if: [npcIs('tudora', 'home')], t: `Petra has chalked the alphabet along the stone above the fireplace. Matei sits under it with a slate, tongue out, making a B. "Stomach to the right," she says. "A B faces the future."` },
       { t: `Petra has chalked the alphabet along the stone above the fireplace, for nobody. She stands back with her head on one side. "A room should have something to read in it."` },

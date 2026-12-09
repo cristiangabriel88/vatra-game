@@ -1,23 +1,20 @@
 // The picture above the text: a layered Canvas 2D scene that follows the game state.
 import { LOCATION, SCENES } from '../content/index';
-import { on } from '../engine/bus';
 import { hourOf, seasonOf } from '../engine/state';
 import type { GameState, SceneKind, Weather } from '../engine/types';
 import { ITEM } from '../content/items';
 import { carriedLight, reach } from '../systems/inv';
+import { C, cueT, env } from './cues';
 
 type RGB = [number, number, number];
-interface View {
+export interface View {
   kind: SceneKind; inside: boolean; day: number; glow: number; wx: Weather; heat: number; color: string; banked: boolean;
   ups: Set<string>; people: number; placed: number; mind: number; snow: boolean; lamp: boolean; barred: boolean; ash: boolean; light: boolean; stoked: boolean; hour: number; wood: number; logs: number;
 }
-interface Cue { id: string; t0: number; dur: number; seed: number }
 
 let cv: HTMLCanvasElement, ctx: CanvasRenderingContext2D;
 let W = 0, H = 0, motion = true, now = 0, last = 0, dt = 0.016;
 let view: View | null = null;
-let cues: Cue[] = [];
-let flash = 0;
 const embers: { x: number; y: number; vx: number; vy: number; life: number; s: number }[] = [];
 let grain: HTMLCanvasElement | null = null;
 
@@ -27,41 +24,25 @@ const css = (c: RGB, a = 1): string => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0}
 const cl = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x));
 const INSIDE: SceneKind[] = ['cabin', 'cellar', 'tunnel', 'mine', 'train'];
 
-export function initScene(canvas: HTMLCanvasElement): void {
-  cv = canvas;
+/** The old 2D painter now works off-screen: the scene engine asks it for the view through a window, and for places not yet converted. */
+export function legacyInit(): void {
+  cv = document.createElement('canvas');
   ctx = cv.getContext('2d')!;
-  const fit = (): void => {
-    const r = cv.getBoundingClientRect();
-    const d = Math.min(2, window.devicePixelRatio || 1);
-    W = Math.max(320, Math.round(r.width * d)); H = Math.max(120, Math.round(r.height * d));
-    cv.width = W; cv.height = H;
-  };
-  fit();
-  new ResizeObserver(fit).observe(cv);
-  window.addEventListener('resize', fit);
   grain = document.createElement('canvas');
   grain.width = grain.height = 160;
   const g = grain.getContext('2d')!;
   const im = g.createImageData(160, 160);
   for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 22; }
   g.putImageData(im, 0, 0);
-  on((e) => { if (e.type === 'cue') sceneCue(e.id); });
-  const loop = (ts: number): void => {
-    requestAnimationFrame(loop);
-    if (document.hidden || !view) return;
-    if (!motion && ts - last < 400) return;
-    dt = Math.min(0.05, Math.max(0.001, (ts - last) / 1000));
-    last = ts; now = ts / 1000;
-    try { draw(); } catch (err) { console.error(err); }
-  };
-  requestAnimationFrame(loop);
 }
-export const sceneMotion = (m: boolean): void => { motion = m; };
-export function sceneCue(id: string): void {
-  if (id === 'flash') { flash = 1; return; }
-  const dur: Record<string, number> = { figure: 7, eyes: 5, stag: 8, knock: 1.4, moths: 10, shadow: 3, bluefire: 9, lightfar: 8, shake: 0.7 };
-  cues.push({ id, t0: performance.now() / 1000, dur: dur[id] ?? 4, seed: Math.random() });
+/** A whole frame of a place the new engine does not paint yet. */
+export function legacyFrame(w: number, h: number, t: number, step: number, m: boolean): HTMLCanvasElement {
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  W = w; H = h; now = t; dt = step; motion = m;
+  if (view) draw();
+  return cv;
 }
+export const legacyView = (): View | null => view;
 
 export function sceneUpdate(s: GameState): void {
   const sc = s.scene ? SCENES[s.scene] : null;
@@ -93,12 +74,9 @@ export function sceneUpdate(s: GameState): void {
 
 // ------------------------------------------------------------------ drawing
 interface R { x: number; y: number; w: number; h: number }
-const cueT = (id: string): Cue | undefined => cues.find((c) => c.id === id);
-const env = (c: Cue): number => { const p = (now - c.t0) / c.dur; return cl(Math.min(p * 5, (1 - p) * 4)); };
 
 function draw(): void {
   const v = view!;
-  cues = cues.filter((c) => now - c.t0 < c.dur);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const sh = cueT('shake') ?? cueT('knock');
   if (sh && motion) {
@@ -137,7 +115,7 @@ function draw(): void {
     for (let x = -ox; x < W; x += 160) for (let y = -oy; y < H; y += 160) ctx.drawImage(grain, x, y);
     ctx.globalAlpha = 1;
   }
-  if (flash > 0.01) { ctx.fillStyle = `rgba(215,225,235,${flash * 0.7})`; ctx.fillRect(0, 0, W, H); flash *= Math.pow(0.8, dt * 30); }
+  if (C.flash > 0.01) { ctx.fillStyle = `rgba(215,225,235,${C.flash * 0.7})`; ctx.fillRect(0, 0, W, H); }
 }
 
 function fir(x: number, base: number, hgt: number, wid: number): void {
@@ -162,7 +140,7 @@ function outside(v: View, r: R, kind: SceneKind): void {
   const sky = ctx.createLinearGradient(0, 0, 0, h * 0.8);
   sky.addColorStop(0, css(top)); sky.addColorStop(1, css(bot));
   ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
-  if (storming(v) && motion && Math.random() < 0.18 * dt) { flash = 1; }
+  if (storming(v) && motion && Math.random() < 0.18 * dt) { C.flash = 1; }
 
   // stars and moon
   if (d < 0.3 && (v.wx === 'clear' || v.wx === 'frost' || v.wx === 'still' || kind === 'void')) {

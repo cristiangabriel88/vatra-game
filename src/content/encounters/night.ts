@@ -2,7 +2,7 @@
 import type { Encounter, JournalEntry } from '../../engine/types';
 import {
   any, not, flag, noflag, v, has, hasTag, wx, season, day, up, fire, residents, lowMind,
-  give, take, takeTag, st, set, inc, hurt, note, tense, dmg, later, snd, cue, fireAdd,
+  give, take, takeTag, st, set, inc, hurt, note, tense, dmg, later, snd, cue, fireAdd, mark,
 } from '../../engine/dsl';
 
 export const encounters: Encounter[] = [
@@ -53,7 +53,7 @@ export const encounters: Encounter[] = [
             outcomes: [
               { w: 5, mods: [{ if: [flag('ash_line_laid')], mul: 0.3 }, { if: [flag('door_barred')], mul: 0.6 }],
                 text: 'Nobody. But the cold does not stay on the porch. It goes past you at hip height, unhurried, like a guest who knows the house. In the morning something small is gone from the shelf.',
-                fx: [st('mind', -9), takeTag('cup'), tense(8), later('night.knocks_return', 3)] },
+                fx: [st('mind', -9), takeTag('cup'), tense(8), mark('dust_ring'), later('night.knocks_return', 3)] },
               { w: 3,
                 text: 'Nobody. The fire leans toward the open door until you shut it. You stand a while with your back against the wood.',
                 fx: [st('mind', -4), fireAdd(-5)] },
@@ -134,7 +134,7 @@ export const encounters: Encounter[] = [
             outcomes: [
               { w: 5, mods: [{ if: [flag('ash_line_laid')], mul: 0.4 }, { if: [fire('>=', 30)], mul: 0.6 }],
                 text: 'Empty of anything but jars. Every jar has been turned so its label faces the back. Cold spills over your feet and across the floor. By morning a small thing is missing.',
-                fx: [st('mind', -10), takeTag('cup'), tense(8), later('night.knocks_return', 3)] },
+                fx: [st('mind', -10), takeTag('cup'), tense(8), mark('jars_turned'), later('night.knocks_return', 3)] },
               { w: 3, mods: [{ if: [fire('>=', 30)], mul: 1.5 }],
                 text: 'Jars, and a smell of wet stone. The firelight reaches in and finds the back board where it should be. You peg the door and sit down hard.',
                 fx: [st('mind', -4)] },
@@ -398,7 +398,7 @@ export const encounters: Encounter[] = [
             fx: [st('mind', 1), tense(-4)] },
           { w: 2, mods: [{ if: [fire('>=', 30)], mul: 0.5 }, { if: [flag('door_barred')], mul: 0.6 }],
             text: 'Nobody. The room is cold and smells of outdoors. The front door is shut. The chair by the fireplace is turned to face the bedroom.',
-            fx: [st('mind', -7), tense(5)] },
+            fx: [st('mind', -7), tense(5), mark('chair_turned')] },
         ],
       },
       {
@@ -450,7 +450,7 @@ export const encounters: Encounter[] = [
       {
         label: 'Leave it', time: 30,
         text: 'It works its way down to just above the chimney flap and stays there, shifting now and then, until the birds start. In the morning there is soot on the fireplace stone and nothing else.',
-        fx: [st('rest', -5), st('mind', -2), dmg('chimney', -2)],
+        fx: [st('rest', -5), st('mind', -2), dmg('chimney', -2), mark('soot')],
       },
     ],
   },
@@ -518,7 +518,7 @@ export const encounters: Encounter[] = [
             fx: [st('mind', -3), set('night_wall_leaned'), note('night_wall')] },
           { w: 4,
             text: 'The weight shifts. The whole wall leans in a thumb\'s width; moss falls out of the gaps; a shelf empties itself. Then it settles again, heavier, as if making a point.',
-            fx: [dmg('walls', -8), st('mind', -7), tense(6), set('night_wall_leaned'), note('night_wall')] },
+            fx: [dmg('walls', -8), st('mind', -7), tense(6), set('night_wall_leaned'), note('night_wall'), mark('moss')] },
         ],
       },
     ],
@@ -652,7 +652,7 @@ export const encounters: Encounter[] = [
             fx: [st('rest', -4)] },
           { w: 2,
             text: 'A crack like a shot. Snow sifts down through a new gap onto the foot of the bed. The beam has held. A roof beam has not.',
-            fx: [snd('crack'), dmg('roof', -8), st('warmth', -5), st('mind', -3), st('rest', -6)] },
+            fx: [snd('crack'), dmg('roof', -8), st('warmth', -5), st('mind', -3), st('rest', -6), mark('snow_bed')] },
         ],
       },
     ],

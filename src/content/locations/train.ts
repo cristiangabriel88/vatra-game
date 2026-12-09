@@ -232,7 +232,7 @@ export const location: LocationDef = {
     {
       id: 'train.briefcase',
       title: 'Berth nine',
-      text: `A grey fibre briefcase stands on the made-up berth, straps buckled. A stencil on the lid: S.C.A. «ECOU» — INV. 0217. The bed has not been slept in. The window is unlatched.`,
+      text: `A grey fibre briefcase stands on the made-up berth, straps buckled. A stencil on the lid: S.C.A. «ECOU», INV. 0217. The bed has not been slept in. The window is unlatched.`,
       choices: [
         {
           label: 'Unbuckle it and read the papers', once: true, time: 25,

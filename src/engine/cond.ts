@@ -26,7 +26,7 @@ export function isDark(s: GameState): boolean {
   const p = phaseOf(s);
   const night = p === 'night' || p === 'evening' || (p === 'dusk' && s.weather !== 'clear');
   if (!night) return false;
-  if (atCabin(s)) return s.fire.heat < 13 && !carriedLight(s) && !s.cabin.windowLamp;
+  if (atCabin(s)) return s.fire.heat < 13 && !carriedLight(s) && !s.cabin.windowLamp && !s.stash.some((x) => s.cabin.lights?.[x.id] && (x.c ?? 0) > 0);
   return !carriedLight(s);
 }
 

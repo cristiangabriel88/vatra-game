@@ -31,7 +31,7 @@ export const HUB: Scene = {
       fx: [give('rucksack'), give('blanket'), unlock('inventory')],
     },
     {
-      label: 'Look out of the window', if: [feature('room')], time: 2,
+      label: 'Look out of the window', at: 'window', if: [feature('room')], time: 2,
       text: [
         { if: [phase('night', 'evening'), wx('rain', 'downpour', 'drizzle', 'storm')], t: 'Rain crawls down the glass. Beyond it, the dark has the weight of a standing crowd. That is only trees.' },
         { if: [phase('night', 'evening'), wx('still')], t: 'Nothing moves. Not a needle. The trees stand in the clearing\'s edge like people who have stopped talking because you came in.' },
@@ -91,7 +91,7 @@ export const HUB: Scene = {
 
     // -------------------------------------------------------------- small acts
     {
-      label: 'Cut a notch for the day', if: [has('folding_knife'), noflag('notched_today'), feature('time')], time: 2,
+      label: 'Cut a notch for the day', at: 'door', if: [has('folding_knife'), noflag('notched_today'), feature('time')], time: 2,
       text: [
         { if: [flag('deathmark')], t: 'You cut today\'s notch in the doorframe beside the others. One of the others is deeper than you cut them.' },
         { t: 'You cut a notch in the doorframe. It is a small thing to do against a forest, but it is yours.' },
@@ -117,7 +117,7 @@ export const HUB: Scene = {
 
     // ----------------------------------------------------------------- the pull
     {
-      label: 'Open the door and walk into the trees', risk: 'desperate',
+      label: 'Open the door and walk into the trees', at: 'door', risk: 'desperate',
       if: [fire('==', 0), phase('night'), day('>=', 4), any(stat('mind', '<', 45), flag('know_walked'))],
       text: 'Your hand is on the latch. It is not cold. Out there the dark is not empty; it is patient.',
       goto: 'story.walk',
@@ -125,7 +125,7 @@ export const HUB: Scene = {
 
     // -------------------------------------------------------------- reminders
     {
-      label: 'Sit by the fire and do nothing', if: [fire('>=', 30), phase('evening', 'night'), not(season('thaw'))], time: 30,
+      label: 'Sit by the fire and do nothing', at: 'fire', if: [fire('>=', 30), phase('evening', 'night'), not(season('thaw'))], time: 30,
       text: [
         { if: [stat('mind', '<', 35)], t: 'You watch the flames until they are only flames again. It takes a while.' },
         { if: [wx('rain', 'downpour', 'storm')], t: 'Rain on the roof tiles, fire in the grate, and you between them. For half an hour that is the whole of the world, and it is enough.' },

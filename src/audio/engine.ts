@@ -1,4 +1,4 @@
-// Sound: recorded fire, rain and floorboards (src/audio/sounds, made by tools/sounds.ts), with synthesized wind,
+// Sound: recorded fire, rain, floorboards and footsteps (src/audio/sounds, made by tools/sounds.ts), with synthesized wind,
 // a low drone, a sparse music box and one-shot events. Until a recording has loaded, or if the browser cannot
 // decode it, its synthesized stand-in plays instead.
 import { on } from '../engine/bus';
@@ -9,6 +9,7 @@ import creakUrl from './sounds/creak.ogg?url';
 import fireUrl from './sounds/fire.ogg?url';
 import rainForestUrl from './sounds/rain-forest.ogg?url';
 import rainRoofUrl from './sounds/rain-roof.ogg?url';
+import walkUrl from './sounds/steps-forest.ogg?url';
 
 let ac: AudioContext | null = null;
 let master: GainNode, amb: GainNode, mus: GainNode, sfx: GainNode;
@@ -20,9 +21,9 @@ let mood = { fire: 0, comfort: 0, tension: 0, inside: true, thunder: false, stil
 let nextNote = 0, nextCrackle = 0, nextThunder = 0, nextCreak = 0;
 
 // ---- recordings
-type LoopId = Exclude<SoundId, 'creak'>;
+type LoopId = Exclude<SoundId, 'creak' | 'walk'>;
 const LOOPS: LoopId[] = ['fire', 'rainForest', 'rainRoof'];
-const URL_OF: Record<SoundId, string> = { fire: fireUrl, rainForest: rainForestUrl, rainRoof: rainRoofUrl, creak: creakUrl };
+const URL_OF: Record<SoundId, string> = { fire: fireUrl, rainForest: rainForestUrl, rainRoof: rainRoofUrl, creak: creakUrl, walk: walkUrl };
 /** Evens out the recordings' own loudness, so equal sliders sound balanced. */
 const TRIM: Record<LoopId, number> = { fire: 1, rainForest: 0.85, rainRoof: 0.3 };
 const buf: Partial<Record<SoundId, AudioBuffer>> = {};
@@ -37,9 +38,9 @@ async function loadSamples(): Promise<void> {
       const data = await (await fetch(URL_OF[id])).arrayBuffer();
       buf[id] = await ac!.decodeAudioData(data);
     } catch { return; } // cannot decode here: the synthesized version stays
-    if (id !== 'creak') {
+    if ((LOOPS as SoundId[]).includes(id)) {
       const src = ac!.createBufferSource(); src.buffer = buf[id]!; src.loop = true;
-      src.connect(level[id]); src.start(0, Math.random() * buf[id]!.duration);
+      src.connect(level[id as LoopId]); src.start(0, Math.random() * buf[id]!.duration);
     }
     if (last) audioUpdate(last);
   }));
@@ -50,6 +51,20 @@ function creak(k: number): void {
   const g = ac!.createGain(); g.gain.value = k * (0.65 + Math.random() * 0.35);
   const p = ac!.createStereoPanner(); p.pan.value = Math.random() * 1.2 - 0.6;
   src.connect(g).connect(p).connect(userVol.creak); src.start(T() + Math.random() * 0.2);
+}
+
+/** Your own steps through leaf litter: a few seconds of the recording from a random point, easing in and out.
+ *  A new stretch cuts the one before short, so quick walking never sounds like two people. */
+let walking: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+function walkSteps(k: number): void {
+  const b = buf.walk!, dur = 6.5, t = T();
+  if (walking) { walking.g.gain.cancelScheduledValues(t); walking.g.gain.setTargetAtTime(0, t, 0.12); walking.src.stop(t + 0.6); }
+  const src = ac!.createBufferSource(); src.buffer = b; src.playbackRate.value = 0.95 + Math.random() * 0.1;
+  const g = ac!.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(k, t + 0.5); g.gain.setValueAtTime(k, t + dur - 1.8); g.gain.linearRampToValueAtTime(0, t + dur);
+  src.connect(g).connect(userVol.walk);
+  src.start(t, Math.random() * Math.max(0, b.duration - dur * 1.1 - 0.5), dur * 1.1 + 0.1);
+  walking = { src, g };
 }
 
 const T = (): number => ac!.currentTime;
@@ -83,7 +98,7 @@ export function audioOn(st: Settings): void {
     const dg = ac.createGain(); dg.gain.value = 0; dg.connect(amb);
     const o = [43.65, 43.9, 65.4].map((fq) => { const x = ac!.createOscillator(); x.type = 'sine'; x.frequency.value = fq; x.connect(dg); x.start(); return x; });
     drone = { g: dg, o };
-    for (const id of SOUND_IDS) { userVol[id] = ac.createGain(); userVol[id].connect(amb); }
+    for (const id of SOUND_IDS) { userVol[id] = ac.createGain(); userVol[id].connect(id === 'walk' ? sfx : amb); }
     walls = ac.createBiquadFilter(); walls.type = 'lowpass'; walls.frequency.value = 16000; walls.Q.value = 0.5; walls.connect(userVol.rainForest);
     for (const id of LOOPS) { level[id] = ac.createGain(); level[id].gain.value = 0; level[id].connect(id === 'rainForest' ? walls : userVol[id]); }
     void loadSamples();
@@ -182,6 +197,10 @@ export function play(id: string, k = 1): void {
     case 'musicbox': [659.25, 587.33, 523.25, 493.88, 440, 523.25, 493.88, 392].forEach((n, i) => tone(n * (i === 6 ? 0.985 : 1), 1.6, 0.11 * k, 'sine', d, 0.003, i * 0.42)); break;
     case 'whistle': tone(1100, 0.9, 0.06 * k, 'sine', d, 0.1, 0, 280); tone(1320, 1.2, 0.05 * k, 'sine', d, 0.1, 1, -400); break;
     case 'steps': for (let i = 0; i < 5; i++) click(0.22 * k, 420, d, 0.09, i * 0.52, 'lowpass'); break;
+    case 'walk': // your own steps on the forest floor; a soft synthesized crunch until the recording is in
+      if (buf.walk) walkSteps(k);
+      else for (let i = 0; i < 8; i++) click(0.1 * k, 800 + Math.random() * 900, userVol.walk, 0.14, i * 0.8 + Math.random() * 0.08);
+      break;
     case 'drip': tone(1500, 0.09, 0.07 * k, 'sine', d, 0.002, 0, 500); break;
     case 'crack': click(0.5 * k, 2200, d, 0.05); click(0.3 * k, 900, d, 0.12, 0.03); break;
     case 'birds': for (let i = 0; i < 7; i++) tone(2400 + Math.random() * 1400, 0.09, 0.03 * k, 'sine', d, 0.01, i * 0.16 + Math.random() * 0.1, 500); break;

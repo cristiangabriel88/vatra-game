@@ -3,7 +3,7 @@ import type { Encounter, JournalEntry } from '../../engine/types';
 import {
   afterDark, any, cue, day, daylight, dmg, fire, fireAdd, fireColor, flag, give, has, hasTag, hurt, inc,
   later, loot, lowMind, noflag, not, note, phase, residents, season, set, setv, snd, st, take, takeTag,
-  tense, time, unset, v, wearTool, wx,
+  tense, time, unset, unmark, mark, v, wearTool, wx,
 } from '../../engine/dsl';
 
 export const journal: JournalEntry[] = [
@@ -107,10 +107,11 @@ export const encounters: Encounter[] = [
     id: 'cabin.helper_asks', title: 'The Empty Cup', trig: 'manual', cat: 'chain', beats: ['curiosity', 'unease'], w: 0, once: true,
     when: [day('>=', 7)],
     text: 'An enamel cup stands on the fireplace stone, empty, its handle turned towards your chair. Beside it, drawn with a finger in the ash: a circle the size of a loaf.',
+    onEnter: [mark('ash_circle')],
     choices: [
       { label: 'Leave bread', needs: [hasTag('bread')], hint: 'Something baked would do. Or something sweet.',
         text: 'You set it in the circle. By morning there is not a crumb, the ash is swept smooth, and the cup is washed and hung on its nail.',
-        fx: [takeTag('bread'), setv('helper', 4), st('mind', 3), later('cabin.helper_who', 4)] },
+        fx: [takeTag('bread'), setv('helper', 4), st('mind', 3), unmark('ash_circle'), later('cabin.helper_who', 4)] },
       { label: 'Fill the cup with milk', if: [has('milk')],
         text: 'It is drunk by morning. The cup is rinsed and hung on its nail. Something has left a thumbprint of cream on the rim, small as a child\'s.',
         fx: [take('milk'), setv('helper', 4), st('mind', 3), later('cabin.helper_who', 4)] },
@@ -149,7 +150,7 @@ export const encounters: Encounter[] = [
           { if: [lowMind()], t: 'You wake at the table. The sharpening stone is wet in your hand and the blade is finished. Across from you the second chair is pulled out, warm, and still rocking slightly.' },
           { t: 'You wake at the table. The sharpening stone is wet in your hand and the blade is finished. You do not remember rising. Across from you the second chair is pulled out, and warm.' },
         ],
-        fx: [setv('helper', 5), st('rest', -10), st('mind', -4), tense(5), set('cabin_helper_seen'), note('cabin_helper')] },
+        fx: [setv('helper', 5), st('rest', -10), st('mind', -4), tense(5), set('cabin_helper_seen'), note('cabin_helper'), mark('chair_pulled')] },
       { label: 'Leave it be',
         text: 'Some work is better unwatched. By the door in the morning: mittens, knitted to your hand exactly, as if it had been measured while you slept.',
         fx: [setv('helper', 5), give('mittens'), st('mind', 6), tense(-4), note('cabin_helper')] },
@@ -283,7 +284,7 @@ export const encounters: Encounter[] = [
       { label: 'Shut it and look at the windowsill', time: 5, outcomes: [
         { w: 3, text: 'Three fir needles on the inner windowsill, laid side by side, points to the room. You sweep them into your palm and do not know where to put them.', fx: [st('mind', -3)] },
         { w: 3, text: 'Nothing. A dead fly, a curl of old paint. The latch is loose on its screw; a gust might do it. A strong gust.', fx: [tense(-3)] },
-        { w: 2, if: [flag('ash_line_laid')], text: 'On the outer windowsill, four smudges where fingers rested. On the inner windowsill, nothing. The ash at the door is unbroken.', fx: [st('mind', -2), tense(-2)] },
+        { w: 2, if: [flag('ash_line_laid')], text: 'On the outer windowsill, four smudges where fingers rested. On the inner windowsill, nothing. The ash at the door is unbroken.', fx: [st('mind', -2), tense(-2), mark('sill_smudges')] },
       ] },
       { label: 'Count your things', time: 20,
         text: [
@@ -300,17 +301,17 @@ export const encounters: Encounter[] = [
     id: 'cabin.photo_falls', title: 'Face Down', trig: 'cabin', cat: 'cabin', beats: ['curiosity', 'unease'], w: 4, once: true,
     when: [day('>=', 2), not(wx('gale', 'storm'))],
     text: 'A framed photograph drops from the wall and lies face down on the boards. The glass has not broken. The nail is still in the wall, straight and firm.',
-    onEnter: [snd('crack')],
+    onEnter: [snd('crack'), mark('photo_down')],
     choices: [
       { label: 'Hang it back',
         text: 'Four people on this porch, squinting. At the edge of the frame lies the shadow of a fifth, standing where the photographer was not.',
-        fx: [st('mind', -1)] },
+        fx: [unmark('photo_down'), st('mind', -1)] },
       { label: 'Look at the back', time: 5,
         text: 'Brown paper, a framer\'s stamp from the town. In pencil: nine small strokes in a row. The last one is circled, twice.',
         fx: [note('cabin_photo_back'), st('mind', 1)] },
       { label: 'Leave it on the floor',
         text: 'You step round it all day. By evening it is on its nail again. You have hung it without deciding to, and cannot remember doing it.',
-        fx: [st('mind', -3)] },
+        fx: [unmark('photo_down'), st('mind', -3)] },
     ],
   },
   {
@@ -329,7 +330,7 @@ export const encounters: Encounter[] = [
       ] },
       { label: 'Pry up a board', risk: 'uncertain', needs: [hasTag('pry')], hint: 'You need something to lever with.', time: 30, outcomes: [
         { w: 5, mods: [{ if: [hasTag('light')], mul: 2 }], text: 'Dry earth, a mouse run, and a cloth bundle someone pushed in here long ago. Whatever moved has gone.', fx: [loot('junk'), give('old_coin', 2), wearTool('pry'), tense(-3)] },
-        { w: 2, text: 'The board comes up all at once and an old nail opens your palm. Below: dry earth, and a long smooth groove in it, leading under the wall.', fx: [hurt('cut'), st('health', -5), wearTool('pry'), tense(3)] },
+        { w: 2, text: 'The board comes up all at once and an old nail opens your palm. Below: dry earth, and a long smooth groove in it, leading under the wall.', fx: [hurt('cut'), st('health', -5), wearTool('pry'), tense(3), mark('groove')] },
       ] },
       { label: 'Salt the gaps', needs: [hasTag('salt')], hint: 'You have no salt.',
         text: 'You run a pinch along the crack between two boards. Below, something turns round, unhurried, and drags itself back the way it came.',
@@ -487,7 +488,7 @@ export const encounters: Encounter[] = [
     choices: [
       { label: 'Brush the chimney from below', needs: [hasTag('brush')], hint: 'This wants a chimney brush.', time: 40,
         text: 'Three rods up, the brush meets something soft. It comes down in a slump of soot: twigs, moss, and long hair braided through, grey and brown.',
-        fx: [dmg('chimney', 14), st('mind', -2), give('twigs', 2), note('cabin_nest')] },
+        fx: [dmg('chimney', 14), st('mind', -2), give('twigs', 2), note('cabin_nest'), mark('soot')] },
       { label: 'Climb onto the roof', risk: 'risky', time: 50, outcomes: [
         { w: 5, mods: [{ if: [has('ladder')], mul: 1.6 }, { if: [wx('rain', 'drizzle', 'downpour', 'storm', 'snow', 'frost', 'blizzard', 'gale')], mul: 0.5 }],
           text: 'The roof tiles hold. You reach the stack on hands and knees and look down into the chimney mouth.', goto: 'cabin.smoke_nest' },
@@ -569,7 +570,7 @@ export const encounters: Encounter[] = [
     id: 'cabin.spark', title: 'A Coal on the Boards', trig: 'cabin', cat: 'cabin', beats: ['suspense'], w: 3, cd: 9,
     when: [fire('>=', 45)],
     text: 'A knot bursts in the grate. A coal the size of a walnut lands on the floorboards a yard out, and the wood beneath it begins to darken.',
-    onEnter: [snd('crack')],
+    onEnter: [snd('crack'), mark('burn')],
     choices: [
       { label: 'Flick it back with the shovel', if: [any(hasTag('dig'), has('pan'))],
         text: 'One scoop and a flick. A black coin is burned into the board for good. You leave the tool leaning by the fireplace after that.',
@@ -580,21 +581,21 @@ export const encounters: Encounter[] = [
       ] },
       { label: 'Pour water on it', needs: [hasTag('water')], hint: 'You have no water to hand.',
         text: 'A hiss, a small cloud, a puddle you will have to mop. Safe is safe. The board steams for a while.',
-        fx: [takeTag('water')] },
+        fx: [takeTag('water'), mark('puddle')] },
     ],
   },
   {
     id: 'cabin.cracked_pane', title: 'A Cracked Pane', trig: 'cabin', cat: 'cabin', beats: ['suspense', 'relief'], w: 3, cd: 20,
     when: [wx('frost', 'gale', 'wind', 'storm', 'blizzard'), daylight()],
     text: 'A sound like a knuckle cracking. One pane has split corner to corner, and a thread of cold comes through the line, straight as a ruled margin.',
-    onEnter: [dmg('windows', -8), snd('crack')],
+    onEnter: [dmg('windows', -8), snd('crack'), mark('pane_crack')],
     choices: [
       { label: 'Seal the crack with resin', needs: [any(has('resin'), has('pitch'))], hint: 'Resin or pitch would hold it.', time: 20,
         text: 'Warmed on a knife and run down the line. It sets amber. In the afternoon the sun lights it up like a vein.',
-        fx: [takeTag('adhesive'), dmg('windows', 8), st('mind', 2)] },
+        fx: [takeTag('adhesive'), dmg('windows', 8), unmark('pane_crack'), mark('pane_resin'), st('mind', 2)] },
       { label: 'Paste paper over it', needs: [has('newspaper')], hint: 'A sheet of newspaper would do.', time: 10,
         text: 'Old newsprint and flour-water. The cold air stops. A column of market prices now stands between you and the weather.',
-        fx: [take('newspaper'), dmg('windows', 5)] },
+        fx: [take('newspaper'), dmg('windows', 5), unmark('pane_crack'), mark('pane_paper')] },
       { label: 'Leave it',
         text: 'You hang a cloth near it and tell yourself it will hold the winter. The cloth stirs all day, like something breathing.',
         fx: [st('warmth', -3)] },
@@ -680,7 +681,7 @@ export const encounters: Encounter[] = [
         text: 'A long while passes. Then, quietly: "I keep thinking that if I look long enough I\'ll see who lit it first." They let you refill the cup.',
         fx: [st('mind', 2), tense(-3)] },
       { label: 'Touch their shoulder',
-        text: 'They come back with a start, from a long way off. "How long was I—" They look at the window, at the dark in it. "It felt like nine minutes."',
+        text: 'They come back with a start, from a long way off. "How long was I..." They look at the window, at the dark in it. "It felt like nine minutes."',
         fx: [st('mind', -3), tense(4)] },
       { label: 'Put a log on and leave them to it', needs: [hasTag('log')], hint: 'You have no log.',
         text: 'They do not look up, but their shoulders ease as the flames rise. Some people pray. Some people do this.',

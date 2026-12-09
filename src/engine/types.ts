@@ -86,6 +86,7 @@ export type Effect =
   | { t: 'learn'; id: string }                    // learn a recipe
   | { t: 'grant'; id: string }                    // grant a cabin upgrade
   | { t: 'place'; id: string }                    // put a keepsake/comfort item on display
+  | { t: 'mark'; id: string; on: boolean }          // leave (or clear) a trace in the cabin: see content/marks.ts
   | { t: 'fire'; d: number }                      // nudge hearth heat
   | { t: 'firecolor'; c: 'blue' | 'green' | 'white' | 'none' }
   | { t: 'weather'; to: Weather }
@@ -123,6 +124,8 @@ export interface Choice {
   /** Shorthand for a single certain outcome. */
   text?: Text;
   fx?: Effect[];
+  /** The part of the room this belongs to, so it can also be reached by pointing at the picture. */
+  at?: string;
   /** Scene id to enter next. Special values: 'leave' (leave a location and travel home), 'end' (close the scene). */
   goto?: string;
   /** Weighted outcomes; overrides the shorthand above. */
@@ -365,7 +368,12 @@ export interface GameState {
   stats: Record<StatKey, number>;
   ailments: { id: string; since: number; treated: boolean }[];
   fire: FireState;
-  cabin: { parts: Record<Part, number>; upgrades: string[]; placed: string[]; ashLine: boolean; windowLamp: boolean; barred: boolean };
+  cabin: { parts: Record<Part, number>; upgrades: string[]; placed: string[]; ashLine: boolean; windowLamp: boolean; barred: boolean;
+    /** Lamps and candles left in the cabin that are burning, by item id. */
+    lights: Record<string, true>;
+    /** Traces left in the room by things that happened: scratches, mud, a handprint. Each fades after a few days. */
+    marks: { id: string; day: number }[];
+  };
   stash: Stack[];
   pack: Stack[];
   equip: Partial<Record<Slot, string>>;

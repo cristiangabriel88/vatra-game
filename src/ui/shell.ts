@@ -6,7 +6,8 @@ import { apply } from '../engine/fx';
 import { clockText, dayOf, feed, hasFeature, phaseOf, seasonOf } from '../engine/state';
 import type { GameState, StatKey } from '../engine/types';
 import * as game from '../game';
-import { count, countTag, reach } from '../systems/inv';
+import { classOf } from '../scene/derive';
+import { count, countTag, move, reach } from '../systems/inv';
 import { nameOf, shortOf } from '../systems/npc';
 import { choicesOf, choose, closeTalk, talkId } from '../systems/scenes';
 import { beginReturn, restOnRoad, turnBack, walkOn } from '../systems/travel';
@@ -22,7 +23,8 @@ export function buildShell(root: HTMLElement): void {
         h('div', { id: 'place' }),
         h('div', { id: 'status' }),
       ),
-      h('div', { id: 'feed', 'aria-live': 'polite' }),
+      // a click on the story shows at once whatever is still surfacing
+      h('div', { id: 'feed', 'aria-live': 'polite', onclick: () => settle($('feed')) }),
     ),
     h('div', { id: 'side' }),
   );
@@ -83,6 +85,33 @@ function renderTop(): void {
 // ----------------------------------------------------------------------- feed
 const drawn = new WeakSet<object>();
 let batch = 0;
+/** Pace of the story: a word surfaces every WORD ms, a batch never takes longer than MAX ms in all, and a pause of GAP ms falls between paragraphs. */
+const WORD = 52, MAX = 5200, GAP = 260;
+
+/** Content marks words for italics with `*asterisks*`. */
+function rich(text: string): (string | HTMLElement)[] {
+  return text.split(/(\*[^*\n]+\*)/).filter(Boolean).map((x) => (x.length > 2 && x[0] === '*' && x[x.length - 1] === '*' ? h('em', null, x.slice(1, -1)) : x));
+}
+/** Fill a paragraph word by word, each on its own beat from `t` onwards; returns the beat after the last word. */
+function reveal(p: HTMLElement, text: string, t: number, step: number): number {
+  for (const part of rich(text)) {
+    const host = typeof part === 'string' ? p : part;
+    const words = (typeof part === 'string' ? part : part.textContent ?? '').split(/(\s+)/);
+    if (host !== p) { host.textContent = ''; p.append(host); }
+    for (const w of words) {
+      if (!w) continue;
+      if (/^\s+$/.test(w)) { host.append(w); continue; }
+      const sp = h('span', { class: 'w' }, w);
+      sp.style.animationDelay = `${Math.round(t)}ms`;
+      host.append(sp);
+      t += step;
+    }
+  }
+  return t;
+}
+/** Show at once everything still surfacing. */
+function settle(box: HTMLElement): void { for (const p of Array.from(box.children)) p.classList.add('done'); }
+
 function renderFeed(): void {
   const s = G.s;
   const box = $('feed');
@@ -90,17 +119,34 @@ function renderFeed(): void {
   if (!fresh.length) return;
   const rebuild = fresh.length === s.feed.length;
   if (rebuild) box.replaceChildren();
+  settle(box); // whatever was still coming in is shown whole; the new lines take the stage
   batch++;
+  const motion = !document.body.classList.contains('reduce');
+  const words = fresh.reduce((n, e) => n + e.s.split(/\s+/).length, 0);
+  const step = Math.min(WORD, MAX / Math.max(1, words));
+  let t = 0;
   fresh.forEach((e, i) => {
     drawn.add(e);
-    const p = h('p', { class: e.k || null, 'data-b': batch }, e.s);
-    if (rebuild && s.feed.length > 4 && i < s.feed.length - 4) p.classList.add('old');
-    else p.style.animationDelay = `${Math.min(i, 8) * 140}ms`;
+    const p = h('p', { class: e.k || null, 'data-b': batch });
+    const past = rebuild && i < s.feed.length - 4;
+    if (past || !motion) { p.append(...rich(e.s)); p.classList.add('done'); if (past) p.classList.add('old'); }
+    else if (e.k === 'h' || e.k === 'you') { p.append(...rich(e.s)); p.style.animationDelay = `${Math.round(t)}ms`; t += e.k === 'you' ? 240 : 420; }
+    else t = reveal(p, e.s, t, step) + GAP;
     box.append(p);
   });
-  for (const p of Array.from(box.children) as HTMLElement[]) if (Number(p.dataset.b) < batch - 2) p.classList.add('old');
+  // what has already happened steps back: the batch before dims a little, anything older further
+  for (const p of Array.from(box.children) as HTMLElement[]) {
+    const age = batch - Number(p.dataset.b);
+    p.classList.toggle('prev', age === 1);
+    if (age >= 2) p.classList.add('old');
+  }
   while (box.children.length > 90) box.firstChild!.remove();
-  requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+  // bring the new lines into view; if they are more than the box holds, start from their top
+  requestAnimationFrame(() => {
+    const first = box.querySelector<HTMLElement>(`p[data-b="${batch}"]`);
+    const end = box.scrollHeight - box.clientHeight;
+    box.scrollTop = first && !rebuild ? Math.min(end, first.offsetTop - 28) : end;
+  });
 }
 
 // --------------------------------------------------------------------- status
@@ -131,7 +177,7 @@ function renderStatus(): void {
     ['rest', hasFeature(s, 'sleep') || hasFeature(s, 'rest')], ['mind', hasFeature(s, 'mind')],
     ['health', hasFeature(s, 'health') || s.stats.health < 60],
   ];
-  for (const [k, ok] of show) if (ok) box.append(statEl(LABEL[k], statWord(k, s.stats[k]), s.stats[k]));
+  for (const [k, ok] of show) if (ok) box.append(statEl(LABEL[k], statWord(k, s.stats[k]), s.stats[k], `k-${k}`));
   if (s.ailments.length) box.append(h('div', { id: 'ail' }, s.ailments.map((a) => (AILMENT[a.id]?.name ?? a.id) + (a.treated ? ' (treated)' : '')).join(' · ')));
 }
 
@@ -145,6 +191,10 @@ const btn = (b: Btn): HTMLElement =>
     b.risk ? h('span', { class: `risk ${b.risk}` }, b.risk) : null,
     b.hint && b.ok === false ? h('small', { class: 'why' }, b.hint) : null);
 type Opt = Btn | null | false;
+/** The same actions, filed under the part of the room they belong to, so pointing at the picture offers them too. Rebuilt with the panel. */
+const spots = new Map<string, Btn[]>();
+const put = (at: string, ...bs: Opt[]): void => { for (const b of bs) if (b) spots.set(at, [...(spots.get(at) ?? []), b]); };
+export const actionsAt = (target: string): HTMLElement[] => (spots.get(target) ?? []).map(btn);
 /** One titled category: optional small chips (fuel, food) above its ordinary rows. */
 const group = (title: string, rows: Opt[], chips: Opt[] = [], sub = ''): HTMLElement | null => {
   const list = rows.filter(Boolean) as Btn[], small = chips.filter(Boolean) as Btn[];
@@ -163,6 +213,7 @@ function sceneGroup(s: GameState, id: string, title: string): HTMLElement | null
     fn: () => act(() => choose(s, id, i)),
     step: id === 'hub' ? 0.3 : 0,
   }));
+  if (id === 'hub') rows.forEach(({ c }, k) => { if (c.at) put(c.at, btns[k]); });
   if (id !== 'hub' && !btns.some((b) => b.ok !== false)) {
     btns.push({
       label: s.where.at === 'loc' ? 'Turn for home' : 'Go on',
@@ -181,13 +232,23 @@ function startTalk(s: GameState, id: string): void {
   feed(s, nameOf(s, id), 'h');
 }
 
+/** Whatever can be eaten or drunk within reach: the pack, and the room as well at home. */
+function eatGroup(s: GameState, extra: Opt[] = []): HTMLElement | null {
+  if (!hasFeature(s, 'hunger') && !hasFeature(s, 'thirst')) return null;
+  const foods = new Map<string, number>();
+  for (const st of reach(s)) if (ITEM[st.id]?.food) foods.set(st.id, (foods.get(st.id) ?? 0) + st.n);
+  return group('eat and drink', extra, [...foods].slice(0, 10).map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc, fn: () => act(() => game.eat(s, id)) })));
+}
+
 /** Things done by getting up and crossing the room: the boards may creak underfoot. */
 const walking = (opts: Opt[], chance = 0.45): Opt[] => opts.map((b) => b && { ...b, step: chance });
 
 function cabinGroups(s: GameState): (HTMLElement | null)[] {
   if (!s.flags['stoked']) {
     const tinder = reach(s).find((x) => ITEM[x.id]?.fuel?.tinder) ?? game.fuelsHere(s)[0];
-    return [group('', [{ label: 'Feed the coals', ok: !!tinder, fn: () => act(() => tinder && game.stoke(s, tinder.id)) }])];
+    const first: Btn = { label: 'Feed the coals', ok: !!tinder, fn: () => act(() => tinder && game.stoke(s, tinder.id)) };
+    put('fire', first);
+    return [group('', [first])];
   }
   const out: (HTMLElement | null)[] = [];
   out.push(sceneGroup(s, 'hub', 'here'));
@@ -196,19 +257,19 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
   const fuels = new Map<string, number>();
   for (const st of game.fuelsHere(s)) fuels.set(st.id, (fuels.get(st.id) ?? 0) + st.n);
   const fi = s.fire;
-  out.push(group('the fire', walking([
+  const fireRows = walking([
     fi.heat >= 13 && hasFeature(s, 'sleep') && { label: fi.banked ? 'Rake the fire open' : 'Cover the fire with ash for the night', fn: () => act(() => game.bank(s)) },
     fi.ash >= 1 && hasFeature(s, 'room') && { label: 'Rake out and sift the ash', time: 10, fn: () => act(() => game.siftAsh(s)) },
     countTag(s, 'brush') > 0 && fi.soot > 35 && { label: 'Sweep the chimney', time: 40, fn: () => act(() => game.sweepFlue(s)) },
-  ]), walking([...fuels].map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc, fn: () => act(() => game.stoke(s, id)) })), 0.3),
+  ]);
+  const fuelChips = walking([...fuels].map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc, fn: () => act(() => game.stoke(s, id)) })), 0.3);
+  put('fire', ...fireRows, ...fuelChips);
+  for (const [id] of fuels) { const cls = classOf(id); if (cls && s.stash.some((x) => x.id === id)) put(`pile:${cls}`, { label: `Put ${ITEM[id].name.toLowerCase()} on the fire`, step: 0.3, fn: () => act(() => game.stoke(s, id)) }); }
+  out.push(group('the fire', fireRows, fuelChips,
   `${game.fireWord(s)}${fi.fuel.length ? ` · ${fi.fuel.length} burning` : ''}`));
 
   // body
-  if (hasFeature(s, 'hunger') || hasFeature(s, 'thirst')) {
-    const foods = new Map<string, number>();
-    for (const st of reach(s)) if (ITEM[st.id]?.food) foods.set(st.id, (foods.get(st.id) ?? 0) + st.n);
-    out.push(group('eat and drink', [], [...foods].slice(0, 10).map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc, fn: () => act(() => game.eat(s, id)) }))));
-  }
+  out.push(eatGroup(s));
   out.push(group('yourself', walking([
     hasFeature(s, 'sleep') && { label: s.sleepDebt > 0 ? 'Go back to bed' : 'Sleep', fn: () => act(() => game.sleep(s)) },
     hasFeature(s, 'room') && { label: 'Sit a while', time: 60, fn: () => act(() => game.wait(s, 60)) },
@@ -227,16 +288,54 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
       cold && hasFeature(s, 'thirst') && { label: 'Bring in snow to melt', time: 10, fn: () => act(() => game.fetchWater(s, 'snow')) },
       hasFeature(s, 'map') && { label: 'Set out…', fn: () => { G.sheet = 'map'; render(); } },
     ])));
+    if (hasFeature(s, 'map')) put('door', { label: 'Set out…', fn: () => { G.sheet = 'map'; render(); } });
   }
 
   // the house
   const c = s.cabin;
   const lampable = countTag(s, 'lampfuel') + count(s, 'tallow') + count(s, 'candle_stub') > 0;
-  out.push(group('the house', walking([
+  const lampIds = [...new Set(s.stash.filter((x) => ITEM[x.id]?.light).map((x) => x.id))];
+  const lampRows = lampIds.map((id): Btn => {
+    const lit = !!c.lights[id], name = ITEM[id].name.toLowerCase(), spent = !s.stash.some((x) => x.id === id && (x.c ?? 0) > 0);
+    return { label: lit ? `Put out the ${name}` : `Light the ${name}`, ok: lit || !spent, hint: 'It is spent.', fn: () => act(() => game.toggleCabinLight(s, id)) };
+  });
+  lampIds.forEach((id, k) => put(`lamp:${id}`, lampRows[k], { label: 'Take it with you', fn: () => act(() => { const i = s.stash.findIndex((x) => x.id === id); if (i >= 0) move(s, 'stash', i, 1); }) }));
+  c.placed.forEach((id, i) => put(`placed:${i}`, { label: `Take the ${ITEM[id]?.name.toLowerCase() ?? id} down`, fn: () => act(() => game.unplaceItem(s, i)) }));
+  const houseRows = walking([
     dayOf(s) >= 2 && { label: c.barred ? 'Lift the bar from the door' : 'Bar the door', fn: () => act(() => game.toggleBar(s)) },
     (count(s, 'ash') > 0 || c.ashLine) && dayOf(s) >= 2 && { label: c.ashLine ? 'The ash line is laid' : 'Lay ash across the doorstep', time: c.ashLine ? 0 : 5, ok: !c.ashLine, fn: () => act(() => game.toggleAsh(s)) },
     (lampable || c.windowLamp) && dayOf(s) >= 2 && { label: c.windowLamp ? 'Put out the window lamp' : 'Light a lamp in the window', fn: () => act(() => game.toggleLamp(s)) },
-  ])));
+    ...lampRows,
+  ]);
+  put('door', houseRows[0], houseRows[1]); put('window', houseRows[2]);
+  out.push(group('the house', houseRows));
+
+  // traces left in the room that can be cleaned away
+  const tidy = walking(game.marksToClean(s).map(({ id, label }): Btn => ({ label, time: 10, fn: () => act(() => game.cleanMark(s, id)) })));
+  tidy.forEach((b, k) => b && put(`mark:${game.marksToClean(s)[k].id}`, b));
+  out.push(group('clean up', tidy));
+
+  // things kept in the room: pointing at one offers what the pack sheet would
+  const seen = new Set<string>();
+  s.stash.forEach((st, idx) => {
+    const d = ITEM[st.id];
+    if (!d || d.light || seen.has(st.id)) return;
+    seen.add(st.id);
+    const name = d.name.toLowerCase(), mc = d.dur && d.repair ? game.mendCost(s, st) : null;
+    put(`item:${st.id}`,
+      !!d.food && { label: d.food.water && !d.food.food ? `Drink the ${name}` : `Eat the ${name}`, fn: () => act(() => game.eat(s, d.id)) },
+      !!d.med && !d.food && { label: `Use the ${name}`, fn: () => act(() => game.useMed(s, d.id)) },
+      !!(d.read || d.teaches || d.tags?.includes('book')) && { label: `Read the ${name}`, fn: () => act(() => game.readItem(s, d.id)) },
+      !!d.use && !s.scene && { label: d.use.label, fn: () => act(() => game.useItem(s, d.id)) },
+      !!d.comfort && { label: 'Give it a place in the room', step: 0.6, fn: () => act(() => game.placeItem(s, d.id)) },
+      !!mc && { label: `Mend the ${name}`, ok: mc.ok, hint: mc.why, fn: () => act(() => game.mend(s, st)) },
+      !!d.fuel && { label: 'Put it on the fire', step: 0.3, fn: () => act(() => game.stoke(s, d.id)) },
+      { label: 'Take it with you', fn: () => act(() => move(s, 'stash', idx, 1)) },
+      st.n > 1 && { label: '…all of it', fn: () => act(() => move(s, 'stash', idx, st.n)) },
+    );
+  });
+  // whoever is in the room can be spoken to from the picture
+  for (const [id, n] of Object.entries(s.npcs)) if (n.status === 'home' || n.status === 'met') put(`npc:${id}`, { label: `Speak with ${shortOf(s, id)}`, fn: () => act(() => startTalk(s, id)) });
   return out;
 }
 
@@ -245,6 +344,7 @@ function renderSide(): void {
   const side = $('side');
   const kids: (HTMLElement | null)[] = [];
   const comp = s.companion;
+  spots.clear();
   if (s.scene && s.scene !== 'hub') {
     const talking = s.scene.startsWith('talk:') && s.talk;
     kids.push(sceneGroup(s, s.scene, talking ? nameOf(s, s.talk!).toLowerCase() : ''));
@@ -253,6 +353,8 @@ function renderSide(): void {
       hasFeature(s, 'inventory') && { label: 'Offer a gift', fn: () => { G.sheet = 'people'; render(); } },
     ]));
     else if (comp && !s.talk && s.where.at === 'loc' && s.scene === s.node) kids.push(group('', [{ label: `Speak with ${shortOf(s, comp)}`, fn: () => act(() => startTalk(s, comp)) }]));
+    // in a place away from home, between its events, there is time to eat from the pack
+    if (!talking && s.where.at === 'loc' && s.scene === s.node) kids.push(eatGroup(s));
   } else if (s.where.at === 'cabin') kids.push(...cabinGroups(s));
   else if (s.where.at === 'travel') {
     const w = s.where;
@@ -263,6 +365,8 @@ function renderSide(): void {
       !w.back && { label: 'Turn back', fn: () => act(() => turnBack(s)) },
       !!comp && { label: `Speak with ${shortOf(s, comp)}`, fn: () => act(() => startTalk(s, comp!)) },
     ]));
+    const r = LOCATION[w.to]?.routes.find((x) => x.id === w.route);
+    kids.push(eatGroup(s, [hasFeature(s, 'thirst') && !!r?.tags?.includes('water') && { label: 'Drink from the stream', time: 5, fn: () => act(() => game.drinkStream(s)) }]));
   }
   side.replaceChildren(...(kids.filter(Boolean) as HTMLElement[]));
 }

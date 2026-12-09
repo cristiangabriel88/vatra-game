@@ -4,7 +4,7 @@ How to write content for the game. All content is data: TypeScript objects built
 
 Read first: `src/engine/types.ts`, `src/engine/dsl.ts`, `src/content/items.ts` (canonical item ids), `src/content/loot.ts` (loot table names), `src/content/ailments.ts` (injury/illness ids).
 
-## The world (canon — do not contradict)
+## The world (canon: do not contradict)
 
 - **Place.** Valea Tăcută, the Quiet Valley, Carpathians. Romanian names and details (țuică, mămăligă, cojoc, CFR railway). Era is deliberately vague: analog, rural, no phones, no electricity in play.
 - **The Hush.** One October night all sound stopped for nine minutes. When it came back, most people stood up and walked into the trees. Those sitting by a lit fire stayed. Survivors call it *the Hush* (liniștea). Nobody agrees on why.
@@ -14,12 +14,12 @@ Read first: `src/engine/types.ts`, `src/engine/dsl.ts`, `src/content/items.ts` (
 - **The cabin** is the ninth hearth-house. Its locked basement holds the ninth hearthstone.
 - **The player** woke in the cabin with no memory of arriving. Truth, discovered late: they lived in the village, walked into the forest during the Hush, and are the only one who came back. Never state this outright before the player has earned it.
 - **Creatures** (rare; heard and inferred far more than seen):
-  - *Pale Stag* — watches from the treeline; will not approach a lit window. Second set of antlers behind it sometimes.
-  - *Knockers* — three knocks before dawn. Polite. Take small things and sometimes return them.
-  - *The Borrowed* — walkers who came back wearing someone's voice. Call from outside using names they have heard.
-  - *Moss-backs* — slow, enormous, mistaken for boulders. Dangerous only if climbed or woken.
-  - *The Tall Quiet* — a figure only ever seen standing still. Appears in the Still (windless, birdless weather).
-  - *Ember-moths* — grey moths with coal-red eyespots; harmless; gather where a fire will soon go out.
+  - *Pale Stag*: watches from the treeline; will not approach a lit window. Second set of antlers behind it sometimes.
+  - *Knockers*: three knocks before dawn. Polite. Take small things and sometimes return them.
+  - *The Borrowed*: walkers who came back wearing someone's voice. Call from outside using names they have heard.
+  - *Moss-backs*: slow, enormous, mistaken for boulders. Dangerous only if climbed or woken.
+  - *The Tall Quiet*: a figure only ever seen standing still. Appears in the Still (windless, birdless weather).
+  - *Ember-moths*: grey moths with coal-red eyespots; harmless; gather where a fire will soon go out.
 - **Counters.** Firelight, a lit window lamp, salt, an ash line, silence, not naming.
 
 ## Tone and style
@@ -30,6 +30,7 @@ Read first: `src/engine/types.ts`, `src/engine/dsl.ts`, `src/content/items.ts` (
 - Quiet, warm and beautiful moments matter as much as fear. At least a third of events should be gentle or neutral.
 - Speech in double quotes. `*asterisks*` render as italics; use sparingly.
 - British spelling. No emoji. No exclamation marks unless someone is shouting.
+- **Never use em dashes**, anywhere in the project (text, code, comments, docs). Use a comma, colon or full stop; speech that breaks off ends in an ellipsis: "Keep it..." `npm run validate` fails on any em dash.
 - Low-mind variants: a `Text` may be an array `[{ if: [lowMind()], t: '...' }, { t: 'default' }]`. First match wins; the last entry should have no `if`.
 - Death (`die('cause')`) only as a possible outcome of a choice marked `risk: 'desperate'`, never otherwise.
 
@@ -102,3 +103,26 @@ Travel encounters may set `route: ['water']` etc. Route tags in use: `forest`, `
 `later('encounter_id', days)` queues a follow-up; the target should have `w: 0` if it must never be picked at random.
 
 After writing, run `npx tsc --noEmit` from the project root and fix every error in your files. Do not edit files you were not assigned.
+
+## Scene rules (the picture)
+
+These hold for the cabin and for every other place, now and for any scene added later.
+
+1. **Visible means real.** A recognisable movable thing (tool, container, furniture, lamp, food, clothing) is painted only when the game state says it is there, and the player can do something with it. Walls, stone, beams, boards, dirt, damp and cobwebs are structure and are always allowed. Nothing is added because it looks nice.
+2. **The state is the only source.** `src/scene/derive.ts` turns `GameState` into a scene model. The picture keeps no inventory of its own. Carried things (`pack`, `equip`) are never drawn in a room; stored things (`stash`), displayed things (`cabin.placed`), upgrades, part condition, the bar, the ash line and the fire are.
+3. **Amounts show.** A stored resource is drawn in stages by its real count (`stageOf`: none, 1–2, 3–5, 6–10, 11–20, more).
+4. **Light comes from sources.** The fire, each lit lamp, the window (day, moon, lightning) and a carried light are separate lights with a position, colour and reach. Never brighten or dim the whole picture. No source at night means dark.
+5. **Weather and time stay outside.** They show through windows and in outdoor scenes, and change the light that comes in. Rain never falls across a room.
+6. **Traces come from events.** A mark in a room (`cabin.marks`) or a `cue` is set by an encounter or the story, never at random.
+7. **Mood.** Abandoned, forgotten, Carpathian, uneasy even with a good fire. Movement is sparse and slow; it stops under reduced motion.
+
+### How a scene is built
+
+- `src/scene/materials.ts` paints surfaces twice: colour and relief. The relief is what lets the light rake across grain and stone.
+- `src/scene/objects.ts` holds one painter per kind of thing. Give a new item a class there (and in `classOf` / `SHOW`) before expecting to see it.
+- `src/scene/scenes/<place>.ts` paints the structure, decides where things stand, and returns hotspots (`target`, `label`, rectangle) and flame positions.
+- `src/scene/engine.ts` repaints only when the model's `signature` changes, then lights the result every frame in `gl.ts`.
+- A hotspot's `target` (`fire`, `door`, `window`, `pile:<class>`, `lamp:<item>`, `placed:<index>`) is matched to actions filed with `put(target, …)` in `src/ui/shell.ts`. A hub choice joins a target with `at: 'door'`. Every action must also remain in the side panel.
+- In a dev build, F2 (or `?scene`) opens the scene inspector: fire, hour, weather, stores, objects, damage, traces, cues, layers, hotspots, frame time.
+
+Places not yet moved to this pipeline are still drawn by `src/scene/renderer.ts`.

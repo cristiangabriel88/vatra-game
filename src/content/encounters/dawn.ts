@@ -2,7 +2,7 @@
 import type { Encounter, JournalEntry } from '../../engine/types';
 import {
   any, not, flag, noflag, v, has, hasTag, wx, season, day, fire, residents, feature, lowMind,
-  give, takeTag, st, set, unset, hurt, note, tense, later, snd, cue, fireAdd,
+  give, takeTag, st, set, unset, hurt, note, tense, later, snd, cue, fireAdd, mark, unmark,
 } from '../../engine/dsl';
 
 export const encounters: Encounter[] = [
@@ -55,7 +55,7 @@ export const encounters: Encounter[] = [
     id: 'dawn.ash_small_feet', title: 'The Ash Line', trig: 'dawn', cat: 'chain',
     beats: ['unease', 'curiosity', 'discovery'], w: 2, once: true,
     when: [flag('ash_line_laid'), day('>=', 9)],
-    onEnter: [tense(8)],
+    onEnter: [tense(8), mark('ash_prints')],
     text: 'The line is whole. But inside it, starting from nowhere, small bare footprints in ash cross the boards. A child\'s. They go to the fireplace and stop there, toes to the stone.',
     choices: [
       { label: 'Put your hand to the fireplace stone', text: 'Warm, as it should be. Where the prints end, a little warmer, in two small patches. They fade under your palm while you are still deciding.', fx: [st('mind', -4), note('dawn_small_feet')] },
@@ -173,7 +173,7 @@ export const encounters: Encounter[] = [
     id: 'dawn.missing', title: 'A Gap on the Shelf', trig: 'dawn', cat: 'chain',
     beats: ['unease', 'curiosity'], w: 3, cd: 9,
     when: [v('knocks', '>=', 1)],
-    onEnter: [takeTag('thread')],
+    onEnter: [takeTag('thread'), mark('dust_ring')],
     text: 'The shelf by the door has a clean ring in its dust, the size of something small. You cannot think what stood there. Only that it did, last night.',
     choices: [
       { label: 'Search for it', time: 20,
@@ -183,7 +183,7 @@ export const encounters: Encounter[] = [
         ] },
       { label: 'Leave salt on the windowsill', if: [flag('know_custom_salt')], needs: [has('salt')], hint: 'You have no salt to leave.',
         text: 'A pinch on the windowsill, for whoever borrows. You do not ask for it back. That seems to be the manners of the thing.', fx: [st('mind', 2), tense(-3), set('dawn_salt_left')] },
-      { label: 'Let it go', text: 'Things go missing in every house. You wipe the dust ring away with your sleeve so that it will stop looking at you.', fx: [st('mind', -1)] },
+      { label: 'Let it go', text: 'Things go missing in every house. You wipe the dust ring away with your sleeve so that it will stop looking at you.', fx: [st('mind', -1), unmark('dust_ring')] },
     ],
   },
   {

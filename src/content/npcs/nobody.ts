@@ -1,7 +1,7 @@
 import type { Encounter, JournalEntry, NpcDef } from '../../engine/types';
 import {
   cue, day, fire, flag, give, has, inc, later, noflag, note, npc as npcIs, npcTo, remember, set, snd, st,
-  take, talk, tense, unset, v,
+  mark, take, talk, tense, unset, v,
 } from '../../engine/dsl';
 
 // Deliberately unresolved. Nothing here says what the visitor is.
@@ -200,7 +200,7 @@ export const encounters: Encounter[] = [
         fx: [give('beeswax'), give('salt'), give('old_coin', 9), st('mind', 5), tense(-4), note('nobody_gift')] },
       { label: 'Leave the coins where they lie', if: [v('nobody_kind', '>=', 3)],
         text: `You take the wax and the salt and leave the ring of coins on the chair. Next morning the gap in the ring has turned to face the door.`,
-        fx: [give('beeswax'), give('salt'), tense(3), note('nobody_gift')] },
+        fx: [give('beeswax'), give('salt'), tense(3), note('nobody_gift'), mark('coins_chair')] },
       { label: 'Sit in the chair', if: [v('nobody_kind', '<', 3)],
         text: `It is only a chair. Cold, then less cold. You wonder what you would have had to do to be thanked, and whether you would want to be.`,
         fx: [st('mind', -1)] },

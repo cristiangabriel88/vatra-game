@@ -8,6 +8,7 @@ import { chance, clamp, feed, pickW, rint, seasonOf } from '../engine/state';
 import type { GameState, Job, NpcState, Stack } from '../engine/types';
 import { hasUp } from './cabin';
 import { add, countTag, remove } from './inv';
+import { mendMarks } from './world';
 
 export function npcOf(s: GameState, id: string): NpcState {
   let n = s.npcs[id];
@@ -119,6 +120,7 @@ function doJob(s: GameState, id: string, n: NpcState): string | null {
       const parts = s.cabin.parts;
       const worst = (Object.keys(parts) as (keyof typeof parts)[]).sort((a, b) => parts[a] - parts[b])[0];
       parts[worst] = clamp(parts[worst] + 5 * best);
+      mendMarks(s, worst);
       break;
     }
     case 'watch': s.vars['watched_tonight'] = 1; break;

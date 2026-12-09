@@ -1,7 +1,7 @@
 // Authored spine: the basement, the endings that begin at the cabin, the unique-item scenes, and a few fixed beats.
 import {
   all, any, at, cue, day, ending, feature, fire, flag, give, has, inc, learn, lowMind, noflag, not, note, npc, phase, residents,
-  set, setWx, snd, st, stat, take, tense, v, wx, later, hasTag, bondUp, dmg,
+  set, setWx, snd, st, stat, take, tense, v, wx, later, hasTag, bondUp, dmg, mark,
 } from '../engine/dsl';
 import type { Encounter, JournalEntry, Scene } from '../engine/types';
 
@@ -146,7 +146,7 @@ export const scenes: Scene[] = [
     id: 'use_forester_journal',
     text: [
       { if: [flag('know_handwriting')], t: 'You know how it ends now. It ends with you beginning.' },
-      { if: [day('>=', 9)], t: 'You read on to the last entries. "14 X. Covered the fire. Went out to the voices. God forgive—" Then a gap of three days. Then: "Woke. Fire nearly out." It is not his hand. You write a word beside it. It is yours.' },
+      { if: [day('>=', 9)], t: 'You read on to the last entries. "14 X. Covered the fire. Went out to the voices. God forgive..." Then a gap of three days. Then: "Woke. Fire nearly out." It is not his hand. You write a word beside it. It is yours.' },
       { if: [day('>=', 5)], t: '"The village thinks the station men are the trouble. The station men think the village is. Bogdan says it was always under us and all we did was shout." Further on: "Knocking again. Three. I did not open."' },
       { t: 'Rainfall. Board feet of fir. "Stag on the east salt lick, the pale one, third year." Dull, careful, the record of a man who trusted the world to stay as he found it.' },
     ],
@@ -238,7 +238,7 @@ export const encounters: Encounter[] = [
   {
     id: 'story.deathmark', trig: 'dawn', cat: 'cabin', beats: ['unease'], w: 100, cd: 0, when: [flag('deathmark_pending')],
     text: 'You wake with the taste of iron in your mouth and the certainty that you have done this morning before. On the doorframe there is a notch you did not cut, deeper than the others. Your knife is in your hand.',
-    onEnter: [{ t: 'flag', k: 'deathmark_pending', v: false }, set('deathmark'), note('death_mark'), st('mind', -4)],
+    onEnter: [{ t: 'flag', k: 'deathmark_pending', v: false }, set('deathmark'), note('death_mark'), st('mind', -4), mark('deathmark')],
     choices: [{ label: 'Put the knife down', text: 'Something small is different in the room. You cannot find what. You stop looking.' }],
   },
   {
@@ -266,7 +266,7 @@ export const encounters: Encounter[] = [
     text: 'There is someone sitting in the other corner of the room. You know there is not. You go on knowing it, carefully, without turning your head.',
     onEnter: [cue('shadow')],
     choices: [
-      { label: 'Look', outcomes: [{ w: 3, text: 'A coat on a peg. It was always a coat on a peg.', fx: [st('mind', 2)] }, { w: 1, text: 'An empty corner. But the dust on the floor there has been sat in.', fx: [st('mind', -4), tense(8)] }] },
+      { label: 'Look', outcomes: [{ w: 3, text: 'A coat on a peg. It was always a coat on a peg.', fx: [st('mind', 2)] }, { w: 1, text: 'An empty corner. But the dust on the floor there has been sat in.', fx: [st('mind', -4), tense(8), mark('sat_in')] }] },
       { label: 'Build up the fire instead', needs: [hasTag('wood')], hint: 'There is nothing to burn.', text: 'Light pushes the corners back. Whatever was or was not there has no place left to be.', fx: [st('mind', 4), { t: 'fire', d: 10 }] },
     ],
   },

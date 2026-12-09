@@ -157,6 +157,8 @@ export function move(s: GameState, from: 'pack' | 'stash', index: number, n: num
   if (!st) return;
   const k = Math.min(n, st.n);
   const d = item(st.id);
+  // a lamp carried out of the room is no longer a light in it
+  if (from === 'stash' && d.light && !s.stash.some((x, i) => i !== index && x.id === st.id && (x.c ?? 0) > 0)) delete s.cabin.lights?.[st.id];
   if (d.dur) {
     src.splice(index, 1);
     dst.push(st);

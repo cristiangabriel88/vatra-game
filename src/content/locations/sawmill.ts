@@ -345,7 +345,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Walk a way along the branch line', once: true, time: 30,
-          text: `The rails climb beside a stream stained orange. Lumps of ore lie in the ballast, then a rusted sign: MINA — INTRAREA OPRITĂ. The line goes on under it, towards a hole in the hill.`,
+          text: `The rails climb beside a stream stained orange. Lumps of ore lie in the ballast, then a rusted sign: MINA. INTRAREA OPRITĂ. The line goes on under it, towards a hole in the hill.`,
           fx: [discover('mine'), note('sawmill_spur')],
         },
         {

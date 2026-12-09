@@ -1,4 +1,6 @@
 // Content validation: run with `npm run validate`. Exits non-zero on errors.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { AILMENT } from '../src/content/ailments';
 import { ENDING } from '../src/content/endings';
 import { HUB } from '../src/content/hub';
@@ -159,6 +161,17 @@ const scan = (o: any): void => { if (!o || typeof o !== 'object') return; if (Ar
 scan(HUB); scan(ENCOUNTERS); scan(LOCATIONS); scan(NPCS); scan(JLINKS); scan(Object.values(SCENES));
 for (const l of LOCATIONS) if (!discovered.has(l.id)) err(`location '${l.id}' can never be discovered`);
 for (const e of Object.keys(ENDING)) { let found = false; const f = (o: any): void => { if (!o || typeof o !== 'object' || found) return; if (o.t === 'ending' && o.id === e) { found = true; return; } Object.values(o).forEach(f); }; f(Object.values(SCENES)); f(HUB); if (!found) err(`ending '${e}' is never fired`); }
+
+// house style: no em dashes anywhere in the project, in text, code, comments or docs
+{
+  const DASH = '\u2014';
+  const root = join(import.meta.dirname, '..');
+  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory() ? (['node_modules', 'dist', '.git', 'sounds'].includes(d.name) ? [] : files(join(dir, d.name))) : /\.(ts|js|mjs|cjs|css|html|md|json)$/.test(d.name) ? [join(dir, d.name)] : []);
+  for (const f of files(root)) readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+    if (line.includes(DASH)) err(`${relative(root, f)}:${i + 1}: em dash; use a comma, colon, full stop, or an ellipsis for broken-off speech`);
+  });
+}
 
 console.log(`items ${ITEMS.length} (unique ${ITEMS.filter((x) => x.unique).length}) · recipes ${RECIPES.length} · upgrades ${UPGRADES.length} · locations ${LOCATIONS.length} · scenes ${Object.keys(SCENES).length} · encounters ${ENCOUNTERS.length} · npcs ${NPCS.length} · journal ${Object.keys(JOURNAL).length} · links ${JLINKS.length}`);
 const byTrig: Record<string, number> = {};

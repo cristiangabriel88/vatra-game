@@ -78,7 +78,7 @@ export function newGame(seed: number, mode: Mode): GameState {
     fire: { heat: 5, fuel: [], banked: false, soot: 30, ash: 3, color: 'none', colorUntil: 0 },
     cabin: {
       parts: { roof: 52, walls: 70, door: 72, windows: 58, chimney: 62 },
-      upgrades: [], placed: [], ashLine: false, windowLamp: false, barred: false,
+      upgrades: [], placed: [], ashLine: false, windowLamp: false, barred: false, lights: {}, marks: [],
     },
     stash: [{ id: 'twigs', n: 3 }, { id: 'branches', n: 3 }, { id: 'newspaper', n: 2 }],
     pack: [{ id: 'thin_coat', n: 1, c: 70 }, { id: 'old_boots', n: 1, c: 55 }],

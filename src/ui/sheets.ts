@@ -375,7 +375,7 @@ function slider(label: string, get: () => number, set: (v: number) => void): HTM
   return h('label', { class: 'opt' }, label, input);
 }
 const mixSlider = (label: string, key: 'ambience' | 'music' | 'effects'): HTMLElement => slider(label, () => G.settings[key], (v) => { G.settings[key] = v; });
-const SOUND_LABEL: Record<store.SoundId, string> = { fire: 'Fire in the hearth', rainRoof: 'Rain on the roof', rainForest: 'Rain in the wood', creak: 'Floorboards' };
+const SOUND_LABEL: Record<store.SoundId, string> = { fire: 'Fire in the hearth', rainRoof: 'Rain on the roof', rainForest: 'Rain in the wood', creak: 'Floorboards', walk: 'Footsteps in the wood' };
 const toggle = (label: string, on: boolean, fn: () => void): HTMLElement => h('label', { class: 'opt' }, label, h('span', { class: 'btns', style: 'margin:0' }, b(on ? 'on' : 'off', fn)));
 
 function menu(s: GameState): (HTMLElement | null)[] {

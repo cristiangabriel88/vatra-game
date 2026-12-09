@@ -66,6 +66,9 @@ export const cue = (id: string): Effect => ({ t: 'cue', id });
 export const learn = (id: string): Effect => ({ t: 'learn', id });
 export const grant = (id: string): Effect => ({ t: 'grant', id });
 export const place = (id: string): Effect => ({ t: 'place', id });
+/** Leave a trace in the cabin that the picture shows until it fades or is cleaned (content/marks.ts). */
+export const mark = (id: string): Effect => ({ t: 'mark', id, on: true });
+export const unmark = (id: string): Effect => ({ t: 'mark', id, on: false });
 export const fireAdd = (d: number): Effect => ({ t: 'fire', d });
 export const fireColor = (c: 'blue' | 'green' | 'white' | 'none'): Effect => ({ t: 'firecolor', c });
 export const setWx = (to: Weather): Effect => ({ t: 'weather', to });

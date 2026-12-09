@@ -1,5 +1,5 @@
 // Turns the raw recordings in /sounds into small, seamlessly looping Ogg Opus clips in src/audio/sounds.
-// Needs ffmpeg on the PATH. Run with `npm run sounds`.
+// Needs ffmpeg on the PATH. Run with `npm run sounds`, or `npm run sounds -- steps-forest.ogg` to make only the clips named.
 // A loop is cut as `len + fade` seconds; the extra tail is crossfaded over the head, so the clip's end runs
 // straight into its start with no seam.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -17,6 +17,8 @@ const CLIPS: Clip[] = [
   { src: 'light-forest-rain.wav', out: 'rain-forest.ogg', start: 167.2, len: 64, fade: 4, kbps: 80, target: -20 },
   { src: 'morning-rain.wav', out: 'rain-roof.ogg', start: 141, len: 64, fade: 4, kbps: 80, target: -20 },
   { src: 'creaking-in-room.wav', out: 'creak.ogg', start: 0, len: 2.97, kbps: 64, target: -20 },
+  // an even stretch of walking through leaf litter; the game plays a few seconds of it from a random point
+  { src: 'foosteps-in-the-wood.wav', out: 'steps-forest.ogg', start: 12, len: 30, kbps: 48, target: -22 },
 ];
 
 /** Integrated loudness (LUFS) and true peak (dBFS) of an input after the given filter. */
@@ -30,7 +32,9 @@ function measure(args: string[], filter: string): { I: number; peak: number } {
 }
 
 mkdirSync(OUT, { recursive: true });
+const only = process.argv.slice(2);
 for (const c of CLIPS) {
+  if (only.length && !only.includes(c.out)) continue;
   const fade = c.fade ?? 0;
   const file = join(RAW, c.src);
   // the file is opened twice (tail, body) because asplit + acrossfade stalls inside ffmpeg

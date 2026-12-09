@@ -130,7 +130,7 @@ export function showTitle(): void {
   const manual = (['slot1', 'slot2', 'slot3'] as store.SlotId[]).map((id) => store.info(id)).filter(Boolean) as store.SlotInfo[];
   modal(
     h('h1', null, 'VATRA'),
-    h('div', { class: 'sub' }, 'the listening wood'),
+    h('div', { class: 'sub' }, 'the listening woods'),
     h('div', { class: 'choices' },
       auto ? choice('Go back to the fire', `Day ${auto.day}, ${auto.mode}`, () => { resume('auto') || newRun('forgiving'); }) : null,
       ...manual.map((m, i) => choice(`Kept place ${i + 1}`, `Day ${m.day}, ${m.mode}`, () => { resume(m.id); })),
@@ -139,7 +139,7 @@ export function showTitle(): void {
       choice('Wake once', 'One life. Death ends the story and takes the save with it.', () => newRun('permadeath')),
       listen,
     ),
-    h('div', { class: 'foot' }, seen.length ? `Endings found: ${seen.length} of 7. ` : '', 'No typing. Everything is a choice.'),
+    seen.length ? h('div', { class: 'foot' }, `Endings found: ${seen.length} of 7.`) : null,
   );
 }
 

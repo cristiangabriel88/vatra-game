@@ -35,6 +35,7 @@ export function migrate(raw: any): GameState | null {
   s.equip ??= {}; s.features ??= []; s.queue ??= []; s.sched ??= []; s.journal ??= []; s.links ??= [];
   s.recipes ??= []; s.discovered ??= []; s.visited ??= {}; s.seen ??= {}; s.feed ??= []; s.endings ??= [];
   s.ailments ??= []; s.talk ??= null; s.trade ??= null; s.scene ??= null; s.node ??= null; s.companion ??= null;
+  s.cabin.lights ??= {}; s.cabin.marks ??= [];
   s.sleepDebt ??= 0; s.deaths ??= 0; s.ended ??= null; s.lastDay ??= 1;
   return s as GameState;
 }
@@ -86,11 +87,11 @@ export function info(slot: SlotId): SlotInfo | null {
 }
 
 /** The recorded sounds, each with its own volume in the menu. */
-export const SOUND_IDS = ['fire', 'rainForest', 'rainRoof', 'creak'] as const;
+export const SOUND_IDS = ['fire', 'rainForest', 'rainRoof', 'creak', 'walk'] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 export interface Settings { ambience: number; music: number; effects: number; sounds: Record<SoundId, number>; motion: boolean; hints: boolean; audio: boolean; textSize: number }
 export const DEFAULT_SETTINGS: Settings = {
-  ambience: 0.7, music: 0.5, effects: 0.7, sounds: { fire: 0.8, rainForest: 0.8, rainRoof: 0.8, creak: 0.8 },
+  ambience: 0.7, music: 0.5, effects: 0.7, sounds: { fire: 0.8, rainForest: 0.8, rainRoof: 0.8, creak: 0.8, walk: 0.8 },
   motion: true, hints: true, audio: false, textSize: 1,
 };
 export function loadSettings(): Settings {

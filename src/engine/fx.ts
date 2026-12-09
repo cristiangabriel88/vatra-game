@@ -5,7 +5,7 @@ import { LOOT } from '../content/loot';
 import { UPGRADE } from '../content/upgrades';
 import { add, remove, removeTag, wearTag } from '../systems/inv';
 import { bondAdd, remember, restock, setNpc } from '../systems/npc';
-import { addAilment, advance, cureAilment, setWeather } from '../systems/world';
+import { addAilment, advance, cureAilment, setMark, setWeather } from '../systems/world';
 import { emit } from './bus';
 import { clamp, dayOf, feed, pickW, rint } from './state';
 import type { Effect, Feature, GameState } from './types';
@@ -109,6 +109,7 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
         if (e.d >= 10) s.director.lastDanger = dayOf(s);
         break;
       case 'damage': s.cabin.parts[e.part] = clamp(s.cabin.parts[e.part] + e.d); unlockFeature(s, 'cabin'); break;
+      case 'mark': setMark(s, e.id, e.on); break;
       case 'wear': { const msg = wearTag(s, e.tag, e.d); if (msg) feed(s, msg, 'bad'); break; }
       case 'schedule': s.sched.push({ id: e.id, day: dayOf(s) + e.days }); break;
       case 'ending': s.ended = e.id; if (!s.endings.includes(e.id)) s.endings.push(e.id); emit({ type: 'ending', id: e.id }); break;

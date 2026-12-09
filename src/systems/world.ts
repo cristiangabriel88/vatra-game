@@ -1,10 +1,11 @@
 // The simulation: time, fire, weather, body, mind, ailments, and what happens at each dawn.
 import { AILMENT } from '../content/ailments';
+import { MARKS } from '../content/marks';
 import { ITEM } from '../content/items';
 import { emit } from '../engine/bus';
 import { isDark, residentsOf } from '../engine/cond';
 import { atCabin, chance, clamp, DAY, dayOf, feed, hourOf, phaseOf, pickW, rint, rnd, seasonOf } from '../engine/state';
-import type { GameState, Season, StatKey, Weather } from '../engine/types';
+import type { GameState, Part, Season, StatKey, Weather } from '../engine/types';
 import { bonus, comfort, hasUp, partsAvg } from './cabin';
 import { add, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
 import { npcDawn } from './npc';
@@ -75,15 +76,56 @@ export function roomTemp(s: GameState): number {
   const pa = partsAvg(s);
   return outsideTemp(s) + 5 + bonus(s, 'insul') * 1.2 + pa * 0.04 + s.fire.heat * 0.36 * (0.6 + 0.4 * (pa / 100));
 }
-export function feltTemp(s: GameState, act: Activity): number {
+/** The cold as your skin meets it: the air where you are, what you wear, rain or snow on you, a little shelter. */
+export function feltTemp(s: GameState): number {
   const cw = clothingWarmth(s);
   const inside = atCabin(s) && !s.flags['outdoors'];
   let t = (inside ? roomTemp(s) : outsideTemp(s)) + cw.warm * 0.55;
-  if (act === 'travel' || act === 'work') t += 4;
-  if (act === 'sleep' && atCabin(s)) t += countTag(s, 'bedding') > 0 ? 7 : 3;
   if (!inside && (isWet(s.weather) || isSnowing(s.weather))) t -= Math.max(0, 7 - cw.rain * 0.9);
   if (!atCabin(s) && s.where.at === 'loc') t += 2; // some shelter among walls
   return t;
+}
+
+// ------------------------------------------------------------------ body heat
+// Warmth comes from the fire. Away from a burning hearth the body gives its heat away, faster the colder it is;
+// hard work makes some of it back. Asleep, the bed keeps what you have.
+
+/** How well the bed holds your own heat: the old bedstead a little, each kind of bedding more. About 0.3 to 1.5. */
+const BEDDING: Record<string, number> = { blanket: 0.35, quilt: 0.6, mattress: 0.3 };
+export function bedWarmth(s: GameState): number {
+  let b = 0.3 + (hasUp(s, 'straw_tick') ? 0.2 : 0) + (hasUp(s, 'bed_frame') ? 0.1 : 0);
+  for (const [id, v] of Object.entries(BEDDING)) b += Math.min(id === 'blanket' ? 2 : 1, count(s, id)) * v;
+  return Math.min(1.5, b);
+}
+/** How warm a burning fire can make you: the size of the fire above all, then the room, the night outside and your clothes. */
+export function fireCeiling(s: GameState, act: Activity): number {
+  const c = 20 + s.fire.heat * 1.05 + bonus(s, 'insul') * 3 + (partsAvg(s) - 60) * 0.15 + Math.min(0, outsideTemp(s)) * 0.7
+    + clothingWarmth(s).warm * 0.4 + (act === 'sleep' ? bedWarmth(s) * 12 : 0);
+  return Math.max(0, Math.min(100, c));
+}
+/** Heat lost in ten minutes with no fire to sit by. */
+const chill = (felt: number): number => 0.2 + Math.max(0, 16 - felt) * 0.05;
+
+/** The change in warmth over ten minutes. */
+export function warmthStep(s: GameState, act: Activity): number {
+  const w = s.stats.warmth;
+  const inside = atCabin(s) && !s.flags['outdoors'];
+  const felt = feltTemp(s);
+  const hard = s.mode === 'forgiving' ? 0.85 : 1.12;
+  if (inside && s.fire.heat >= 13) {
+    // by a burning fire warmth climbs toward what it can give, and eases back if you came in warmer than that
+    const top = fireCeiling(s, act);
+    return w < top ? Math.min(0.4 + s.fire.heat / 60, (top - w) * 0.3) : -Math.min(0.4, (w - top) * 0.1);
+  }
+  if (inside && act === 'sleep') {
+    // no fire, but the bed: it keeps your own heat in, and good bedding even gathers a little back
+    const bed = bedWarmth(s);
+    const keep = 18 + bed * 32 + Math.min(0, felt - 8) * (2.4 - bed); // a hard frost gets through thin bedding
+    if (w < keep) return Math.min(0.12 + 0.18 * bed, keep - w);
+    return -Math.min((chill(felt) * hard) / (1 + 3 * bed), w - keep);
+  }
+  // embers, a dead hearth, or out in the weather: warmth runs out steadily; work makes some of it back
+  return -chill(felt) * hard * (act === 'work' ? 0.45 : act === 'travel' ? 0.65 : 1);
 }
 
 // ------------------------------------------------------------------------ fire
@@ -146,16 +188,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     st.rest -= 0.6 * f * (act === 'work' ? 1.4 : act === 'travel' ? 1.3 : 1) * (s.mode === 'forgiving' ? 0.9 : 1);
   }
 
-  const felt = feltTemp(s, act);
-  let dw: number;
-  if (felt >= 17) dw = 1.3;
-  else if (felt >= 11) dw = st.warmth < 65 ? 0.4 : -0.1;
-  else if (felt >= 5) dw = -0.35;
-  else if (felt >= -2) dw = -0.8;
-  else if (felt >= -10) dw = -1.3;
-  else dw = -2;
-  if (dw < 0) dw *= hard;
-  st.warmth += dw * f;
+  st.warmth += warmthStep(s, act) * f;
 
   const hurt = s.mode === 'forgiving' ? 0.7 : 1;
   if (st.food > 35 && st.water > 35 && st.warmth > 35) st.health += 0.1 * f * (act === 'sleep' ? 2 : 1);
@@ -205,7 +238,43 @@ function tickBody(s: GameState, f: number, act: Activity): void {
 
 // ---------------------------------------------------------------------- lights
 const BURN: Record<string, number> = { candle: 1.6, torch: 1.1, tallow_lamp: 0.5, oil_lamp: 0.25, storm_lamp: 0.2, carbide_lamp: 0.28, blue_lantern: 0.3 };
+/** Lamps left burning in the cabin use themselves up whether or not anyone is home to see them. */
+// ---------------------------------------------------------------------- traces
+/** Leave a trace in the cabin, or clear one. A trace left again is simply fresh again. */
+export function setMark(s: GameState, id: string, on = true): void {
+  const ms = (s.cabin.marks ??= []);
+  const i = ms.findIndex((m) => m.id === id);
+  if (!on) { if (i >= 0) ms.splice(i, 1); return; }
+  if (i >= 0) ms[i].day = dayOf(s); else ms.push({ id, day: dayOf(s) });
+}
+/** Traces go with time: trodden away, dried, swept by draughts. */
+export function fadeMarks(s: GameState): void {
+  const day = dayOf(s);
+  s.cabin.marks = (s.cabin.marks ?? []).filter((m) => { const d = MARKS[m.id]; return !d || d.days === null || day - m.day < d.days; });
+}
+/** A part repaired properly takes its damage marks with it, once it is sound again. */
+export function mendMarks(s: GameState, part: Part): void {
+  if (s.cabin.parts[part] < 70) return;
+  s.cabin.marks = (s.cabin.marks ?? []).filter((m) => MARKS[m.id]?.part !== part);
+}
+
+function tickCabinLights(s: GameState, f: number): void {
+  const lit = s.cabin.lights;
+  if (!lit) return;
+  for (const id of Object.keys(lit)) {
+    const st = s.stash.find((x) => x.id === id && (x.c ?? 0) > 0);
+    if (!st || st.c === undefined) { delete lit[id]; continue; }
+    st.c = Math.max(0, st.c - (BURN[id] ?? 0.4) * f);
+    if (st.c <= 0) {
+      delete lit[id];
+      const d = ITEM[id];
+      if (atCabin(s)) feed(s, `The ${d.name.toLowerCase()} gutters and goes out.`, 'q');
+      if (!d.repair) s.stash.splice(s.stash.indexOf(st), 1);
+    }
+  }
+}
 function tickLight(s: GameState, f: number): void {
+  tickCabinLights(s, f);
   if (atCabin(s)) return;
   const p = phaseOf(s);
   const need = p === 'night' || p === 'evening' || p === 'dusk' || (s.where.at === 'loc' && ['tunnel', 'mine'].includes(s.where.loc));
@@ -318,6 +387,7 @@ function dawn(s: GameState): void {
   s.lastDay = day;
   const home = atCabin(s);
   feed(s, `Day ${day}`, 'h');
+  fadeMarks(s);
 
   // spoilage
   const keep = 1 + bonus(s, 'foodKeep') + (seasonOf(s) === 'winter' ? 0.5 : seasonOf(s) === 'firstsnow' ? 0.25 : 0);

@@ -1,7 +1,7 @@
 import type { Encounter, JournalEntry } from '../../engine/types';
 import {
   any, bondUp, cue, day, daylight, discover, dmg, flag, give, has, hasTag, inc, injured, later, learn,
-  loot, noflag, note, npc as npcIs, phase, residents, set, snd, st, take, takeTag, tense,
+  loot, mark, noflag, note, npc as npcIs, phase, residents, set, snd, st, take, takeTag, tense,
 } from '../../engine/dsl';
 
 // Human encounters not tied to one named person. All flags are prefixed `people_`.
@@ -143,7 +143,7 @@ export const encounters: Encounter[] = [
       { label: 'Give him a meal instead',
         needs: [hasTag('meal')], hint: 'Something cooked.',
         text: `He eats standing, like a man on rounds. "Willow, inner bark, simmered, never boiled. For fever. It is all aspirin ever was." He writes it on your wall in pencil, with the dose.`,
-        fx: [takeTag('meal', 1), learn('willow_tea'), st('mind', 2), set('people_doctor_helped')] },
+        fx: [takeTag('meal', 1), learn('willow_tea'), st('mind', 2), set('people_doctor_helped'), mark('pencil')] },
       { label: 'Ask what he made of the Hush',
         text: `"Mass fugue. Hysterical deafness, then ambulatory automatism." He says it firmly. "I have a name for everything." He looks at the trees. "Naming is not the same as treating."` },
       { label: 'You have nothing to spare',

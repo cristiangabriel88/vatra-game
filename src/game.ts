@@ -13,12 +13,14 @@ import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
 import { add, bestTool, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
 import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
 import { enterScene, trigger } from './systems/scenes';
-import { addAilment, advance, cureAilment, isSnowing, isWet } from './systems/world';
+import { addAilment, advance, bedWarmth, cureAilment, isSnowing, isWet, mendMarks, setMark } from './systems/world';
+import { MARKS } from './content/marks';
 
 const outdoors = (s: GameState, minutes: number): void => {
   s.flags['outdoors'] = true;
   advance(s, minutes, 'work');
   delete s.flags['outdoors'];
+  if (atCabin(s) && (isWet(s.weather) || isSnowing(s.weather))) setMark(s, 'mud'); // you bring the weather in on your boots
 };
 
 export function begin(s: GameState): void {
@@ -201,6 +203,7 @@ export function sleep(s: GameState, minutes?: number): void {
   const ph = phaseOf(s);
   const nightish = ph === 'night' || ph === 'evening';
   feed(s, s.fire.heat >= 13 ? 'You lie down with your back to the fire.' : 'You lie down in the cold and pull what you have around you.', 'q');
+  const w0 = s.stats.warmth, lit0 = s.fire.heat >= 13;
   const watched = (s.vars['watched_tonight'] ?? 0) > 0;
   if (nightish && want >= 180 && dayOf(s) >= 1 && chance(s, watched ? 0.45 : 0.62)) {
     const first = Math.round((want * (0.3 + 0.4 * Math.random())) / 10) * 10;
@@ -211,8 +214,20 @@ export function sleep(s: GameState, minutes?: number): void {
     advance(s, want - first, 'sleep');
   } else advance(s, want, 'sleep');
   if (s.flags['dead']) return;
-  feed(s, s.stats.rest > 80 ? 'You wake rested.' : s.stats.rest > 50 ? 'You wake stiff, but better.' : 'You wake unrefreshed.', 'q');
+  feed(s, `${s.stats.rest > 80 ? 'You wake rested.' : s.stats.rest > 50 ? 'You wake stiff, but better.' : 'You wake unrefreshed.'} ${sleptWarm(s, w0, lit0)}`, 'q');
   if (s.lastDay !== startDay) dawnEvent(s);
+}
+
+/** What kept you warm in the night, or did not: the fire, the bed, or nothing at all. */
+function sleptWarm(s: GameState, w0: number, lit0: boolean): string {
+  const lit = s.fire.heat >= 13, dw = s.stats.warmth - w0, bed = bedWarmth(s);
+  const cover = count(s, 'quilt') > 0 ? 'the quilt' : count(s, 'blanket') > 0 ? 'the blanket' : count(s, 'mattress') > 0 ? 'the straw' : null;
+  const after = dw >= 4 ? ' You wake warmer than you lay down.' : dw <= -12 ? ' The cold is in your joints.' : '';
+  if (lit) return `The fire burned on while you slept${cover ? `, and ${cover} kept its heat close around you` : ''}.${after}`;
+  const died = lit0 ? 'The fire sank to embers while you slept' : 'There was no fire to keep you';
+  if (cover && bed >= 0.6) return `${died}, but the bed was warm: under ${cover} your own heat stayed with you.${after}`;
+  if (cover || bed >= 0.5) return `${died}. The bed held a little of your heat, not all of it.${after}`;
+  return `${died}. On the bare bedstead the cold came in from every side, and you slept curled tight round yourself.${after}`;
 }
 
 function dawnEvent(s: GameState): void {
@@ -221,6 +236,17 @@ function dawnEvent(s: GameState): void {
   if (s.scene) return;
   if (trigger(s, 'dawn', undefined, true)) return;
   if (chance(s, 0.75)) trigger(s, 'dawn');
+}
+
+/** Kneel at running water on the way and drink from your hands: free, cold, and not quite safe. */
+export function drinkStream(s: GameState): void {
+  if (s.where.at !== 'travel' || s.scene) return;
+  const d = ITEM['dirty_water'].food!;
+  s.stats.water = clamp(s.stats.water + (d.water ?? 0));
+  feed(s, 'You kneel where the water runs fastest and drink from your cupped hands. It is cold enough to ache in your teeth.', 'q');
+  if (d.risk && chance(s, d.risk * (s.mode === 'forgiving' ? 0.75 : 1))) addAilment(s, d.ill ?? 'gutrot');
+  unlockFeature(s, 'thirst');
+  advance(s, 5);
 }
 
 export function wait(s: GameState, minutes: number): void {
@@ -349,6 +375,7 @@ export function repairPart(s: GameState, part: Part, opt: number): void {
   if (part === 'roof' || part === 'chimney') outdoors(s, o.time); else advance(s, o.time, 'work');
   for (const t of o.tools ?? []) wearTag(s, t, 2);
   s.cabin.parts[part] = clamp(s.cabin.parts[part] + o.gain);
+  mendMarks(s, part);
   feed(s, `${o.label}. The ${part} is sounder for it.`, 'good');
 }
 
@@ -387,10 +414,35 @@ export function toggleLamp(s: GameState): void {
   s.cabin.windowLamp = true; s.flags['window_lamp_lit'] = true;
   feed(s, 'You light the lamp in the window. A small square of gold lies on the clearing. Anyone can see it. Anything.', 'q');
 }
+/** Light, or put out, a lamp or candle that has been left in the cabin. It burns on its own, apart from the fire. */
+export function toggleCabinLight(s: GameState, id: string): void {
+  const d = ITEM[id];
+  if (!d?.light || !atCabin(s)) return;
+  const name = d.name.toLowerCase();
+  if (s.cabin.lights[id]) { delete s.cabin.lights[id]; feed(s, `You put out the ${name}. The dark steps back in where it was.`, "q"); return; }
+  const st = s.stash.find((x) => x.id === id && (x.c ?? 0) > 0);
+  if (!st) { feed(s, s.stash.some((x) => x.id === id) ? `The ${name} is spent.` : `The ${name} is not set down here. Leave it in the cabin first.`, "q"); return; }
+  if (s.fire.heat < 13 && countTag(s, "firestarter") < 1) { feed(s, "Nothing to light it from: no flame in the grate, nothing to strike.", "q"); return; }
+  s.cabin.lights[id] = true;
+  feed(s, `You light the ${name}. A second, smaller light, and it reaches where the fire does not.`, "q");
+}
 export function toggleBar(s: GameState): void {
   s.cabin.barred = !s.cabin.barred;
   if (s.cabin.barred) s.flags['door_barred'] = true; else delete s.flags['door_barred'];
-  feed(s, s.cabin.barred ? 'The bar drops into its brackets.' : 'You lift the bar from the door.', 'q');
+  const fitted = hasUp(s, 'door_bar');
+  feed(s, s.cabin.barred ? (fitted ? 'The bar drops into its brackets.' : 'You wedge a plank under the latch and against the floor.') : (fitted ? 'You lift the bar from the door.' : 'You kick the plank out from under the latch.'), 'q');
+}
+
+// ----------------------------------------------------------------------- traces
+/** Traces in the cabin that can be cleaned away now, and what doing it is called. */
+export const marksToClean = (s: GameState): { id: string; label: string }[] =>
+  (s.cabin.marks ?? []).flatMap((m) => { const c = MARKS[m.id]?.clean; return c ? [{ id: m.id, label: c }] : []; });
+export function cleanMark(s: GameState, id: string): void {
+  const d = MARKS[id];
+  if (!d?.clean || !atCabin(s) || !(s.cabin.marks ?? []).some((m) => m.id === id)) return;
+  setMark(s, id, false);
+  advance(s, 10, 'work');
+  feed(s, d.done ?? `${d.clean}. It is done.`, 'q');
 }
 
 export function windRadio(s: GameState): void {

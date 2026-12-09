@@ -1,18 +1,20 @@
 import '@fontsource/eb-garamond/latin-400.css';
-import '@fontsource/eb-garamond/latin-400-italic.css';
+import '@fontsource/bona-nova/latin-400-italic.css';
 import '@fontsource/eb-garamond/latin-ext-400.css';
-import '@fontsource/eb-garamond/latin-ext-400-italic.css';
+import '@fontsource/bona-nova/latin-ext-400-italic.css';
 import './ui/style.css';
 import { audioOff, audioOn, audioUpdate, initAudio } from './audio/engine';
 import { initDev, toggleDev } from './dev/panel';
-import { initScene, sceneMotion, sceneUpdate } from './scene/renderer';
+import { initScene, sceneDebug, sceneMotion, sceneUpdate } from './scene/engine';
 import { G, hooks, onRender, render, showTitle } from './ui/core';
 import { applySettings, initSheets } from './ui/sheets';
-import { buildShell, openSheet } from './ui/shell';
+import { initHotspots } from './scene/hotspots';
+import { actionsAt, buildShell, openSheet } from './ui/shell';
 
 buildShell(document.getElementById('app')!);
 initSheets();
 initScene(document.getElementById('scene') as HTMLCanvasElement);
+initHotspots(document.getElementById('scene') as HTMLCanvasElement, actionsAt, onRender);
 initAudio(() => G.settings);
 initDev();
 
@@ -39,4 +41,6 @@ window.addEventListener('keydown', (e) => {
 applySettings();
 showTitle();
 if (new URLSearchParams(location.search).has('dev')) toggleDev();
-(window as unknown as { vatra: unknown }).vatra = { G, render };
+(window as unknown as { vatra: unknown }).vatra = import.meta.env.DEV ? { G, render, scene: sceneDebug } : { G, render };
+// the scene inspector exists only in development builds; a production build drops this branch entirely
+if (import.meta.env.DEV) void import('./scene/inspector');

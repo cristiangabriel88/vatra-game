@@ -2,7 +2,7 @@
 import { DEATHS, ENDING } from '../content/endings';
 import { ITEM } from '../content/items';
 import { JOURNAL, LOCATION } from '../content/index';
-import { on } from '../engine/bus';
+import { emit, on } from '../engine/bus';
 import * as store from '../engine/save';
 import { dayOf, feed, newGame } from '../engine/state';
 import type { GameState, Mode } from '../engine/types';
@@ -46,6 +46,11 @@ export function toast(text: string): void {
   box.append(d);
   while (box.children.length > 3) box.firstChild!.remove();
   setTimeout(() => d.remove(), 4600);
+}
+
+/** You cross the room: sometimes the floorboards answer. */
+export function stir(chance = 0.4): void {
+  if (G.s?.where.at === 'cabin' && Math.random() < chance) emit({ type: 'sound', id: 'floor' });
 }
 
 /** Run a game verb, then let the house react, check for death and endings, save, and redraw. */
@@ -121,7 +126,7 @@ export function showTitle(): void {
       if (G.settings.audio) hooks.audioOn(); else hooks.audioOff();
       listen.firstChild!.textContent = G.settings.audio ? 'Sound is on' : 'Listen';
     },
-  }, G.settings.audio ? 'Sound is on' : 'Listen', h('small', null, 'Rain, fire and the wood. Made in the browser; nothing is downloaded.'));
+  }, G.settings.audio ? 'Sound is on' : 'Listen', h('small', null, 'Rain, fire and the old house. Best with headphones.'));
   const manual = (['slot1', 'slot2', 'slot3'] as store.SlotId[]).map((id) => store.info(id)).filter(Boolean) as store.SlotInfo[];
   modal(
     h('h1', null, 'VATRA'),

@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "validate": "tsx tools/validate.ts",
-    "sim": "tsx tools/simulate.ts"
+    "sim": "tsx tools/simulate.ts",
+    "sounds": "tsx tools/sounds.ts"
   },
   "devDependencies": {
     "@fontsource/eb-garamond": "^5.1.0",

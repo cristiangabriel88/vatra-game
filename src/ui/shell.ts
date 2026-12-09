@@ -11,7 +11,7 @@ import { nameOf, shortOf } from '../systems/npc';
 import { choicesOf, choose, closeTalk, talkId } from '../systems/scenes';
 import { beginReturn, restOnRoad, turnBack, walkOn } from '../systems/travel';
 import { isSnowing } from '../systems/world';
-import { $, G, act, h, onRender, render, type SheetId } from './core';
+import { $, G, act, h, onRender, render, stir, type SheetId } from './core';
 
 export function buildShell(root: HTMLElement): void {
   root.replaceChildren(
@@ -136,10 +136,10 @@ function renderStatus(): void {
 }
 
 // -------------------------------------------------------------------- actions
-interface Btn { label: string; fn: () => void; ok?: boolean; hint?: string; time?: number; risk?: string; tip?: string }
+interface Btn { label: string; fn: () => void; ok?: boolean; hint?: string; time?: number; risk?: string; tip?: string; step?: number }
 const mins = (m?: number): string => (!m ? '' : m >= 60 ? `${Math.round(m / 6) / 10} h` : `${m} min`);
 const btn = (b: Btn): HTMLElement =>
-  h('button', { class: 'act', disabled: b.ok === false, onclick: b.fn, title: b.tip },
+  h('button', { class: 'act', disabled: b.ok === false, onclick: () => { if (b.step) stir(b.step); b.fn(); }, title: b.tip },
     h('span', null, b.label),
     b.time && G.settings.hints ? h('small', { class: 't' }, mins(b.time)) : null,
     b.risk ? h('span', { class: `risk ${b.risk}` }, b.risk) : null,
@@ -161,6 +161,7 @@ function sceneGroup(s: GameState, id: string, title: string): HTMLElement | null
     label: c.label, ok, risk: c.risk,
     hint: !ok ? c.hint ?? 'Not now.' : undefined, time: c.time,
     fn: () => act(() => choose(s, id, i)),
+    step: id === 'hub' ? 0.3 : 0,
   }));
   if (id !== 'hub' && !btns.some((b) => b.ok !== false)) {
     btns.push({
@@ -180,6 +181,9 @@ function startTalk(s: GameState, id: string): void {
   feed(s, nameOf(s, id), 'h');
 }
 
+/** Things done by getting up and crossing the room: the boards may creak underfoot. */
+const walking = (opts: Opt[], chance = 0.45): Opt[] => opts.map((b) => b && { ...b, step: chance });
+
 function cabinGroups(s: GameState): (HTMLElement | null)[] {
   if (!s.flags['stoked']) {
     const tinder = reach(s).find((x) => ITEM[x.id]?.fuel?.tinder) ?? game.fuelsHere(s)[0];
@@ -192,11 +196,11 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
   const fuels = new Map<string, number>();
   for (const st of game.fuelsHere(s)) fuels.set(st.id, (fuels.get(st.id) ?? 0) + st.n);
   const fi = s.fire;
-  out.push(group('the fire', [
+  out.push(group('the fire', walking([
     fi.heat >= 13 && hasFeature(s, 'sleep') && { label: fi.banked ? 'Rake the fire open' : 'Cover the fire with ash for the night', fn: () => act(() => game.bank(s)) },
     fi.ash >= 1 && hasFeature(s, 'room') && { label: 'Rake out and sift the ash', time: 10, fn: () => act(() => game.siftAsh(s)) },
     countTag(s, 'brush') > 0 && fi.soot > 35 && { label: 'Sweep the chimney', time: 40, fn: () => act(() => game.sweepFlue(s)) },
-  ], [...fuels].map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc, fn: () => act(() => game.stoke(s, id)) })),
+  ]), walking([...fuels].map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc, fn: () => act(() => game.stoke(s, id)) })), 0.3),
   `${game.fireWord(s)}${fi.fuel.length ? ` · ${fi.fuel.length} burning` : ''}`));
 
   // body
@@ -205,16 +209,16 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
     for (const st of reach(s)) if (ITEM[st.id]?.food) foods.set(st.id, (foods.get(st.id) ?? 0) + st.n);
     out.push(group('eat and drink', [], [...foods].slice(0, 10).map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc, fn: () => act(() => game.eat(s, id)) }))));
   }
-  out.push(group('yourself', [
+  out.push(group('yourself', walking([
     hasFeature(s, 'sleep') && { label: s.sleepDebt > 0 ? 'Go back to bed' : 'Sleep', fn: () => act(() => game.sleep(s)) },
     hasFeature(s, 'room') && { label: 'Sit a while', time: 60, fn: () => act(() => game.wait(s, 60)) },
     count(s, 'windup_radio') > 0 && { label: 'Wind the radio and listen', time: 10, fn: () => act(() => game.windRadio(s)) },
-  ]));
+  ])));
 
   // outside
   if (hasFeature(s, 'outside')) {
     const cold = seasonOf(s) === 'firstsnow' || seasonOf(s) === 'winter' || isSnowing(s.weather);
-    out.push(group('outside', [
+    out.push(group('outside', walking([
       { label: countTag(s, 'chop') > 0 ? 'Cut and gather wood' : 'Gather fallen wood', time: 60, fn: () => act(() => game.gatherWood(s, 1)) },
       dayOf(s) >= 2 && { label: 'Gather wood through the morning', time: 180, fn: () => act(() => game.gatherWood(s, 3)) },
       dayOf(s) >= 2 && { label: 'Forage among the trees', time: 60, fn: () => act(() => game.forage(s)) },
@@ -222,17 +226,17 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
       hasFeature(s, 'well') && { label: 'Draw water from the well', time: 8, fn: () => act(() => game.fetchWater(s, 'well')) },
       cold && hasFeature(s, 'thirst') && { label: 'Bring in snow to melt', time: 10, fn: () => act(() => game.fetchWater(s, 'snow')) },
       hasFeature(s, 'map') && { label: 'Set out…', fn: () => { G.sheet = 'map'; render(); } },
-    ]));
+    ])));
   }
 
   // the house
   const c = s.cabin;
   const lampable = countTag(s, 'lampfuel') + count(s, 'tallow') + count(s, 'candle_stub') > 0;
-  out.push(group('the house', [
+  out.push(group('the house', walking([
     dayOf(s) >= 2 && { label: c.barred ? 'Lift the bar from the door' : 'Bar the door', fn: () => act(() => game.toggleBar(s)) },
     (count(s, 'ash') > 0 || c.ashLine) && dayOf(s) >= 2 && { label: c.ashLine ? 'The ash line is laid' : 'Lay ash across the doorstep', time: c.ashLine ? 0 : 5, ok: !c.ashLine, fn: () => act(() => game.toggleAsh(s)) },
     (lampable || c.windowLamp) && dayOf(s) >= 2 && { label: c.windowLamp ? 'Put out the window lamp' : 'Light a lamp in the window', fn: () => act(() => game.toggleLamp(s)) },
-  ]));
+  ])));
   return out;
 }
 

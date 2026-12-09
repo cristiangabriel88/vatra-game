@@ -23,7 +23,8 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 ::-webkit-scrollbar-thumb { background: var(--line); }
 ::-webkit-scrollbar-track { background: transparent; }
 
-#app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+/* picture and story take only the height of the picture column; the actions take everything below it */
+#app { height: 100%; display: grid; grid-template-rows: auto minmax(0, auto) minmax(7.5em, 1fr); }
 
 /* ------------------------------------------------------------------ top */
 #top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 26px 9px; border-bottom: 1px solid var(--line); }
@@ -36,7 +37,7 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 
 /* ---------------------------------------------------- picture and story */
-#upper { --pic: max(280px, min(36vw, 680px, calc((100vh - 500px) * 1.5))); display: grid; grid-template-columns: calc(var(--pic) + 26px) minmax(0, 1fr); min-height: 0; position: relative; }
+#upper { --pic: max(280px, min(36vw, 680px, calc((100vh - 540px) * 1.5))); display: grid; grid-template-columns: calc(var(--pic) + 26px) minmax(0, 1fr); min-height: 0; position: relative; }
 #upper::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(90% 90% at 12% 10%, rgba(217, 144, 61, calc(var(--glow) * 0.09)), transparent 60%); }
 #left { padding: 18px 0 12px 26px; min-height: 0; overflow-y: auto; position: relative; }
 #stage { position: relative; width: 100%; aspect-ratio: 3 / 2; overflow: hidden; background: #050606; border: 1px solid #2f332f; outline: 1px solid #000; box-shadow: 0 0 0 5px #0e100f, 0 0 0 6px var(--line), 0 14px 34px rgba(0, 0, 0, .55); margin: 6px; width: calc(100% - 12px); }
@@ -54,7 +55,7 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 .stat.fire i b { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 #ail { grid-column: 1 / -1; color: var(--rust); font-style: italic; }
 
-#feed { overflow-y: auto; padding: 20px 34px 40px; scroll-behavior: smooth; mask-image: linear-gradient(to bottom, transparent 0, #000 40px, #000 100%); position: relative; }
+#feed { contain: size; overflow-y: auto; padding: 20px 34px 40px; scroll-behavior: smooth; mask-image: linear-gradient(to bottom, transparent 0, #000 40px, #000 100%); position: relative; }
 #feed p { margin: 0 auto 0.62em; max-width: 40em; animation: rise 0.9s ease both; }
 @keyframes rise { from { opacity: 0; transform: translateY(5px); } }
 #feed p.old { animation: none; opacity: 0.5; }
@@ -66,7 +67,7 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 #feed p.good { color: #a8b28a; }
 
 /* -------------------------------------------------------------- actions */
-#side { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); align-items: start; gap: 14px 30px; padding: 14px 32px 18px; border-top: 1px solid var(--line); background: linear-gradient(to bottom, #0e100f, var(--bg)); max-height: 40vh; overflow-y: auto; font-size: 0.95em; line-height: 1.3; }
+#side { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); align-items: start; gap: 14px 30px; padding: 14px 32px 18px; border-top: 1px solid var(--line); background: linear-gradient(to bottom, #0e100f, var(--bg)); overflow-y: auto; font-size: 0.95em; line-height: 1.3; }
 #side:empty { display: none; }
 .group { min-width: 0; }
 .group h4 { margin: 0 0 7px; padding-bottom: 4px; font-weight: 400; font-variant: small-caps; letter-spacing: 0.16em; color: var(--amber); font-size: 0.98em; border-bottom: 1px solid #3a3226; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; white-space: nowrap; }
@@ -171,7 +172,7 @@ label.opt { display: flex; justify-content: space-between; align-items: center; 
   #upper { display: block; }
   #left { padding: 10px 12px 6px; overflow: visible; }
   #stage { aspect-ratio: 16 / 9; }
-  #feed { padding: 10px 18px 16px; max-height: 44dvh; }
+  #feed { contain: none; padding: 10px 18px 16px; max-height: 44dvh; }
   #side { grid-template-columns: 1fr 1fr; gap: 12px 18px; padding: 12px 18px 30px; max-height: none; }
   .group:only-child { grid-column: 1 / -1; }
   .cols { grid-template-columns: 1fr; }

@@ -85,10 +85,20 @@ export function info(slot: SlotId): SlotInfo | null {
   } catch { return null; }
 }
 
-export interface Settings { ambience: number; music: number; effects: number; motion: boolean; hints: boolean; audio: boolean; textSize: number }
-export const DEFAULT_SETTINGS: Settings = { ambience: 0.7, music: 0.5, effects: 0.7, motion: true, hints: true, audio: false, textSize: 1 };
+/** The recorded sounds, each with its own volume in the menu. */
+export const SOUND_IDS = ['fire', 'rainForest', 'rainRoof', 'creak'] as const;
+export type SoundId = (typeof SOUND_IDS)[number];
+export interface Settings { ambience: number; music: number; effects: number; sounds: Record<SoundId, number>; motion: boolean; hints: boolean; audio: boolean; textSize: number }
+export const DEFAULT_SETTINGS: Settings = {
+  ambience: 0.7, music: 0.5, effects: 0.7, sounds: { fire: 0.8, rainForest: 0.8, rainRoof: 0.8, creak: 0.8 },
+  motion: true, hints: true, audio: false, textSize: 1,
+};
 export function loadSettings(): Settings {
-  try { return { ...DEFAULT_SETTINGS, ...JSON.parse(store()?.getItem(`${KEY}:settings`) ?? '{}') }; } catch { return { ...DEFAULT_SETTINGS }; }
+  const fresh = (): Settings => ({ ...DEFAULT_SETTINGS, sounds: { ...DEFAULT_SETTINGS.sounds } });
+  try {
+    const raw = JSON.parse(store()?.getItem(`${KEY}:settings`) ?? '{}');
+    return { ...fresh(), ...raw, sounds: { ...DEFAULT_SETTINGS.sounds, ...raw?.sounds } };
+  } catch { return fresh(); }
 }
 export function saveSettings(x: Settings): void { try { store()?.setItem(`${KEY}:settings`, JSON.stringify(x)); } catch { /* ignore */ } }
 /** Endings ever reached, kept across games. */

@@ -1,8 +1,14 @@
-// Sound, made entirely in the browser: weather and fire beds, a low drone, a sparse music box, and one-shot events.
+// Sound: recorded fire, rain and floorboards (src/audio/sounds, made by tools/sounds.ts), with synthesized wind,
+// a low drone, a sparse music box and one-shot events. Until a recording has loaded, or if the browser cannot
+// decode it, its synthesized stand-in plays instead.
 import { on } from '../engine/bus';
-import type { Settings } from '../engine/save';
+import { SOUND_IDS, type Settings, type SoundId } from '../engine/save';
 import { phaseOf } from '../engine/state';
 import type { GameState } from '../engine/types';
+import creakUrl from './sounds/creak.ogg?url';
+import fireUrl from './sounds/fire.ogg?url';
+import rainForestUrl from './sounds/rain-forest.ogg?url';
+import rainRoofUrl from './sounds/rain-roof.ogg?url';
 
 let ac: AudioContext | null = null;
 let master: GainNode, amb: GainNode, mus: GainNode, sfx: GainNode;
@@ -12,6 +18,39 @@ let drone: { g: GainNode; o: OscillatorNode[] } | null = null;
 let timer = 0;
 let mood = { fire: 0, comfort: 0, tension: 0, inside: true, thunder: false, still: false };
 let nextNote = 0, nextCrackle = 0, nextThunder = 0, nextCreak = 0;
+
+// ---- recordings
+type LoopId = Exclude<SoundId, 'creak'>;
+const LOOPS: LoopId[] = ['fire', 'rainForest', 'rainRoof'];
+const URL_OF: Record<SoundId, string> = { fire: fireUrl, rainForest: rainForestUrl, rainRoof: rainRoofUrl, creak: creakUrl };
+/** Evens out the recordings' own loudness, so equal sliders sound balanced. */
+const TRIM: Record<LoopId, number> = { fire: 1, rainForest: 0.85, rainRoof: 0.3 };
+const buf: Partial<Record<SoundId, AudioBuffer>> = {};
+const userVol = {} as Record<SoundId, GainNode>; // the per-sound sliders
+const level = {} as Record<LoopId, GainNode>; // how much of each loop the moment calls for
+let walls: BiquadFilterNode; // forest rain heard from inside, through the walls
+let last: GameState | null = null;
+
+async function loadSamples(): Promise<void> {
+  await Promise.all(SOUND_IDS.map(async (id) => {
+    try {
+      const data = await (await fetch(URL_OF[id])).arrayBuffer();
+      buf[id] = await ac!.decodeAudioData(data);
+    } catch { return; } // cannot decode here: the synthesized version stays
+    if (id !== 'creak') {
+      const src = ac!.createBufferSource(); src.buffer = buf[id]!; src.loop = true;
+      src.connect(level[id]); src.start(0, Math.random() * buf[id]!.duration);
+    }
+    if (last) audioUpdate(last);
+  }));
+}
+
+function creak(k: number): void {
+  const src = ac!.createBufferSource(); src.buffer = buf.creak!; src.playbackRate.value = 0.8 + Math.random() * 0.32;
+  const g = ac!.createGain(); g.gain.value = k * (0.65 + Math.random() * 0.35);
+  const p = ac!.createStereoPanner(); p.pan.value = Math.random() * 1.2 - 0.6;
+  src.connect(g).connect(p).connect(userVol.creak); src.start(T() + Math.random() * 0.2);
+}
 
 const T = (): number => ac!.currentTime;
 const ramp = (p: AudioParam, v: number, s = 1.5): void => { p.cancelScheduledValues(T()); p.setTargetAtTime(v, T(), s / 3); };
@@ -44,27 +83,41 @@ export function audioOn(st: Settings): void {
     const dg = ac.createGain(); dg.gain.value = 0; dg.connect(amb);
     const o = [43.65, 43.9, 65.4].map((fq) => { const x = ac!.createOscillator(); x.type = 'sine'; x.frequency.value = fq; x.connect(dg); x.start(); return x; });
     drone = { g: dg, o };
+    for (const id of SOUND_IDS) { userVol[id] = ac.createGain(); userVol[id].connect(amb); }
+    walls = ac.createBiquadFilter(); walls.type = 'lowpass'; walls.frequency.value = 16000; walls.Q.value = 0.5; walls.connect(userVol.rainForest);
+    for (const id of LOOPS) { level[id] = ac.createGain(); level[id].gain.value = 0; level[id].connect(id === 'rainForest' ? walls : userVol[id]); }
+    void loadSamples();
     timer = window.setInterval(tick, 120);
   }
   void ac.resume();
   ramp(master.gain, 0.9, 0.6);
   amb.gain.value = st.ambience; mus.gain.value = st.music * 0.7; sfx.gain.value = st.effects;
+  for (const id of SOUND_IDS) userVol[id].gain.value = st.sounds[id];
 }
 export function audioOff(): void { if (ac) ramp(master.gain, 0, 0.4); }
 
 export function audioUpdate(s: GameState): void {
   if (!ac) return;
+  last = s;
   const inside = s.where.at === 'cabin';
   const wx = s.weather;
   const rain = ({ drizzle: 0.12, rain: 0.3, downpour: 0.55, storm: 0.6 } as Record<string, number>)[wx] ?? 0;
   const wind = ({ wind: 0.3, gale: 0.6, storm: 0.4, blizzard: 0.7, snow: 0.1, frost: 0.05, still: 0 } as Record<string, number>)[wx] ?? 0.07;
-  ramp(bed.rain.g.gain, rain * (inside ? 0.25 : 0.8));
-  ramp(bed.roof.g.gain, rain * (inside ? 0.9 : 0.25));
+  ramp(bed.rain.g.gain, buf.rainForest ? 0 : rain * (inside ? 0.25 : 0.8));
+  ramp(bed.roof.g.gain, buf.rainRoof ? 0 : rain * (inside ? 0.9 : 0.25));
   ramp(bed.wind.g.gain, wind * (inside ? 0.45 : 1));
   ramp(bed.wind.f.frequency, inside ? 260 : 420);
   const fire = inside && s.fire.heat >= 13 ? Math.min(1, s.fire.heat / 70) * (s.fire.banked ? 0.35 : 1) : 0;
-  ramp(bed.fire.g.gain, fire * 0.5 + (inside && s.fire.heat > 0 ? 0.03 : 0));
-  ramp(bed.hiss.g.gain, fire * 0.035);
+  const embers = inside && s.fire.heat > 0;
+  ramp(bed.fire.g.gain, buf.fire ? 0 : fire * 0.5 + (embers ? 0.03 : 0));
+  ramp(bed.hiss.g.gain, buf.fire ? 0 : fire * 0.035);
+  // recordings: rain on the roof inside, the open wood outside (dripping even in mist), the hearth when home
+  const wet = ({ drizzle: 0.4, rain: 0.7, downpour: 1, storm: 1 } as Record<string, number>)[wx] ?? 0;
+  const drip = ({ mist: 0.15, fog: 0.12 } as Record<string, number>)[wx] ?? 0;
+  ramp(level.rainRoof.gain, (inside ? wet : 0) * TRIM.rainRoof);
+  ramp(level.rainForest.gain, (inside ? wet * 0.3 : Math.max(wet, drip)) * TRIM.rainForest);
+  ramp(walls.frequency, inside ? 900 : 16000, 0.8);
+  ramp(level.fire.gain, (fire > 0 ? 0.3 + 0.7 * fire : embers ? 0.08 : 0) * TRIM.fire);
   const tension = s.director.tension / 100, low = Math.max(0, (45 - s.stats.mind) / 45);
   ramp(drone!.g.gain, Math.min(0.5, (wx === 'still' ? 0.3 : 0) + tension * 0.22 + low * 0.2 + (s.where.at !== 'cabin' && phaseOf(s) === 'night' ? 0.1 : 0)), 3);
   drone!.o[1].frequency.setTargetAtTime(43.65 + 0.2 + low * 2.5, T(), 2);
@@ -78,12 +131,13 @@ function tick(): void {
   // wind gusts
   bed.wind.f.Q.value = 1.2 + Math.sin(t * 0.23) * 0.6;
   // fire crackle
-  if (mood.fire > 0 && t > nextCrackle) {
+  if (mood.fire > 0 && !buf.fire && t > nextCrackle) {
     nextCrackle = t + 0.05 + Math.random() * (0.9 - mood.fire * 0.6);
     click(0.05 + Math.random() * 0.14 * mood.fire, 900 + Math.random() * 3000, amb);
   }
   if (mood.thunder && t > nextThunder) { nextThunder = t + 14 + Math.random() * 40; play('thunder'); }
-  if (mood.inside && !mood.still && t > nextCreak) { nextCreak = t + 30 + Math.random() * 90; if (Math.random() < 0.5) play(Math.random() < 0.6 ? 'creak' : 'drip', 0.4); }
+  // the house settling on its own
+  if (mood.inside && !mood.still && t > nextCreak) { nextCreak = t + 25 + Math.random() * 80; if (Math.random() < 0.55) play(Math.random() < 0.7 ? 'creak' : 'drip', 0.45); }
   // the music box: a slow minor figure, only when things are well
   if (mood.comfort > 0 && t > nextNote) {
     const scale = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33];
@@ -114,7 +168,11 @@ export function play(id: string, k = 1): void {
   const d = sfx;
   switch (id) {
     case 'knock3': for (let i = 0; i < 3; i++) { tone(92, 0.22, 0.6 * k, 'sine', d, 0.004, i * 0.62, -40); click(0.3 * k, 300, d, 0.06, i * 0.62, 'lowpass'); } break;
-    case 'creak': tone(170 + Math.random() * 60, 0.7, 0.05 * k, 'sawtooth', d, 0.2, 0, 60 + Math.random() * 80); break;
+    case 'creak':
+    case 'floor': // 'floor': your own weight on the boards as you move about the room
+      if (buf.creak) creak(k);
+      else tone(170 + Math.random() * 60, 0.7, 0.05 * k, 'sawtooth', d, 0.2, 0, 60 + Math.random() * 80);
+      break;
     case 'bell': for (const [m, v] of [[1, 0.22], [2.01, 0.12], [2.76, 0.09], [5.4, 0.05]]) tone(196 * m, 5.5, v * k, 'sine', d, 0.004); break;
     case 'thunder': click(0.9 * k, 110, d, 4.5, 0, 'lowpass'); click(0.5 * k, 60, d, 6, 0.3, 'lowpass'); break;
     case 'owl': tone(392, 0.32, 0.1 * k, 'sine', d, 0.06); tone(370, 0.6, 0.1 * k, 'sine', d, 0.06, 0.5, -30); break;

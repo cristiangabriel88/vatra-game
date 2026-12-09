@@ -13,7 +13,7 @@ import * as inv from '../systems/inv';
 import { buyPrice, nameOf, npcOf, sellPrice, shortOf, stockOf } from '../systems/npc';
 import { talkId } from '../systems/scenes';
 import { depart, knownLocations, routeMinutes, routesOf } from '../systems/travel';
-import { $, G, act, h, hooks, onRender, render, showTitle, toast } from './core';
+import { $, G, act, h, hooks, onRender, render, showTitle, stir, toast } from './core';
 import { openSheet } from './shell';
 
 const TITLES: Record<string, string> = { pack: 'what you have', make: 'making', cabin: 'the cabin', map: 'the valley', journal: 'journal', people: 'people', trade: 'barter', menu: 'menu' };
@@ -101,7 +101,7 @@ function pack(s: GameState): (HTMLElement | null)[] {
         d.read || d.teaches || d.tags?.includes('book') ? b('Read', go(() => game.readItem(s, d.id))) : null,
         d.use ? b(d.use.label, () => { G.sheet = null; act(() => game.useItem(s, d.id)); }, !s.scene, s.scene ? 'Not in the middle of this.' : '') : null,
         slot ? b(eq ? (slot === 'light' || slot === 'hand' ? 'Put away' : 'Take off') : slot === 'light' ? 'Carry as your light' : slot === 'hand' ? 'Carry in hand' : 'Put on', go(() => inv.equip(s, slot, eq ? null : d.id))) : null,
-        d.comfort && home ? b('Give it a place in the room', go(() => game.placeItem(s, d.id))) : null,
+        d.comfort && home ? b('Give it a place in the room', go(() => { stir(0.6); game.placeItem(s, d.id); })) : null,
         m ? b('Mend', go(() => game.mend(s, st)), m.ok, m.why) : null,
         d.fuel && home && s.flags['stoked'] ? b('Put on the fire', go(() => game.stoke(s, d.id))) : null,
         home ? b(from === 'pack' ? 'Leave in the cabin' : 'Take with you', go(() => inv.move(s, from, idx, 1))) : null,
@@ -130,7 +130,7 @@ function make(s: GameState): (HTMLElement | null)[] {
     const outs = r.out.map(([o, q]) => ITEM[o].name + (q > 1 ? ` ×${q}` : '')).join(', ');
     out.push(h('div', { class: `recipe ${max ? '' : 'no'}`, title: r.desc ?? ITEM[r.out[0]?.[0]]?.desc ?? '' },
       h('div', null, r.name, h('span', { class: 'n', style: 'color:var(--dim);font-size:.85em' }, `  → ${outs} · ${r.time >= 60 ? `${Math.round(r.time / 6) / 10} h` : `${r.time} min`}`)),
-      h('div', { class: 'btns' }, b('Make', () => act(() => game.craft(s, r.id, 1)), max > 0), max > 1 ? b(`×${Math.min(max, 5)}`, () => act(() => game.craft(s, r.id, Math.min(max, 5)))) : null),
+      h('div', { class: 'btns' }, b('Make', () => act(() => { stir(); game.craft(s, r.id, 1); }), max > 0), max > 1 ? b(`×${Math.min(max, 5)}`, () => act(() => game.craft(s, r.id, Math.min(max, 5)))) : null),
       (() => { const c = cost(s, r.in, r.tools); if (note) c.append(' · ', h('span', { class: 'miss' }, note)); return c; })()));
   }
   out.push(h('p', { class: 'note', style: 'margin-top:14px' }, `${all.length} things you know how to make.`));
@@ -156,7 +156,7 @@ function cabin(s: GameState): (HTMLElement | null)[] {
       h('div', null),
       ...(v >= 96 ? [] : opts.map((o, i) => h('div', { class: 'need', style: 'grid-column:1/-1;display:flex;justify-content:space-between;gap:12px' },
         h('span', null, o.label, ': ', cost(s, o.in, o.tools)),
-        h('span', { class: 'btns', style: 'margin:0' }, b('Do it', () => act(() => game.repairPart(s, p, i)), canPay(s, o.in) && hasTools(s, o.tools))))))));
+        h('span', { class: 'btns', style: 'margin:0' }, b('Do it', () => act(() => { stir(0.6); game.repairPart(s, p, i); }), canPay(s, o.in) && hasTools(s, o.tools))))))));
   }
   const open = game.upgradesOpen(s);
   if (open.length) {
@@ -166,14 +166,14 @@ function cabin(s: GameState): (HTMLElement | null)[] {
       if (u.area !== area) { area = u.area; out.push(h('div', { class: 'meta', style: 'margin-top:10px;color:var(--faint);font-variant:small-caps;letter-spacing:.14em;font-size:.78em' }, AREAS[area] ?? area)); }
       out.push(h('div', { class: `recipe ${game.canBuild(s, u) ? '' : 'no'}` },
         h('div', null, u.name, h('span', { class: 'n', style: 'color:var(--dim);font-size:.85em' }, `  ${u.time >= 60 ? `${Math.round(u.time / 6) / 10} h` : `${u.time} min`}`)),
-        h('div', { class: 'btns' }, b('Build', () => act(() => game.build(s, u.id)), game.canBuild(s, u))),
+        h('div', { class: 'btns' }, b('Build', () => act(() => { stir(0.6); game.build(s, u.id); }), game.canBuild(s, u))),
         h('div', { class: 'need' }, u.desc, h('br'), cost(s, u.cost, u.tools))));
     }
   }
   if (s.cabin.upgrades.length) { out.push(sec('done')); out.push(h('p', { class: 'note' }, s.cabin.upgrades.map((id) => UPGRADE[id]?.name ?? id).join(' · '))); }
   out.push(sec('about the room', `${s.cabin.placed.length} of ${displaySlots(s)} places`));
   if (!s.cabin.placed.length) out.push(h('p', { class: 'note' }, 'Nothing of yours is on show. Some things are a comfort just to see.'));
-  s.cabin.placed.forEach((id, i) => out.push(h('div', { class: 'row' }, h('span', null, ITEM[id]?.name ?? id), h('span', { class: 'btns', style: 'margin:0' }, b('Take down', () => act(() => game.unplaceItem(s, i)))))));
+  s.cabin.placed.forEach((id, i) => out.push(h('div', { class: 'row' }, h('span', null, ITEM[id]?.name ?? id), h('span', { class: 'btns', style: 'margin:0' }, b('Take down', () => act(() => { stir(0.6); game.unplaceItem(s, i); }))))));
   return out;
 }
 
@@ -369,11 +369,13 @@ function trade(s: GameState): (HTMLElement | null)[] {
 }
 
 // ----------------------------------------------------------------------- menu
-function slider(label: string, key: 'ambience' | 'music' | 'effects'): HTMLElement {
-  const input = h('input', { type: 'range', min: 0, max: 100, value: Math.round(G.settings[key] * 100) });
-  input.addEventListener('input', () => { G.settings[key] = Number(input.value) / 100; store.saveSettings(G.settings); hooks.audioOn(); });
+function slider(label: string, get: () => number, set: (v: number) => void): HTMLElement {
+  const input = h('input', { type: 'range', min: 0, max: 100, value: Math.round(get() * 100) });
+  input.addEventListener('input', () => { set(Number(input.value) / 100); store.saveSettings(G.settings); hooks.audioOn(); });
   return h('label', { class: 'opt' }, label, input);
 }
+const mixSlider = (label: string, key: 'ambience' | 'music' | 'effects'): HTMLElement => slider(label, () => G.settings[key], (v) => { G.settings[key] = v; });
+const SOUND_LABEL: Record<store.SoundId, string> = { fire: 'Fire in the hearth', rainRoof: 'Rain on the roof', rainForest: 'Rain in the wood', creak: 'Floorboards' };
 const toggle = (label: string, on: boolean, fn: () => void): HTMLElement => h('label', { class: 'opt' }, label, h('span', { class: 'btns', style: 'margin:0' }, b(on ? 'on' : 'off', fn)));
 
 function menu(s: GameState): (HTMLElement | null)[] {
@@ -382,7 +384,11 @@ function menu(s: GameState): (HTMLElement | null)[] {
   const out: (HTMLElement | null)[] = [];
   out.push(sec('sound'));
   out.push(toggle('Sound', st.audio, setv(() => { st.audio = !st.audio; if (st.audio) hooks.audioOn(); else hooks.audioOff(); })));
-  if (st.audio) out.push(slider('Weather, fire and room', 'ambience'), slider('Music', 'music'), slider('Events', 'effects'));
+  if (st.audio) {
+    out.push(mixSlider('Weather, fire and room', 'ambience'), mixSlider('Music', 'music'), mixSlider('Events', 'effects'));
+    out.push(sec('each sound', 'within weather, fire and room'));
+    for (const id of store.SOUND_IDS) out.push(slider(SOUND_LABEL[id], () => st.sounds[id], (v) => { st.sounds[id] = v; }));
+  }
   out.push(sec('reading'));
   out.push(h('label', { class: 'opt' }, 'Text size', h('span', { class: 'btns', style: 'margin:0' }, b('smaller', setv(() => { st.textSize = Math.max(0.85, st.textSize - 0.08); })), b('larger', setv(() => { st.textSize = Math.min(1.4, st.textSize + 0.08); })))));
   out.push(toggle('Movement in the picture and text', st.motion, setv(() => { st.motion = !st.motion; })));

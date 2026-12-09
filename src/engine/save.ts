@@ -1,0 +1,99 @@
+// Local persistence: autosave, dawn checkpoint, manual slots, export/import, versioned migration.
+import { SAVE_VERSION } from './state';
+import type { GameState } from './types';
+
+const KEY = 'vatra';
+export type SlotId = 'auto' | 'dawn' | 'backup' | 'slot1' | 'slot2' | 'slot3';
+export interface SlotInfo { id: SlotId; day: number; when: number; mode: string; ended: string | null }
+
+interface Envelope { v: number; when: number; sum: number; state: GameState }
+
+const checksum = (str: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+};
+
+/** Each migration lifts a save from version n to n+1. */
+const MIGRATIONS: Record<number, (s: any) => any> = {
+  // 1: (s) => { s.newField = defaultValue; return s; },
+};
+
+export function migrate(raw: any): GameState | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.v !== 'number') return null;
+  let s = raw;
+  while (s.v < SAVE_VERSION) {
+    const m = MIGRATIONS[s.v];
+    if (!m) return null;
+    s = m(s);
+    s.v += 1;
+  }
+  if (s.v > SAVE_VERSION) return null;
+  // structural repair: fill anything missing so an older or damaged save cannot crash the game
+  const need = ['stats', 'fire', 'cabin', 'stash', 'pack', 'flags', 'vars', 'npcs', 'where', 'director'];
+  for (const k of need) if (s[k] === undefined || s[k] === null) return null;
+  s.equip ??= {}; s.features ??= []; s.queue ??= []; s.sched ??= []; s.journal ??= []; s.links ??= [];
+  s.recipes ??= []; s.discovered ??= []; s.visited ??= {}; s.seen ??= {}; s.feed ??= []; s.endings ??= [];
+  s.ailments ??= []; s.talk ??= null; s.trade ??= null; s.scene ??= null; s.node ??= null; s.companion ??= null;
+  s.sleepDebt ??= 0; s.deaths ??= 0; s.ended ??= null; s.lastDay ??= 1;
+  return s as GameState;
+}
+
+export function pack(s: GameState): string {
+  const body = JSON.stringify(s);
+  const env: Envelope = { v: s.v, when: Date.now(), sum: checksum(body), state: s };
+  return JSON.stringify(env);
+}
+export function unpack(text: string): GameState | null {
+  try {
+    const env = JSON.parse(text) as Envelope;
+    if (!env?.state) return null;
+    if (typeof env.sum === 'number' && checksum(JSON.stringify(env.state)) !== env.sum) {
+      // damaged or hand-edited: still try, migration repairs what it can
+    }
+    return migrate(env.state);
+  } catch { return null; }
+}
+
+const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+
+export function save(s: GameState, slot: SlotId): boolean {
+  const ls = store();
+  if (!ls) return false;
+  try {
+    if (slot === 'auto') { const prev = ls.getItem(`${KEY}:auto`); if (prev) ls.setItem(`${KEY}:backup`, prev); }
+    ls.setItem(`${KEY}:${slot}`, pack(s));
+    return true;
+  } catch { return false; }
+}
+export function load(slot: SlotId): GameState | null {
+  const ls = store();
+  const t = ls?.getItem(`${KEY}:${slot}`);
+  if (!t) return null;
+  const s = unpack(t);
+  if (!s && slot === 'auto') return load('backup');
+  return s;
+}
+export function wipe(slot: SlotId): void { store()?.removeItem(`${KEY}:${slot}`); }
+export function info(slot: SlotId): SlotInfo | null {
+  const ls = store();
+  const t = ls?.getItem(`${KEY}:${slot}`);
+  if (!t) return null;
+  try {
+    const env = JSON.parse(t) as Envelope;
+    return { id: slot, day: Math.floor(env.state.t / 1440) + 1, when: env.when, mode: env.state.mode, ended: env.state.ended };
+  } catch { return null; }
+}
+
+export interface Settings { ambience: number; music: number; effects: number; motion: boolean; hints: boolean; audio: boolean; textSize: number }
+export const DEFAULT_SETTINGS: Settings = { ambience: 0.7, music: 0.5, effects: 0.7, motion: true, hints: true, audio: false, textSize: 1 };
+export function loadSettings(): Settings {
+  try { return { ...DEFAULT_SETTINGS, ...JSON.parse(store()?.getItem(`${KEY}:settings`) ?? '{}') }; } catch { return { ...DEFAULT_SETTINGS }; }
+}
+export function saveSettings(x: Settings): void { try { store()?.setItem(`${KEY}:settings`, JSON.stringify(x)); } catch { /* ignore */ } }
+/** Endings ever reached, kept across games. */
+export function loadEndings(): string[] { try { return JSON.parse(store()?.getItem(`${KEY}:endings`) ?? '[]'); } catch { return []; } }
+export function recordEnding(id: string): void {
+  const e = loadEndings();
+  if (!e.includes(id)) { e.push(id); try { store()?.setItem(`${KEY}:endings`, JSON.stringify(e)); } catch { /* ignore */ } }
+}

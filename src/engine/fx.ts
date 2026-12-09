@@ -1,0 +1,134 @@
+// Interprets Effect data against the game state.
+import { JOURNAL, LOCATION } from '../content/index';
+import { ITEM } from '../content/items';
+import { LOOT } from '../content/loot';
+import { UPGRADE } from '../content/upgrades';
+import { add, remove, removeTag, wearTag } from '../systems/inv';
+import { bondAdd, remember, restock, setNpc } from '../systems/npc';
+import { addAilment, advance, cureAilment, setWeather } from '../systems/world';
+import { emit } from './bus';
+import { clamp, dayOf, feed, pickW, rint } from './state';
+import type { Effect, Feature, GameState } from './types';
+
+export function unlockFeature(s: GameState, k: Feature): void {
+  if (s.features.includes(k)) return;
+  s.features.push(k);
+  emit({ type: 'feature', k });
+}
+
+export function addJournal(s: GameState, id: string): void {
+  if (!JOURNAL[id]) return;
+  if (s.journal.some((j) => j.id === id)) return;
+  s.journal.push({ id, day: dayOf(s), unsure: s.stats.mind < 30 || undefined });
+  unlockFeature(s, 'journal');
+  s.director.lastDiscovery = dayOf(s);
+  emit({ type: 'journal', id });
+}
+
+export function discover(s: GameState, loc: string): void {
+  if (!LOCATION[loc] || s.discovered.includes(loc)) return;
+  s.discovered.push(loc);
+  s.director.lastDiscovery = dayOf(s);
+  if (s.features.includes('map')) feed(s, `Marked on the map: ${LOCATION[loc].name}.`, 'good');
+}
+
+export function rollLoot(s: GameState, table: string, rolls?: number): [string, number][] {
+  const t = LOOT[table];
+  const out: [string, number][] = [];
+  if (!t) return out;
+  const n = rolls ?? t.rolls;
+  for (let i = 0; i < n; i++) {
+    const row = pickW(s, t.rows, (r) => r[1]);
+    if (!row) continue;
+    const q = rint(s, row[2], row[3]);
+    const ex = out.find((o) => o[0] === row[0]);
+    if (ex) ex[1] += q; else out.push([row[0], q]);
+  }
+  return out;
+}
+
+const listItems = (rows: [string, number][]): string =>
+  rows.map(([id, n]) => (n > 1 ? `${ITEM[id]?.name ?? id} ×${n}` : ITEM[id]?.name ?? id)).join(', ');
+
+export function apply(s: GameState, fx: Effect[] | undefined): void {
+  if (!fx) return;
+  const gained: [string, number][] = [];
+  const lost: [string, number][] = [];
+  for (const e of fx) {
+    switch (e.t) {
+      case 'give':
+        if (ITEM[e.id]) {
+          const had = !!s.flags[`got:${e.id}`];
+          add(s, e.id, e.n);
+          if (!(ITEM[e.id].unique && had)) gained.push([e.id, e.n]);
+          if (ITEM[e.id].read) addJournal(s, ITEM[e.id].read!);
+          unlockFeature(s, 'inventory');
+        }
+        break;
+      case 'take': { const k = remove(s, e.id, e.n); if (k) lost.push([e.id, k]); break; }
+      case 'takeTag': for (const id of removeTag(s, e.tag, e.n)) lost.push([id, 1]); break;
+      case 'loot':
+        for (const [id, n] of rollLoot(s, e.table, e.rolls)) { add(s, id, n); gained.push([id, n]); }
+        unlockFeature(s, 'inventory');
+        break;
+      case 'stat':
+        s.stats[e.k] = clamp(s.stats[e.k] + (e.d < 0 && s.mode === 'forgiving' ? e.d * 0.8 : e.d));
+        if (e.k === 'mind' && e.d <= -4) unlockFeature(s, 'mind');
+        if (e.k === 'health' && e.d < 0) unlockFeature(s, 'health');
+        break;
+      case 'flag':
+        if (e.k === 'ash_line_laid' && !e.v) s.cabin.ashLine = false;
+        if (e.k === 'door_barred' && !e.v) s.cabin.barred = false;
+        if (e.k === 'window_lamp_lit' && !e.v) s.cabin.windowLamp = false; if (e.v) s.flags[e.k] = true; else delete s.flags[e.k]; break;
+      case 'var': s.vars[e.k] = (s.vars[e.k] ?? 0) + e.d; break;
+      case 'setvar': s.vars[e.k] = e.v; break;
+      case 'time': advance(s, e.min, s.where.at === 'cabin' ? 'idle' : 'travel'); break;
+      case 'injury': addAilment(s, e.id); break;
+      case 'cure': if (cureAilment(s, e.id)) feed(s, 'It eases.', 'good'); break;
+      case 'bond': bondAdd(s, e.id, e.d); break;
+      case 'npc': setNpc(s, e.id, e.to); break;
+      case 'remember': remember(s, e.id, e.text); break;
+      case 'talk': setNpc(s, e.id, 'meet'); s.talk = e.id; if (s.where.at === 'cabin') s.vars[`guest:${e.id}`] = dayOf(s); break;
+      case 'trade': setNpc(s, e.id, 'meet'); if (!s.vars[`restock:${e.id}`] || dayOf(s) - s.vars[`restock:${e.id}`] >= 5) { restock(s, e.id); s.vars[`restock:${e.id}`] = dayOf(s); } s.trade = e.id; break;
+      case 'journal': addJournal(s, e.id); break;
+      case 'forget': {
+        const facts = s.journal.filter((j) => JOURNAL[j.id]?.tab === 'fact' || JOURNAL[j.id]?.tab === 'question');
+        if (facts.length) {
+          const j = facts[rint(s, 0, facts.length - 1)];
+          s.journal.splice(s.journal.indexOf(j), 1);
+          s.vars['forgotten'] = (s.vars['forgotten'] ?? 0) + 1;
+          feed(s, 'There is a gap in your journal where a page used to be. You cannot think what was on it.', 'bad');
+        }
+        break;
+      }
+      case 'discover': discover(s, e.loc); break;
+      case 'unlock': unlockFeature(s, e.k); break;
+      case 'log': feed(s, e.text); break;
+      case 'tension':
+        s.director.tension = clamp(s.director.tension + e.d);
+        if (e.d >= 10) s.director.lastDanger = dayOf(s);
+        break;
+      case 'damage': s.cabin.parts[e.part] = clamp(s.cabin.parts[e.part] + e.d); unlockFeature(s, 'cabin'); break;
+      case 'wear': { const msg = wearTag(s, e.tag, e.d); if (msg) feed(s, msg, 'bad'); break; }
+      case 'schedule': s.sched.push({ id: e.id, day: dayOf(s) + e.days }); break;
+      case 'ending': s.ended = e.id; if (!s.endings.includes(e.id)) s.endings.push(e.id); emit({ type: 'ending', id: e.id }); break;
+      case 'die': s.flags['dead'] = true; s.vars['death_cause'] = 0; emit({ type: 'death', cause: e.cause }); break;
+      case 'sound': emit({ type: 'sound', id: e.id }); break;
+      case 'cue': emit({ type: 'cue', id: e.id }); break;
+      case 'learn':
+        if (!s.recipes.includes(e.id)) { s.recipes.push(e.id); s.flags[`learned:${e.id}`] = true; feed(s, 'You have learned something you can make.', 'good'); }
+        break;
+      case 'grant':
+        if (UPGRADE[e.id] && !s.cabin.upgrades.includes(e.id)) { s.cabin.upgrades.push(e.id); apply(s, UPGRADE[e.id].fx); }
+        break;
+      case 'place': if (!s.cabin.placed.includes(e.id)) s.cabin.placed.push(e.id); break;
+      case 'fire': s.fire.heat = clamp(s.fire.heat + e.d); break;
+      case 'firecolor': s.fire.color = e.c; s.fire.colorUntil = s.t + 60; break;
+      case 'weather': setWeather(s, e.to); break;
+      case 'home': s.where = { at: 'cabin' }; s.node = null; emit({ type: 'home' }); break;
+      case 'companion': s.companion = e.id; break;
+    }
+  }
+  if (gained.length) feed(s, `Gained: ${listItems(gained)}.`, 'good');
+  if (lost.length) feed(s, `Lost: ${listItems(lost)}.`, 'q');
+}

@@ -1,0 +1,203 @@
+// People: joining, leaving, daily life at the cabin, gifts and barter values.
+import { NPC } from '../content/index';
+import { ITEM } from '../content/items';
+import { LOOT } from '../content/loot';
+import { emit } from '../engine/bus';
+import { residentsOf, test } from '../engine/cond';
+import { chance, clamp, feed, pickW, rint, seasonOf } from '../engine/state';
+import type { GameState, Job, NpcState, Stack } from '../engine/types';
+import { hasUp } from './cabin';
+import { add, countTag, remove } from './inv';
+
+export function npcOf(s: GameState, id: string): NpcState {
+  let n = s.npcs[id];
+  if (!n) n = s.npcs[id] = { status: 'unknown', bond: 0, job: 'rest', mem: [], since: 0, hungry: 0 };
+  return n;
+}
+export const nameOf = (s: GameState, id: string): string => {
+  const d = NPC[id];
+  if (!d) return id;
+  if (id === 'lia' && !s.flags['lia_named']) return 'Maria';
+  return d.name;
+};
+export const shortOf = (s: GameState, id: string): string => {
+  const d = NPC[id];
+  if (!d) return id;
+  if (id === 'lia' && s.flags['lia_named']) return 'Lia';
+  return d.short;
+};
+
+export function bondAdd(s: GameState, id: string, d: number): void {
+  const n = npcOf(s, id);
+  n.bond = clamp(n.bond + d, -100, 100);
+}
+export function remember(s: GameState, id: string, text: string): void {
+  const n = npcOf(s, id);
+  if (!n.mem.includes(text)) n.mem.push(text);
+  if (n.mem.length > 14) n.mem.shift();
+}
+
+export function setNpc(s: GameState, id: string, to: 'meet' | 'join' | 'leave' | 'die'): void {
+  const n = npcOf(s, id);
+  const d = NPC[id];
+  if (!s.features.includes('people')) { s.features.push('people'); emit({ type: 'feature', k: 'people' }); }
+  if (to === 'meet') {
+    if (n.status === 'unknown') n.status = 'met';
+  } else if (to === 'join') {
+    if (n.status === 'dead' || n.status === 'home') return;
+    n.status = 'home';
+    n.since = s.t;
+    n.hungry = 0;
+    n.job = d?.best ?? 'rest';
+    if (d?.keepsake && !s.cabin.placed.includes(d.keepsake)) {
+      s.cabin.placed.push(d.keepsake);
+      if (ITEM[d.keepsake]?.unique) s.flags[`got:${d.keepsake}`] = true;
+      feed(s, `${shortOf(s, id)} sets something on the shelf: ${ITEM[d.keepsake]?.name.toLowerCase() ?? 'a keepsake'}. It lives here now.`, 'good');
+    }
+    feed(s, `${nameOf(s, id)} lives at the cabin now.`, 'good');
+  } else if (to === 'leave') {
+    if (n.status === 'dead') return;
+    n.status = 'gone';
+    s.flags['someone_left'] = true;
+    if (s.companion === id) s.companion = null;
+  } else {
+    n.status = 'dead';
+    s.flags['someone_died'] = true;
+    if (s.companion === id) s.companion = null;
+    s.stats.mind = clamp(s.stats.mind - 10);
+  }
+}
+
+// ---- feeding: residents eat from the stores each dawn
+function eatFromStash(s: GameState, need: number): number {
+  let got = 0;
+  const foods = (): Stack[] => s.stash
+    .filter((x) => { const f = ITEM[x.id]?.food; return f && (f.food ?? 0) >= 6 && !(f.risk && f.risk > 0.2) && !ITEM[x.id].tags?.includes('luxury'); })
+    .sort((a, b) => (ITEM[a.id].food!.spoil ?? 99) - (ITEM[b.id].food!.spoil ?? 99));
+  let guard = 0;
+  while (got < need && guard++ < 12) {
+    const f = foods()[0];
+    if (!f) break;
+    got += ITEM[f.id].food!.food ?? 0;
+    const leaves = ITEM[f.id].food!.leaves;
+    f.n -= 1;
+    if (f.n <= 0) s.stash.splice(s.stash.indexOf(f), 1);
+    if (leaves) add(s, leaves, 1, { quiet: true, to: 'stash' });
+  }
+  return got;
+}
+
+const JOB_LINE: Record<Job, string> = {
+  rest: 'rested', wood: 'brought in wood', forage: 'came back with a full apron', water: 'carried water',
+  cook: 'kept a pot going', mend: 'went round the cabin with a hammer', watch: 'sat up through the dark hours',
+  garden: 'worked the beds', fish: 'went down to the stream', trap: 'walked the snare line',
+};
+
+function doJob(s: GameState, id: string, n: NpcState): string | null {
+  const best = NPC[id]?.best === n.job ? 1.5 : 1;
+  const k = (a: number, b: number): number => Math.max(1, Math.round(rint(s, a, b) * best));
+  const give = (item: string, q: number): void => add(s, item, q, { quiet: true, to: 'stash' });
+  switch (n.job) {
+    case 'wood': {
+      const wet = ['rain', 'downpour', 'storm', 'drizzle'].includes(s.weather);
+      give(wet ? 'damp_branches' : 'branches', k(3, 5));
+      give('twigs', k(2, 4));
+      if (countTag(s, 'chop') > 0 || s.stash.some((x) => ITEM[x.id]?.tags?.includes('chop'))) give(chance(s, 0.5) ? 'birch_log' : 'pine_log', k(1, 3));
+      break;
+    }
+    case 'forage': {
+      const tab = LOOT[seasonOf(s) === 'autumn' || seasonOf(s) === 'thaw' ? 'forage_autumn' : 'forage_winter'];
+      for (let i = 0; i < Math.round(2 * best); i++) {
+        const row = pickW(s, tab.rows, (r) => r[1]);
+        if (row) give(row[0], rint(s, row[2], row[3]));
+      }
+      break;
+    }
+    case 'water': give(s.fire.heat > 25 ? 'clean_water' : 'dirty_water', k(3, 5)); break;
+    case 'cook': s.stats.mind = clamp(s.stats.mind + 2 * best); s.vars['cooked_today'] = 1; break;
+    case 'mend': {
+      const parts = s.cabin.parts;
+      const worst = (Object.keys(parts) as (keyof typeof parts)[]).sort((a, b) => parts[a] - parts[b])[0];
+      parts[worst] = clamp(parts[worst] + 5 * best);
+      break;
+    }
+    case 'watch': s.vars['watched_tonight'] = 1; break;
+    case 'garden': if (hasUp(s, 'garden_beds') && chance(s, 0.5 * best)) give(['potato', 'carrot', 'onion', 'cabbage'][rint(s, 0, 3)], k(1, 2)); else return null; break;
+    case 'fish': if (seasonOf(s) !== 'winter' && chance(s, 0.55 * best)) give('raw_fish', k(1, 2)); else return null; break;
+    case 'trap': if (chance(s, 0.4 * best)) { give('raw_meat', 1); if (chance(s, 0.3)) give('hide', 1); } else return null; break;
+    case 'rest': bondAdd(s, id, 0.5); return null;
+  }
+  return JOB_LINE[n.job];
+}
+
+export function npcDawn(s: GameState): void {
+  s.vars['cooked_today'] = 0;
+  s.vars['watched_tonight'] = 0;
+  const home = residentsOf(s);
+  if (!home.length) return;
+  const cook = home.some((id) => s.npcs[id].job === 'cook');
+  const lines: string[] = [];
+  for (const id of home) {
+    const n = s.npcs[id];
+    if (s.companion === id && s.where.at !== 'cabin') continue;
+    const need = cook ? 24 : 32;
+    const got = eatFromStash(s, need);
+    remove(s, 'clean_water', 1) || remove(s, 'dirty_water', 1);
+    if (got < need * 0.5) {
+      n.hungry += 1;
+      bondAdd(s, id, -4);
+      if (n.hungry === 2) lines.push(`${shortOf(s, id)} has not eaten properly in two days and says nothing about it.`);
+    } else {
+      n.hungry = 0;
+      bondAdd(s, id, s.fire.heat >= 13 ? 0.6 : 0.2);
+    }
+    const did = doJob(s, id, n);
+    if (did) lines.push(`${shortOf(s, id)} ${did}.`);
+    // leaving
+    const def = NPC[id];
+    const wants = (def?.leaveIf?.some((c) => test(s, c)) ?? false) || n.hungry >= 4 || n.bond <= -40;
+    if (wants) {
+      setNpc(s, id, 'leave');
+      feed(s, def?.leaveText ?? `${shortOf(s, id)} is gone. The bed is made. The door was closed softly.`, 'bad');
+    }
+  }
+  if (s.where.at === 'cabin' && lines.length) feed(s, lines.join(' '), 'q');
+}
+
+// ---- gifts
+export function giftValue(s: GameState, id: string, itemId: string): number {
+  const d = NPC[id];
+  const it = ITEM[itemId];
+  if (!d || !it) return 0;
+  const hit = (list?: string[]): boolean => !!list && (list.includes(itemId) || (it.tags ?? []).some((t) => list.includes(t)));
+  if (hit(d.dislikes)) return -3;
+  if (hit(d.likes)) return Math.min(9, 4 + Math.round(it.v / 4));
+  if (it.food || it.cat === 'medical') return 2;
+  return it.v >= 5 ? 1 : 0;
+}
+
+// ---- barter
+export function buyPrice(s: GameState, id: string, itemId: string): number {
+  const m = NPC[id]?.trader?.markup ?? 1.3;
+  return Math.max(1, Math.round((ITEM[itemId]?.v ?? 1) * m));
+}
+export function sellPrice(s: GameState, id: string, itemId: string): number {
+  const it = ITEM[itemId];
+  if (!it || it.unique) return 0;
+  const wants = NPC[id]?.trader?.wants ?? [];
+  const liked = wants.includes(itemId) || (it.tags ?? []).some((t) => wants.includes(t));
+  return Math.max(0, Math.round(it.v * (liked ? 1.25 : 0.7)));
+}
+/** A trader's stock is kept in vars so it depletes and slowly refills. */
+export function stockOf(s: GameState, id: string): [string, number][] {
+  const base = NPC[id]?.trader?.stock ?? [];
+  return base.map(([item, n]) => [item, s.vars[`stock:${id}:${item}`] ?? n] as [string, number]).filter(([, n]) => n > 0);
+}
+export function stockTake(s: GameState, id: string, itemId: string, n: number): void {
+  const base = NPC[id]?.trader?.stock.find(([i]) => i === itemId)?.[1] ?? 0;
+  const cur = s.vars[`stock:${id}:${itemId}`] ?? base;
+  s.vars[`stock:${id}:${itemId}`] = Math.max(0, cur - n);
+}
+export function restock(s: GameState, id: string): void {
+  for (const [item, n] of NPC[id]?.trader?.stock ?? []) s.vars[`stock:${id}:${item}`] = n;
+}

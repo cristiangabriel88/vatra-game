@@ -1,0 +1,122 @@
+// Expeditions: setting out, walking a route leg by leg, arriving, and coming home.
+import { LOCATION, LOCATIONS, SCENES } from '../content/index';
+import { emit } from '../engine/bus';
+import { isDark, testAll } from '../engine/cond';
+import { chance, clamp, feed } from '../engine/state';
+import type { GameState, LocationDef, RouteDef } from '../engine/types';
+import { capacity, packWeight } from './inv';
+import { shortOf } from './npc';
+import { enterScene, trigger } from './scenes';
+import { advance, travelSlow } from './world';
+
+export function knownLocations(s: GameState): LocationDef[] {
+  return LOCATIONS.filter((l) => s.discovered.includes(l.id) && testAll(s, l.if));
+}
+export const routesOf = (s: GameState, l: LocationDef): RouteDef[] => l.routes.filter((r) => testAll(s, r.if));
+
+export function travelFactor(s: GameState): number {
+  const wx: Record<string, number> = { drizzle: 1.05, rain: 1.15, downpour: 1.3, storm: 1.4, fog: 1.2, snow: 1.3, blizzard: 1.8, gale: 1.25, frost: 1.05 };
+  let m = wx[s.weather] ?? 1;
+  m *= travelSlow(s);
+  const over = packWeight(s) - capacity(s);
+  if (over > 0) m *= 1 + over * 0.06;
+  if (isDark(s)) m *= 1.3;
+  if (s.equip.hand === 'walking_staff') m *= 0.95;
+  return m;
+}
+export const routeMinutes = (s: GameState, r: RouteDef): number => Math.round((r.min * travelFactor(s)) / 5) * 5;
+
+export function depart(s: GameState, locId: string, routeId: string): void {
+  const l = LOCATION[locId];
+  const r = l?.routes.find((x) => x.id === routeId);
+  if (!l || !r) return;
+  const legs = Math.max(1, Math.round(r.min / 40));
+  s.where = { at: 'travel', to: locId, route: routeId, leg: 0, legs, back: false };
+  s.scene = null; s.node = null;
+  s.cabin.barred = false; delete s.flags['door_barred'];
+  feed(s, 'The road', 'h');
+  feed(s, `You pull the door to and take ${r.name.toLowerCase()}. ${r.desc}`);
+  if (s.companion) feed(s, `${shortOf(s, s.companion)} walks a few paces behind.`, 'q');
+}
+
+export function beginReturn(s: GameState): void {
+  if (s.where.at !== 'loc') return;
+  const l = LOCATION[s.where.loc];
+  const routeId = (s.vars[`route:${l.id}`] !== undefined ? l.routes[s.vars[`route:${l.id}`]]?.id : null) ?? l.routes[0].id;
+  const r = l.routes.find((x) => x.id === routeId)!;
+  s.where = { at: 'travel', to: l.id, route: r.id, leg: 0, legs: Math.max(1, Math.round(r.min / 40)), back: true };
+  s.scene = null; s.node = null;
+  feed(s, 'You turn for home.', 'q');
+}
+
+/** Turn back mid-journey: walk the legs already covered in reverse. */
+export function turnBack(s: GameState): void {
+  if (s.where.at !== 'travel' || s.where.back) return;
+  const w = s.where;
+  if (w.leg === 0) { s.where = { at: 'cabin' }; feed(s, 'You think better of it and go back in.', 'q'); emit({ type: 'home' }); return; }
+  s.where = { ...w, back: true, legs: w.leg, leg: 0 };
+  feed(s, 'You turn back the way you came.', 'q');
+}
+
+function arriveHome(s: GameState): void {
+  s.where = { at: 'cabin' };
+  s.scene = null; s.node = null;
+  feed(s, 'Home', 'h');
+  const lit = s.cabin.windowLamp;
+  if (s.fire.heat >= 13) feed(s, lit ? 'Your own window, lit, through the trees. Then the door, the latch, the smell of woodsmoke. The fire is still alive.' : 'Smoke from your own chimney. The latch lifts. The fire is still alive, and the room remembers you.', 'good');
+  else if (s.fire.heat > 0) feed(s, 'The cabin is dim and cool. In the fireplace, a few coals still hold their red.');
+  else feed(s, 'The cabin is dark and as cold inside as out. The fireplace is dead ash.', 'bad');
+  s.stats.mind = clamp(s.stats.mind + (s.fire.heat >= 13 ? 6 : 1) + (lit ? 3 : 0));
+  s.director.tension = clamp(s.director.tension - 12);
+  if (s.companion) s.companion = null;
+  emit({ type: 'home' });
+}
+
+function arrive(s: GameState, l: LocationDef): void {
+  s.where = { at: 'loc', loc: l.id };
+  s.visited[l.id] = (s.visited[l.id] ?? 0) + 1;
+  s.vars[`visits_${l.id}`] = s.visited[l.id];
+  if (l.real && s.visited[l.id] === 1) feed(s, 'This is not where the map puts it. You strike out the forester\'s mark and ink in a truer one.', 'q');
+  if (!SCENES[l.start]?.title) feed(s, l.name, 'h');
+  enterScene(s, l.start);
+  s.node = l.start;
+}
+
+/** Walk one leg. May start an encounter; arrives when the last leg is done. */
+export function walkOn(s: GameState): void {
+  if (s.where.at !== 'travel' || s.scene) return;
+  const w = s.where;
+  const l = LOCATION[w.to];
+  const r = l.routes.find((x) => x.id === w.route) ?? l.routes[0];
+  s.vars[`route:${l.id}`] = l.routes.indexOf(r);
+  const per = (r.min / Math.max(1, Math.round(r.min / 40))) * travelFactor(s);
+  advance(s, per, 'travel');
+  if (s.flags['dead'] || s.ended) return;
+  w.leg += 1;
+  if (w.leg >= w.legs) {
+    if (w.back) arriveHome(s); else arrive(s, l);
+    return;
+  }
+  const p = 0.42 + r.risk * 0.08 - (s.mode === 'forgiving' ? 0.04 : 0);
+  if (chance(s, p) && trigger(s, 'travel', r.tags ?? ['forest'])) return;
+  const left = w.legs - w.leg;
+  feed(s, FILLER[(s.t / 10 + w.leg) % FILLER.length | 0] + (left === 1 ? ' Not far now.' : ''), 'q');
+}
+
+export function restOnRoad(s: GameState): void {
+  if (s.where.at !== 'travel') return;
+  advance(s, 20, 'idle');
+  s.stats.rest = clamp(s.stats.rest + 5);
+  feed(s, 'You sit on your heels against a trunk and let your breathing slow.', 'q');
+}
+
+const FILLER = [
+  'The path goes on between the trunks.',
+  'Your boots find the rhythm of it.',
+  'Fir needles, roots, the smell of cold earth.',
+  'Somewhere a woodpecker works, stops, works.',
+  'The trees stand close and say nothing.',
+  'You walk. The forest lets you.',
+  'A jay scolds you from a long way off.',
+  'The ground climbs, then eases.',
+];

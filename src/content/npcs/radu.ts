@@ -1,0 +1,228 @@
+import type { Encounter, JournalEntry, NpcDef } from '../../engine/types';
+import {
+  afterDark, all, any, at, bond, bondUp, cue, fire, flag, give, inc, lowMind, noflag, not, note,
+  npc as npcIs, npcTo, phase, remember, season, set, snd, st, tense, v,
+} from '../../engine/dsl';
+
+export const npc: NpcDef = {
+  id: 'radu',
+  name: 'Radu Timiș',
+  short: 'Radu',
+  role: 'Signalman, Halt Km 41',
+  desc: `Fifty or so, in a CFR tunic brushed every morning. Checks a pocket watch before he answers anything. The platform at Km 41 is swept and the lamps are trimmed.`,
+  traits: ['punctual', 'courteous', 'will not be told'],
+  likes: ['luxury', 'alcohol', 'tobacco', 'sweet', 'coffee'],
+  jobs: ['rest', 'watch', 'wood', 'water', 'mend'],
+  best: 'watch',
+  keepsake: 'pocket_watch',
+  trader: {
+    stock: [['coal', 6], ['lamp_oil', 2], ['matches', 10], ['cigarettes', 4], ['chicory', 3], ['storm_lamp', 1], ['cable', 3], ['wrench', 1]],
+    wants: ['luxury', 'alcohol', 'tobacco', 'sweet'],
+    markup: 1.3,
+  },
+  leaveIf: [v('radu_denied', '>=', 2), bond('radu', '<=', -25)],
+  leaveText: `Radu's bed is made with corners. On the table, a page from his notebook: "Returned to post. 05:40." His bootprints go down toward the line, evenly spaced, like rail beams.`,
+
+  topics: [
+    // ---- how he is
+    { label: 'How is the line today?', if: [bond('radu', '<', 10)],
+      text: `He checks the watch first. "Line 417 is in order. Nothing to report." He stays in the doorway of the cabin as he says it, so that you stay on the platform.` },
+    { label: 'How is the line today?', if: [bond('radu', '>=', 10), bond('radu', '<', 40)],
+      text: `"Quiet. Frost on the points; I cleared it." He holds the door for you this time. "There's chicory on the stove. It's not good, but it is hot, and it is on time."` },
+    { label: 'How is the line today?', if: [bond('radu', '>=', 40)],
+      text: `"Never mind the line. Sit." He puts the watch face down on the desk, which you have not seen him do before. "You came the ridge way. I had you down as eight minutes late and I minded."` },
+
+    // ---- the 03:09
+    { label: 'Ask what he is waiting for', once: true,
+      text: `"The 03:09. Up service, no scheduled stop." He shows you the timetable: one line added in pencil, very neat. "It ran on the night and it has run since. Somebody must be here to pass it."`,
+      fx: [set('know_0309'), note('radu.train')] },
+    { label: 'Ask why he keeps the timetable', if: [flag('know_0309')], once: true,
+      text: `"Because it is written down. A thing that is written down and kept is still true." He squares the book to the edge of the desk. "Everyone else stopped keeping things. Look round you."` },
+    { label: 'Ask about the night of the Hush', if: [flag('know_0309')], once: true, goto: 'radu.night' },
+    { label: 'Ask what he thinks the Hush was', if: [flag('radu_version')], once: true,
+      text: `"A dwell time. Nine minutes, to the second. Something stopped in this valley, took on passengers and departed." He caps his pen. "I don't say it is good. I say it is a schedule."`,
+      fx: [note('radu.hush_view')] },
+    { label: 'Tell him Moș Bogdan blames the dead fires', if: [flag('bogdan_version'), flag('radu_version')], once: true,
+      text: `"Petrescu thinks everything is a fence." A thin smile. "He used to walk the line to save the bus fare. Never once looked at the board. A train doesn't come through a gap. It comes when it's due."` },
+
+    // ---- the signal
+    { label: 'Ask about the dark signal', if: [noflag('signal_fixed')], once: true,
+      text: `"The up home signal. Dark since the night." It costs him to say it. "A train will not stop at a dark signal. It is not permitted to see the halt at all."`,
+      fx: [note('radu.signal')] },
+    { label: 'Ask what the signal needs', if: [noflag('signal_fixed')],
+      text: `"Oil in the lamp. A good length of cable; the run to the relay box is cut clean through. And a wrench for the housing." He looks at his hands. "And someone who can still climb the ladder."` },
+    { label: 'Ask where the cable was cut', if: [noflag('signal_fixed'), bond('radu', '>=', 10)], once: true,
+      text: `"Behind the relay box, where the conduit comes up from the ballast. Not chewed. Cut, from the inside of the fence." He lets that stand. "Start at the box. Test the lamp last."`,
+      fx: [note('radu.cable')] },
+    { label: 'Tell him the signal is burning', if: [flag('signal_fixed')], once: true,
+      text: `He goes out and stands under it, bareheaded. Green on his face, then red, then green. "Per regulations," he says, and has to stop. He fills your arms with coal and will not discuss it.`,
+      fx: [give('coal', 4), give('lamp_oil'), bondUp('radu', 15), st('mind', 6), tense(-5),
+           remember('radu', 'You lit the up home signal at Km 41.')] },
+
+    // ---- small things
+    { label: 'Take a cup of his chicory', if: [at('halt'), bond('radu', '>=', 5)], time: 20,
+      text: [
+        { if: [lowMind()], t: `The cup is hot and the clock above the desk ticks at exactly the speed a clock should. You hold on to both for twenty minutes. He lets you.` },
+        { t: `Bitter, burnt, scalding. He drinks his standing, facing the window and the rails. "Nechezol," he says. "Horses refuse it. The railways ran on it for thirty years."` },
+      ],
+      fx: [st('warmth', 5), st('water', 6), st('mind', 3), tense(-2)] },
+    { label: 'Ask if he can spare any coal', if: [bond('radu', '>=', 20)], once: true,
+      text: `"The bunker is CFR property." He writes something in the book, tears out the slip and hands it to you with a full sack. "Issued for the maintenance of an auxiliary fire. Sign here."`,
+      fx: [give('coal', 3), bondUp('radu', 2), remember('radu', 'You signed for three lumps of railway coal.')] },
+    { label: 'Ask about the pocket watch', if: [bond('radu', '>=', 15)], once: true,
+      text: `"Issued 1961. It keeps railway time, which is the only time there was." He opens the back: a curl of dark hair under the lid. He closes it again before you can ask.`,
+      fx: [note('radu.watch')] },
+    { label: 'Ask what went up the valley road', if: [bond('radu', '>=', 15)], once: true,
+      text: `"Fuel lorries, all September. Over my crossing at night with no paperwork. Men with cases who did not want the stationmaster's name." He sniffs. "Whatever they built up there, it never bought a ticket."`,
+      fx: [note('radu.lorries')] },
+
+    // ---- his goal: someone beside him at 03:09
+    { label: 'Ask if he sleeps at all', if: [bond('radu', '>=', 25)], once: true,
+      text: `"From four until ten." He turns the watch over. "I have passed that train alone every night since October. It is not in the rule book, but would you stand it with me? Once."`,
+      fx: [set('radu_asked_watch'), note('radu.vigil')] },
+    { label: 'Stand the 03:09 with him', goto: 'radu.vigil',
+      if: [flag('radu_asked_watch'), noflag('radu_waited'), at('halt'), phase('night')] },
+    { label: 'Tell him what you saw at 03:09', if: [flag('radu_waited'), noflag('radu_answered')], goto: 'radu.after' },
+
+    // ---- late
+    { label: 'Ask who he is waiting for', once: true,
+      if: [bond('radu', '>=', 50), flag('radu_waited')],
+      text: `"Elena. My wife. She'd been to her sister's; she was on the up service that night." He winds the watch, six turns. "Every window was lit. I looked in each one. I am still looking."`,
+      fx: [set('radu_secret'), note('radu.elena'), bondUp('radu', 5), remember('radu', 'You asked who, not what, he was waiting for.')] },
+
+    // ---- leaving the halt
+    { label: 'Ask him to come up to the cabin',
+      if: [npcIs('radu', 'met'), not(any(flag('train_refused'), all(season('winter'), bond('radu', '>=', 40))))],
+      text: `"And who passes the 03:09?" He is not offended. He straightens the timetable. "A halt with nobody at it is only a platform. I am obliged to you. No."` },
+    { label: 'Ask him to come up to the cabin', once: true,
+      if: [npcIs('radu', 'met'), any(flag('train_refused'), all(season('winter'), bond('radu', '>=', 40)))],
+      text: [
+        { if: [flag('train_refused')], t: `"It stopped, and you would not board. So it can be refused." He looks at the rails a long time. "Then I am relieved of duty." He shuts down the stove and locks the cabin behind him.` },
+        { t: `He chalks on the board: SIGNALMAN ABSENT. ENQUIRE AT THE SMOKE, NNE. "Temporary transfer," he says. "For the winter timetable only." He brings the book with him.` },
+      ],
+      fx: [npcTo('radu', 'join'), bondUp('radu', 5), st('mind', 4), remember('radu', 'You asked him to leave his post, and he trusted you enough to do it.')] },
+    { label: 'Ask about his roster', if: [npcIs('radu', 'home'), at('cabin')], once: true,
+      text: `He has ruled a page into columns: FIRE, WATER, WATCH, each of you down the side. Your name is spelled correctly. "A household is a small railway," he says. "It runs or it doesn't."`,
+      fx: [st('mind', 3), bondUp('radu', 2)] },
+    { label: 'Ask him the time', if: [npcIs('radu', 'home'), at('cabin'), afterDark(), fire('>=', 10)],
+      text: `He tells you, to the minute, and then what is due: wood at seven, lamp at eight, door barred by nine. It should be maddening. Instead the evening feels as if it has rails under it.`,
+      fx: [st('mind', 2), tense(-2)] },
+  ],
+
+  scenes: [
+    {
+      id: 'radu.night',
+      text: `"I had the kettle on. Then no kettle; no clock. I watched the second hand go round nine times in a silence like wool. And at 03:09 the rails began to shake."`,
+      choices: [
+        { label: '"And the train?"',
+          text: `"Came through without stopping. Eleven coaches. Every window lit, every seat empty, the luggage still up in the racks." He looks at his hands. "I gave it the green. I did not know what else to give it."`,
+          fx: [set('radu_version'), note('radu.night'), tense(4), snd('train')] },
+        { label: '"Why did you not walk, like the rest?"',
+          text: `"I had the stove lit and my hand on the lever. A signalman does not leave a lever." He says it as a regulation. Then, quieter: "I wanted to. I should tell you that. I wanted to."`,
+          fx: [set('radu_version'), note('radu.night'), bondUp('radu', 3)] },
+      ],
+    },
+    {
+      id: 'radu.vigil', kind: 'rail',
+      text: `03:05. He stands at the platform edge with the lamp, tunic buttoned to the throat. Frost on the rails as far as the lamp reaches. "Stand behind the white line," he says. "Please."`,
+      choices: [
+        { label: 'Stand beside him and wait', time: 30,
+          text: `At 03:09 the rails hum. A wind goes through the halt with a weight to it, warm, smelling of coal and upholstery. The lamp swings. He raises it and holds it until the humming is gone.`,
+          fx: [set('radu_waited'), snd('train'), cue('lightfar'), tense(8), st('mind', -3), bondUp('radu', 10), note('radu.passing'),
+               remember('radu', 'You stood the 03:09 with him.')] },
+        { label: 'Watch the rails, not him', time: 30,
+          text: `You watch the rails. At 03:09 the frost on them shivers into lines, beam after beam, heading up the valley. You do not look up. Beside you the lamp rises and stays raised.`,
+          fx: [set('radu_waited'), snd('train'), tense(6), st('mind', -2), bondUp('radu', 8), note('radu.passing'),
+               remember('radu', 'You stood the 03:09 with him.')] },
+        { label: 'Not tonight',
+          text: `"No. It is a great deal to ask." He steps up to the line alone, as he has every night. You hear him clear his throat, the way a man does before company arrives.` },
+      ],
+    },
+    {
+      id: 'radu.after',
+      text: `He has the book open at a clean line and the pen uncapped. "For the log. What did you observe at 03:09? Take your time. Be accurate."`,
+      onEnter: [set('radu_answered')],
+      choices: [
+        { label: '"A wind, and the rails humming. No train."',
+          text: `He writes it down exactly. The pen does not shake. "Thank you. Eleven pages, and that is the first entry in another hand." He blots it. "It will be easier to read than mine."`,
+          fx: [set('radu_told_truth'), bondUp('radu', 8), remember('radu', 'You told him plainly what you saw at 03:09.')] },
+        { label: '"Lit windows. I think I saw someone."',
+          text: `His whole face comes forward. "Which coach?" You cannot say. He writes nothing. Slowly he caps the pen. "No," he says gently. "You are being kind. Don't. I need a witness, not a friend."`,
+          fx: [set('radu_lied'), bondUp('radu', -6), st('mind', -2), remember('radu', 'You told him you saw someone in the windows.')] },
+        { label: '"I do not know what I saw."',
+          text: `"That is an observation too." He enters it: WITNESS UNCERTAIN. "Thirty years on this line and I never once wrote that about myself. Perhaps I should have started sooner."`,
+          fx: [bondUp('radu', 4), remember('radu', 'You said you did not know what you saw.')] },
+      ],
+    },
+  ],
+};
+
+export const encounters: Encounter[] = [
+  {
+    id: 'radu.lamp', trig: 'travel', cat: 'human', beats: ['comfort', 'curiosity'], w: 3, cd: 8,
+    route: ['rail'],
+    when: [npcIs('radu', 'met'), afterDark()],
+    onEnter: [cue('lightfar')],
+    text: `Far down the line a lamp swings in a slow arc, side to side, three times. Then it is held still. Somebody at Km 41 has seen your light and is telling you the road is clear.`,
+    choices: [
+      { label: 'Swing your own light back', if: [any(flag('radu_waited'), bond('radu', '>=', 10))],
+        text: `You answer, three slow arcs. The far lamp dips once, formally, like a cap being touched. The rail beams seem more evenly spaced after that.`,
+        fx: [st('mind', 5), tense(-5), bondUp('radu', 2)] },
+      { label: 'Walk on',
+        text: `You keep walking. The lamp stays where it is until you are past the bend. You know without looking that he has written the time down.`,
+        fx: [st('mind', 3), tense(-3)] },
+    ],
+  },
+  {
+    id: 'radu.cabin_0309', trig: 'night', cat: 'human', beats: ['unease', 'suspense'], w: 5, cd: 5,
+    when: [npcIs('radu', 'home'), noflag('train_refused')],
+    text: `Nine minutes past three. Radu is at the cabin door, tunic buttoned, lamp lit, one hand on the bar. "It's due," he says, not turning. "I can hear the rails from here. Can't you?"`,
+    choices: [
+      { label: 'Go out and stand with him', time: 20,
+        text: `You stand in the clearing while he holds the lamp toward the valley. Nothing comes. At 03:18 he lowers it. "Passed," he says. "Thank you. It's better witnessed." He sleeps afterwards.`,
+        fx: [bondUp('radu', 4), st('rest', -5), st('warmth', -5), st('mind', 2), tense(3)] },
+      { label: '"There is no train."',
+        text: `He turns round. He looks at you the way he would at a red lamp where a green one should be. "I see," he says, and sits in the chair by the door, upright, until morning.`,
+        fx: [inc('radu_denied'), bondUp('radu', -8), st('mind', -2)] },
+      { label: 'Let him be',
+        text: `The bar lifts, the cold comes in, the door closes. Nine minutes later he is back, stamping the frost off quietly so as not to wake anyone. He writes one line in the book.`,
+        fx: [st('warmth', -3), tense(2)] },
+    ],
+  },
+  {
+    id: 'radu.whistle', trig: 'cabin', cat: 'quiet', beats: ['comfort'], w: 2, cd: 12,
+    when: [npcIs('radu', 'home'), phase('morning'), fire('>=', 10)],
+    text: `Radu is polishing the lamp glass with newspaper and whistling between his teeth: a waltz, in strict time. He stops when he notices you. He looks nearly embarrassed.`,
+    choices: [
+      { label: 'Ask what the tune is',
+        text: `"They played it at the Railwaymen's Ball. Nineteen sixty-four. I trod on someone's foot for the whole of it." He holds the glass to the light. "She said I kept excellent time."`,
+        fx: [st('mind', 5), tense(-4), bondUp('radu', 3)] },
+      { label: 'Pick up the tune',
+        text: `You whistle the next bar, badly. He winces, corrects you by half a tone, and then you are both at it, a signalman and a stranger whistling a waltz over a lamp.`,
+        fx: [st('mind', 6), tense(-5), bondUp('radu', 2), snd('whistle')] },
+    ],
+  },
+];
+
+export const journal: JournalEntry[] = [
+  { id: 'radu.train', tab: 'question', title: 'The 03:09',
+    text: `Radu, the signalman at Km 41, says a train still runs: the 03:09, up service, no scheduled stop. He stands on the platform for it every night.` },
+  { id: 'radu.night', tab: 'fact', title: 'Radu\'s night',
+    text: `On the night of the Hush a train came through Km 41 without stopping. Eleven coaches, every window lit, every seat empty. He gave it the green.` },
+  { id: 'radu.hush_view', tab: 'question', title: 'A dwell time',
+    text: `Radu calls the nine minutes a dwell time: something stopped in the valley, took on passengers and departed. On schedule.` },
+  { id: 'radu.signal', tab: 'place', title: 'The dark signal',
+    text: `The up home signal at Km 41 has been dark since the night. Radu says a train is not permitted to see a halt whose signal is dark.` },
+  { id: 'radu.cable', tab: 'fact', title: 'Cut from inside',
+    text: `The signal cable was cut behind the relay box. Not chewed: cut, from inside the fence. Start at the box and test the lamp last.` },
+  { id: 'radu.watch', tab: 'object', title: 'Radu\'s watch',
+    text: `Railway issue, 1961. There is a curl of dark hair under the back lid. He did not say whose.` },
+  { id: 'radu.lorries', tab: 'fact', title: 'Lorries in September',
+    text: `Fuel lorries crossed the line at night all September, heading up the valley with no paperwork. Whatever was built up there never bought a ticket.` },
+  { id: 'radu.vigil', tab: 'person', title: 'One night at Km 41',
+    text: `Radu has passed the 03:09 alone every night since October. He asked me to stand it with him, once. At the halt, at night.` },
+  { id: 'radu.passing', tab: 'question', title: 'What passed',
+    text: `03:09 at the halt. The rails hummed and a warm wind went through, smelling of coal and upholstery. I saw no train. I am not sure that settles it.` },
+  { id: 'radu.elena', tab: 'person', title: 'Elena Timiș',
+    text: `Radu's wife was on the up service on the night of the Hush. He looked in every lit window as it passed. He is still looking.` },
+];

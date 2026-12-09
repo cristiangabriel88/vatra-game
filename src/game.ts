@@ -1,0 +1,452 @@
+// The game's verbs. The interface calls these; each changes the state and returns.
+import { AILMENT } from './content/ailments';
+import { JLINKS, NPC, SCENES } from './content/index';
+import { ITEM } from './content/items';
+import { PART_REPAIRS, RECIPE, RECIPES } from './content/recipes';
+import { UPGRADE, UPGRADES } from './content/upgrades';
+import { emit } from './engine/bus';
+import { residentsOf, testAll } from './engine/cond';
+import { addJournal, apply, rollLoot, unlockFeature } from './engine/fx';
+import { atCabin, chance, clamp, dayOf, feed, hasFeature, phaseOf, rint, seasonOf } from './engine/state';
+import type { GameState, Job, Part, Recipe, Stack, Upgrade } from './engine/types';
+import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
+import { add, bestTool, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
+import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
+import { enterScene, trigger } from './systems/scenes';
+import { addAilment, advance, cureAilment, isSnowing, isWet } from './systems/world';
+
+const outdoors = (s: GameState, minutes: number): void => {
+  s.flags['outdoors'] = true;
+  advance(s, minutes, 'work');
+  delete s.flags['outdoors'];
+};
+
+export function begin(s: GameState): void {
+  feed(s, 'The fire has almost gone out.');
+  feed(s, 'You are lying on bare boards in a room you do not know. Rain on a roof. A few coals in a stone fireplace, going from orange to grey.', 'q');
+}
+
+// ------------------------------------------------------------------------ fire
+export function fireWord(s: GameState): string {
+  const h = s.fire.heat;
+  if (h <= 0) return 'dead';
+  if (h < 13) return s.fire.banked ? 'covered embers' : 'embers';
+  if (h < 30) return 'low';
+  if (h < 55) return 'steady';
+  if (h < 80) return 'bright';
+  return 'roaring';
+}
+export const fuelsHere = (s: GameState): Stack[] => reach(s).filter((x) => ITEM[x.id]?.fuel);
+
+export function stoke(s: GameState, id: string): void {
+  const d = ITEM[id];
+  const f = d?.fuel;
+  if (!f || count(s, id) < 1) return;
+  const fi = s.fire;
+  if (fi.fuel.length >= 6) { feed(s, 'The grate is full. Let it burn down a little.', 'q'); return; }
+  if (fi.heat <= 0) {
+    if (countTag(s, 'firestarter') < 1) { feed(s, 'The fireplace is stone cold and you have nothing to strike a light with.', 'bad'); return; }
+    const tinder = f.tinder ? id : reach(s).find((x) => ITEM[x.id]?.fuel?.tinder)?.id;
+    if (!tinder) { feed(s, 'A cold fireplace wants tinder first: twigs, bark, paper.', 'q'); return; }
+    const steel = reach(s).find((x) => ['firesteel', 'lighter'].includes(x.id) && (x.c === undefined || x.c > 0));
+    if (steel) { if (steel.id === 'lighter') wearTag(s, 'firestarter', 3); } else remove(s, 'matches', 1);
+    if (tinder !== id) remove(s, tinder, 1);
+    fi.heat = 14;
+    feed(s, steel ? 'Sparks, a thread of smoke, a flame the size of a leaf.' : 'The match flares. You cup it to the tinder and do not breathe until it takes.', 'good');
+    emit({ type: 'sound', id: 'crack' });
+  } else if (d.tags?.includes('damp') && fi.heat < 13 && !fi.fuel.length) {
+    feed(s, 'The damp wood only sulks on the embers. It wants a proper flame under it, or drying first.', 'q');
+    return;
+  }
+  remove(s, id, 1);
+  fi.fuel.push({ id, left: f.burn, total: f.burn });
+  fi.banked = false;
+  if (fi.heat < 13) fi.heat = 13;
+  if (!s.flags['stoked']) {
+    s.flags['stoked'] = true;
+    feed(s, 'You feed the coals and breathe on them until your head swims. A flame stands up. The room comes out of the dark around you, a wall at a time.', 'good');
+    unlockFeature(s, 'warmth');
+  } else {
+    const line = d.tags?.includes('damp') ? 'It hisses and steams before it grudgingly takes.' : f.spark ? 'It catches with a crack and a spray of sparks.' : f.tinder ? 'It flares up at once.' : 'The fire takes it.';
+    feed(s, `${d.name}. ${line}`, 'q');
+  }
+  if (id === 'book_poems' || id === 'book_tales' || id === 'book_almanac') { s.flags['burned_a_book'] = true; s.stats.mind = clamp(s.stats.mind - 3); }
+  advance(s, 2);
+}
+
+export function bank(s: GameState): void {
+  const fi = s.fire;
+  if (fi.heat < 13) return;
+  fi.banked = !fi.banked;
+  feed(s, fi.banked ? 'You rake ash over the coals and close the chimney flap. It will keep low and slow till morning.' : 'You rake the ash back. The fire breathes in and brightens.', 'q');
+}
+
+export function siftAsh(s: GameState): void {
+  const n = Math.floor(s.fire.ash);
+  if (n < 1) return;
+  s.fire.ash -= n;
+  add(s, 'ash', Math.min(n, 6));
+  advance(s, 10, 'work');
+  feed(s, 'You rake out the cold ash and sift it through your fingers into a tin.', 'q');
+  if (chance(s, 0.12)) { const it = ['nails', 'old_coin', 'scrap_metal', 'bone'][rint(s, 0, 3)]; add(s, it, 1); feed(s, `Something in the ash: ${ITEM[it].name.toLowerCase()}. You did not put it there.`); }
+}
+
+export function sweepFlue(s: GameState): void {
+  if (countTag(s, 'brush') < 1) return;
+  advance(s, 40, 'work');
+  s.fire.soot = 5;
+  feed(s, 'You work the brush up the chimney. Soot comes down like black snow. The fire draws clean afterwards.', 'good');
+}
+
+// ------------------------------------------------------------------ body & use
+export function eat(s: GameState, id: string): void {
+  const d = ITEM[id];
+  const f = d?.food;
+  if (!f || count(s, id) < 1) return;
+  remove(s, id, 1);
+  const st = s.stats;
+  const add2 = (k: keyof typeof st, v?: number): void => { if (v) st[k] = clamp(st[k] + v); };
+  add2('food', f.food); add2('water', f.water); add2('mind', f.mind); add2('warmth', f.warmth); add2('rest', f.rest); add2('health', f.health);
+  if (f.leaves) add(s, f.leaves, 1, { quiet: true });
+  if (d.med) useMedEffects(s, id);
+  const hot = d.tags?.includes('hot');
+  let line = f.water && !f.food ? `You drink the ${d.name.toLowerCase()}.` : `You eat the ${d.name.toLowerCase()}.`;
+  if (hot && atCabin(s) && s.fire.heat >= 13) { line += ' Hot, by the fire. For a moment nothing is wrong.'; st.mind = clamp(st.mind + 2); }
+  feed(s, line, 'q');
+  if (f.risk && chance(s, f.risk * (s.mode === 'forgiving' ? 0.75 : 1))) addAilment(s, f.ill ?? 'gutrot');
+  if (d.tags?.includes('meal') && atCabin(s) && residentsOf(s).length && !s.flags['shared_today']) {
+    s.flags['shared_today'] = true;
+    for (const r of residentsOf(s)) bondAdd(s, r, 1);
+  }
+  unlockFeature(s, 'hunger');
+  advance(s, 5);
+}
+
+function useMedEffects(s: GameState, id: string): string[] {
+  const d = ITEM[id];
+  const helped: string[] = [];
+  for (const a of [...s.ailments]) {
+    const def = AILMENT[a.id];
+    const direct = d.med?.cures?.includes(a.id);
+    const byTag = (d.tags ?? []).some((t) => def?.treat?.includes(t));
+    if (!direct && !byTag) continue;
+    const outright = (d.tags ?? []).some((t) => ['antibiotic', 'antidote', 'blacksalt', 'kit'].includes(t)) && direct;
+    if (outright || (id === 'black_salt' && a.id === 'marked')) { cureAilment(s, a.id); helped.push(`${def.name} cured`); }
+    else if (!a.treated) { a.treated = true; a.since = s.t; helped.push(`${def.name} treated`); }
+  }
+  return helped;
+}
+
+export function useMed(s: GameState, id: string): void {
+  const d = ITEM[id];
+  if (!d?.med || count(s, id) < 1) return;
+  const helped = useMedEffects(s, id);
+  if (!helped.length && !d.med.health && !d.med.mind && !d.med.rest) { feed(s, 'It would do nothing for what ails you now.', 'q'); return; }
+  if (!d.unique) remove(s, id, 1);
+  const st = s.stats;
+  if (d.med.health) st.health = clamp(st.health + d.med.health);
+  if (d.med.mind) st.mind = clamp(st.mind + d.med.mind);
+  if (d.med.rest) st.rest = clamp(st.rest + d.med.rest);
+  feed(s, helped.length ? `${d.name}: ${helped.join(', ').toLowerCase()}.` : `You use the ${d.name.toLowerCase()}.`, 'good');
+  advance(s, 10);
+}
+
+export function readItem(s: GameState, id: string): void {
+  const d = ITEM[id];
+  if (!d || count(s, id) < 1) return;
+  if (d.read) addJournal(s, d.read);
+  if (d.teaches?.length && !s.flags[`read:${id}`]) {
+    s.flags[`read:${id}`] = true;
+    for (const r of d.teaches) { if (!s.recipes.includes(r)) s.recipes.push(r); s.flags[`learned:${r}`] = true; }
+    advance(s, 40);
+    feed(s, `You read the ${d.name.toLowerCase()} by the light you have. There are things in it you can make now.`, 'good');
+    s.stats.mind = clamp(s.stats.mind + 3);
+  } else if (d.tags?.includes('book') && !s.flags['read_today']) {
+    s.flags['read_today'] = true;
+    advance(s, 40);
+    s.stats.mind = clamp(s.stats.mind + 5);
+    feed(s, `An hour with the ${d.name.toLowerCase()}. The room is the same when you look up, but you are a little further from it.`, 'q');
+  } else feed(s, d.desc, 'q');
+}
+
+export function useItem(s: GameState, id: string): void {
+  const d = ITEM[id];
+  if (!d?.use || count(s, id) < 1 || s.scene) return;
+  if (SCENES[d.use.scene]) enterScene(s, d.use.scene);
+}
+
+export function placeItem(s: GameState, id: string): void {
+  const d = ITEM[id];
+  if (!d?.comfort || count(s, id) < 1 || !atCabin(s)) return;
+  if (s.cabin.placed.length >= displaySlots(s)) { feed(s, 'There is nowhere left to put it. Shelves would help.', 'q'); return; }
+  remove(s, id, 1);
+  s.cabin.placed.push(id);
+  feed(s, `You find a place for the ${d.name.toLowerCase()}. The room is a little more yours.`, 'good');
+}
+export function unplaceItem(s: GameState, i: number): void {
+  const id = s.cabin.placed[i];
+  if (!id) return;
+  s.cabin.placed.splice(i, 1);
+  delete s.flags[`got:${id}`];
+  add(s, id, 1, { quiet: true, to: 'stash' });
+}
+
+// ------------------------------------------------------------------ rest & wait
+export function sleep(s: GameState, minutes?: number): void {
+  if (!atCabin(s) || s.scene) return;
+  let want = minutes ?? (s.sleepDebt > 0 ? s.sleepDebt : Math.min(540, Math.max(120, Math.round(((100 - s.stats.rest) / 1.5) * 10 / 10) * 10 / 1.2)));
+  want = Math.max(60, Math.round(want / 10) * 10);
+  s.sleepDebt = 0;
+  const startDay = s.lastDay;
+  const ph = phaseOf(s);
+  const nightish = ph === 'night' || ph === 'evening';
+  feed(s, s.fire.heat >= 13 ? 'You lie down with your back to the fire.' : 'You lie down in the cold and pull what you have around you.', 'q');
+  const watched = (s.vars['watched_tonight'] ?? 0) > 0;
+  if (nightish && want >= 180 && dayOf(s) >= 1 && chance(s, watched ? 0.45 : 0.62)) {
+    const first = Math.round((want * (0.3 + 0.4 * Math.random())) / 10) * 10;
+    advance(s, first, 'sleep');
+    if (s.flags['dead']) return;
+    const p2 = phaseOf(s);
+    if ((p2 === 'night' || p2 === 'evening') && trigger(s, 'night')) { s.sleepDebt = want - first; return; }
+    advance(s, want - first, 'sleep');
+  } else advance(s, want, 'sleep');
+  if (s.flags['dead']) return;
+  feed(s, s.stats.rest > 80 ? 'You wake rested.' : s.stats.rest > 50 ? 'You wake stiff, but better.' : 'You wake unrefreshed.', 'q');
+  if (s.lastDay !== startDay) dawnEvent(s);
+}
+
+function dawnEvent(s: GameState): void {
+  if (s.vars['dawn_evt'] === s.lastDay) return;
+  s.vars['dawn_evt'] = s.lastDay;
+  if (s.scene) return;
+  if (trigger(s, 'dawn', undefined, true)) return;
+  if (chance(s, 0.75)) trigger(s, 'dawn');
+}
+
+export function wait(s: GameState, minutes: number): void {
+  advance(s, minutes, 'idle');
+  feed(s, minutes >= 60 ? 'An hour goes by.' : 'Time passes.', 'q');
+}
+
+/** Called after any cabin action that used time: this is where the house's own events happen. */
+export function afterCabin(s: GameState, minutes: number): void {
+  if (!atCabin(s) || s.scene || s.talk || s.flags['dead'] || s.ended) return;
+  if (s.lastDay !== (s.vars['dawn_evt'] ?? 1) && phaseOf(s) !== 'night') { dawnEvent(s); if (s.scene) return; }
+  const ph = phaseOf(s);
+  const trig = ph === 'night' ? 'night' : 'cabin';
+  if (trigger(s, trig, undefined, true)) return;
+  if (!s.flags['stoked'] || minutes <= 0) return;
+  if (s.t - s.director.lastEvent < 80 || s.t < s.director.quietUntil) return;
+  const p = Math.min(0.6, (minutes / 60) * (trig === 'night' ? 0.28 : 0.2));
+  if (chance(s, p)) trigger(s, trig);
+}
+
+// ------------------------------------------------------------------- gathering
+export function gatherWood(s: GameState, hours = 1): void {
+  for (let h = 0; h < hours && !s.flags['dead']; h++) {
+    outdoors(s, 60);
+    const wet = isWet(s.weather) || s.weather === 'mist' || s.weather === 'fog' || isSnowing(s.weather);
+    const got: [string, number][] = [[wet ? 'damp_branches' : 'branches', rint(s, 3, 5)], ['twigs', rint(s, 2, 4)]];
+    if (chance(s, 0.4)) got.push([['pinecone', 'bark', 'birch_bark', 'moss', 'resin'][rint(s, 0, 4)], rint(s, 1, 3)]);
+    if (countTag(s, 'chop') > 0) {
+      const kind = chance(s, 0.15) ? 'oak_log' : chance(s, 0.5) ? 'birch_log' : 'pine_log';
+      got.push([wet && chance(s, 0.5) ? 'damp_log' : kind, rint(s, 2, 3) + (hasUp(s, 'chopping_block') ? 1 : 0) + (countTag(s, 'fell') > 0 ? 1 : 0)]);
+      const msg = wearTag(s, 'chop', 3); if (msg) feed(s, msg, 'bad');
+    }
+    for (const [id, n] of got) add(s, id, n, { quiet: true });
+    feed(s, `${countTag(s, 'chop') > 0 ? 'An hour with the hatchet at the edge of the clearing.' : 'An hour dragging fallen wood out of the firs.'} ${got.map(([id, n]) => `${ITEM[id].name} ×${n}`).join(', ')}.`, 'q');
+  }
+}
+
+export function forage(s: GameState): void {
+  outdoors(s, 60);
+  if (s.flags['dead']) return;
+  if (trigger(s, 'forage')) return;
+  const tab = seasonOf(s) === 'autumn' || seasonOf(s) === 'thaw' ? 'forage_autumn' : 'forage_winter';
+  const rows = rollLoot(s, tab);
+  for (const [id, n] of rows) add(s, id, n, { quiet: true });
+  feed(s, `An hour among the trees. ${rows.map(([id, n]) => `${ITEM[id].name} ×${n}`).join(', ') || 'Nothing worth carrying'}.`, 'q');
+}
+
+export function fetchWater(s: GameState, from: 'stream' | 'well' | 'snow'): void {
+  if (from === 'well') {
+    advance(s, 8, 'work');
+    add(s, 'clean_water', 3, { quiet: true });
+    feed(s, 'The winch creaks. The bucket comes up cold and clear: three good measures.', 'q');
+  } else if (from === 'snow') {
+    outdoors(s, 10);
+    add(s, 'dirty_water', 2, { quiet: true });
+    feed(s, 'You pack snow into whatever will hold it and set it by the fireplace to melt.', 'q');
+  } else {
+    outdoors(s, 25);
+    const n = 3 + (countTag(s, 'bucket') > 0 ? 2 : 0) + (countTag(s, 'flask') > 0 ? 1 : 0);
+    add(s, 'dirty_water', n, { quiet: true });
+    feed(s, `Down to the stream and back. ${n} measures of water, cold enough to hurt your knuckles. Better boiled.`, 'q');
+  }
+  unlockFeature(s, 'thirst');
+}
+
+// -------------------------------------------------------------------- crafting
+export function stationOk(s: GameState, r: Recipe): boolean {
+  if (r.station === 'hands') return true;
+  if (!atCabin(s)) return false;
+  if (r.station === 'fire') return s.fire.heat >= 25;
+  if (r.station === 'bench') return hasUp(s, 'workbench');
+  return hasUp(s, 'smokehouse');
+}
+export const recipesKnown = (s: GameState): Recipe[] =>
+  RECIPES.filter((r) => (!r.secret || s.recipes.includes(r.id)) && testAll(s, r.if));
+export const canCraft = (s: GameState, r: Recipe): boolean => stationOk(s, r) && hasTools(s, r.tools) && canPay(s, r.in);
+export function maxCraft(s: GameState, r: Recipe): number {
+  if (!canCraft(s, r)) return 0;
+  if (!r.in.length) return 3;
+  let m = 20;
+  for (const g of r.in) m = Math.min(m, Math.floor((g.id ? count(s, g.id) : countTag(s, g.tag!)) / g.n));
+  return m;
+}
+export function craft(s: GameState, id: string, n = 1): void {
+  const r = RECIPE[id];
+  if (!r) return;
+  let made = 0;
+  for (let k = 0; k < n; k++) {
+    if (!canCraft(s, r)) break;
+    pay(s, r.in);
+    const t = r.time * (r.kind === 'cook' && hasUp(s, 'pot_hook') ? 0.67 : 1);
+    advance(s, t, 'work');
+    for (const [o, q] of r.out) add(s, o, q, { quiet: true });
+    for (const tool of r.tools ?? []) wearTag(s, tool, 1.5);
+    made++;
+    if (s.flags['dead']) break;
+  }
+  if (!made) return;
+  const out = r.out.map(([o, q]) => `${ITEM[o].name}${q * made > 1 ? ` ×${q * made}` : ''}`).join(', ');
+  feed(s, `${r.name}. ${out}.`, 'good');
+  if (r.kind === 'cook') { unlockFeature(s, 'cook'); emit({ type: 'sound', id: 'crack' }); }
+  for (const [o] of r.out) if (ITEM[o].read) addJournal(s, ITEM[o].read!);
+  fixEquip(s);
+}
+
+// -------------------------------------------------------------------- building
+export const upgradesOpen = (s: GameState): Upgrade[] => UPGRADES.filter((u) => !s.cabin.upgrades.includes(u.id) && testAll(s, u.if));
+export const canBuild = (s: GameState, u: Upgrade): boolean => canPay(s, u.cost) && hasTools(s, u.tools);
+export function build(s: GameState, id: string): void {
+  const u = UPGRADE[id];
+  if (!u || s.cabin.upgrades.includes(id) || !canBuild(s, u) || !atCabin(s)) return;
+  pay(s, u.cost);
+  if (u.area === 'yard' || u.area === 'defence') outdoors(s, u.time); else advance(s, u.time, 'work');
+  for (const t of u.tools ?? []) wearTag(s, t, 3);
+  s.cabin.upgrades.push(id);
+  feed(s, u.built ?? `${u.name}: done.`, 'good');
+  apply(s, u.fx);
+  s.stats.mind = clamp(s.stats.mind + 3);
+  emit({ type: 'sound', id: 'creak' });
+}
+
+export function repairPart(s: GameState, part: Part, opt: number): void {
+  const o = PART_REPAIRS[part]?.opts[opt];
+  if (!o || !canPay(s, o.in) || !hasTools(s, o.tools)) return;
+  pay(s, o.in);
+  if (part === 'roof' || part === 'chimney') outdoors(s, o.time); else advance(s, o.time, 'work');
+  for (const t of o.tools ?? []) wearTag(s, t, 2);
+  s.cabin.parts[part] = clamp(s.cabin.parts[part] + o.gain);
+  feed(s, `${o.label}. The ${part} is sounder for it.`, 'good');
+}
+
+export function mendCost(s: GameState, st: Stack): { ok: boolean; why: string } {
+  const d = ITEM[st.id];
+  if (!d?.repair || st.c === undefined) return { ok: false, why: 'It cannot be mended.' };
+  if (st.c >= 96) return { ok: false, why: 'It needs nothing.' };
+  const tag = d.repair;
+  if (tag === 'sharpen') return countTag(s, 'sharpen') > 0 || hasUp(s, 'grindstone') ? { ok: true, why: 'Sharpen it' } : { ok: false, why: 'Needs a sharpening stone or file.' };
+  if (tag === 'file') return countTag(s, 'file') > 0 ? { ok: true, why: 'Dress it with a file' } : { ok: false, why: 'Needs a file.' };
+  return countTag(s, tag) > 0 ? { ok: true, why: `Uses one ${tag}` } : { ok: false, why: `Needs something for it: ${tag}.` };
+}
+export function mend(s: GameState, st: Stack): void {
+  const d = ITEM[st.id];
+  if (!mendCost(s, st).ok || st.c === undefined) return;
+  const tag = d.repair!;
+  if (tag !== 'sharpen' && tag !== 'file') removeTag(s, tag, 1);
+  const gain = hasUp(s, 'bench_vise') ? 60 : hasUp(s, 'workbench') ? 45 : 30;
+  st.c = Math.min(100, st.c + gain);
+  advance(s, 20, 'work');
+  feed(s, d.light ? `You fill and trim the ${d.name.toLowerCase()}.` : `You mend the ${d.name.toLowerCase()}.`, 'good');
+}
+
+// --------------------------------------------------------------------- defences
+export function toggleAsh(s: GameState): void {
+  if (s.cabin.ashLine) return;
+  if (count(s, 'ash') < 1) { feed(s, 'You have no sifted ash. Rake out the fireplace.', 'q'); return; }
+  remove(s, 'ash', 1);
+  s.cabin.ashLine = true; s.flags['ash_line_laid'] = true;
+  feed(s, 'You lay a line of ash across the doorstep, even and unbroken. In the morning it will have something to say.', 'q');
+  advance(s, 5);
+}
+export function toggleLamp(s: GameState): void {
+  if (s.cabin.windowLamp) { s.cabin.windowLamp = false; delete s.flags['window_lamp_lit']; feed(s, 'You put out the window lamp.', 'q'); return; }
+  if (countTag(s, 'lampfuel') + count(s, 'tallow') + count(s, 'candle_stub') < 1) { feed(s, 'Nothing to burn in it: lamp oil, animal fat or candle ends.', 'q'); return; }
+  s.cabin.windowLamp = true; s.flags['window_lamp_lit'] = true;
+  feed(s, 'You light the lamp in the window. A small square of gold lies on the clearing. Anyone can see it. Anything.', 'q');
+}
+export function toggleBar(s: GameState): void {
+  s.cabin.barred = !s.cabin.barred;
+  if (s.cabin.barred) s.flags['door_barred'] = true; else delete s.flags['door_barred'];
+  feed(s, s.cabin.barred ? 'The bar drops into its brackets.' : 'You lift the bar from the door.', 'q');
+}
+
+export function windRadio(s: GameState): void {
+  if (count(s, 'windup_radio') < 1 || s.scene) return;
+  advance(s, 10);
+  unlockFeature(s, 'radio');
+  emit({ type: 'sound', id: 'static' });
+  feed(s, 'Thirty turns of the crank. The dial glows the colour of weak tea. You turn it slowly through the static.', 'q');
+  if (!trigger(s, 'radio')) { feed(s, 'Static, end to end. Tonight the air is empty.', 'q'); }
+}
+
+// ----------------------------------------------------------------------- people
+export function giveGift(s: GameState, npc: string, id: string): void {
+  if (count(s, id) < 1 || ITEM[id]?.unique) return;
+  const v = giftValue(s, npc, id);
+  remove(s, id, 1);
+  bondAdd(s, npc, v);
+  const nm = shortOf(s, npc);
+  feed(s, v >= 4 ? `${nm} turns the ${ITEM[id].name.toLowerCase()} over, and something in their face eases.` : v > 0 ? `${nm} thanks you for the ${ITEM[id].name.toLowerCase()}.` : v < 0 ? `${nm} takes it, and sets it down a little too carefully.` : `${nm} takes the ${ITEM[id].name.toLowerCase()} with a nod.`, 'q');
+  if (v >= 4) remember(s, npc, `You gave them ${ITEM[id].name.toLowerCase()}.`);
+}
+export function setJob(s: GameState, npc: string, job: Job): void {
+  const n = npcOf(s, npc);
+  if (n.status !== 'home' || !NPC[npc]?.jobs.includes(job)) return;
+  n.job = job;
+}
+export function askAlong(s: GameState, npc: string | null): void {
+  if (npc && (npcOf(s, npc).status !== 'home' || npcOf(s, npc).bond < 10)) { feed(s, npc ? `${shortOf(s, npc)} would rather stay by the fire.` : '', 'q'); return; }
+  s.companion = npc;
+  if (npc) feed(s, `${shortOf(s, npc)} will come with you.`, 'q');
+}
+export function barter(s: GameState, npc: string, giveIds: Record<string, number>, takeIds: Record<string, number>): boolean {
+  let gv = 0, tv = 0;
+  for (const [id, n] of Object.entries(giveIds)) gv += sellPrice(s, npc, id) * n;
+  for (const [id, n] of Object.entries(takeIds)) tv += buyPrice(s, npc, id) * n;
+  if (tv <= 0 || gv < tv) return false;
+  const stock = Object.fromEntries(stockOf(s, npc));
+  for (const [id, n] of Object.entries(takeIds)) if ((stock[id] ?? 0) < n) return false;
+  for (const [id, n] of Object.entries(giveIds)) if (count(s, id) < n) return false;
+  for (const [id, n] of Object.entries(giveIds)) remove(s, id, n);
+  for (const [id, n] of Object.entries(takeIds)) { add(s, id, n, { quiet: true }); stockTake(s, npc, id, n); }
+  bondAdd(s, npc, gv - tv >= 3 ? 2 : 1);
+  feed(s, `You and ${shortOf(s, npc)} shake on it.`, 'good');
+  return true;
+}
+
+// ---------------------------------------------------------------------- journal
+export function linkEntries(s: GameState, a: string, b: string): boolean {
+  const l = JLINKS.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+  const key = l ? `${l.a}+${l.b}` : '';
+  if (!l || s.links.includes(key)) return false;
+  s.links.push(key);
+  feed(s, l.text, 'good');
+  apply(s, l.fx);
+  s.director.lastDiscovery = dayOf(s);
+  return true;
+}
+
+export { hasFeature, bestTool };

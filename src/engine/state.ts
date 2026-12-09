@@ -1,0 +1,112 @@
+import type { Feature, GameState, Mode, Phase, Season } from './types';
+
+export const SAVE_VERSION = 1;
+export const DAY = 1440;
+
+// ---- seeded randomness (mulberry32); the generator state lives in the save
+export function rnd(s: GameState): number {
+  let t = (s.rng += 0x6d2b79f5);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+export const rint = (s: GameState, a: number, b: number): number => a + Math.floor(rnd(s) * (b - a + 1));
+export const chance = (s: GameState, p: number): boolean => rnd(s) < p;
+export function pickW<T>(s: GameState, rows: T[], w: (r: T) => number): T | null {
+  let total = 0;
+  for (const r of rows) total += Math.max(0, w(r));
+  if (total <= 0) return null;
+  let x = rnd(s) * total;
+  for (const r of rows) {
+    x -= Math.max(0, w(r));
+    if (x < 0) return r;
+  }
+  return rows[rows.length - 1] ?? null;
+}
+
+// ---- time helpers
+export const dayOf = (s: GameState): number => Math.floor(s.t / DAY) + 1;
+export const hourOf = (s: GameState): number => (s.t % DAY) / 60;
+export function phaseOf(s: GameState): Phase {
+  const h = hourOf(s);
+  if (h >= 5 && h < 7) return 'dawn';
+  if (h >= 7 && h < 12) return 'morning';
+  if (h >= 12 && h < 17) return 'afternoon';
+  if (h >= 17 && h < 19) return 'dusk';
+  if (h >= 19 && h < 23) return 'evening';
+  return 'night';
+}
+export function seasonOf(s: GameState): Season {
+  if (s.flags['thaw']) return 'thaw';
+  const d = dayOf(s);
+  if (d <= 12) return 'autumn';
+  if (d <= 24) return 'firstsnow';
+  return 'winter';
+}
+export const clockText = (s: GameState): string => {
+  const h = Math.floor(hourOf(s));
+  const m = Math.floor(s.t % 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+export const isNight = (s: GameState): boolean => {
+  const p = phaseOf(s);
+  return p === 'night' || p === 'evening';
+};
+
+export const clamp = (x: number, a = 0, b = 100): number => Math.max(a, Math.min(b, x));
+export const hasFeature = (s: GameState, k: Feature): boolean => s.features.includes(k);
+export const atCabin = (s: GameState): boolean => s.where.at === 'cabin';
+
+/** Add a line to the narrative feed. Kinds style the line: '' plain, 'h' heading, 'q' quiet/system, 'bad', 'good', 'you' the chosen action. */
+export function feed(s: GameState, text: string, k = ''): void {
+  if (!text) return;
+  s.feed.push({ s: text, k });
+  if (s.feed.length > 80) s.feed.splice(0, s.feed.length - 80);
+}
+
+export function newGame(seed: number, mode: Mode): GameState {
+  return {
+    v: SAVE_VERSION,
+    seed,
+    rng: seed >>> 0,
+    mode,
+    t: 21 * 60 + 40,
+    weather: 'rain',
+    weatherUntil: 21 * 60 + 40 + 300,
+    stats: { food: 52, water: 60, warmth: 34, rest: 42, mind: 58, health: 82 },
+    ailments: [],
+    fire: { heat: 5, fuel: [], banked: false, soot: 30, ash: 3, color: 'none', colorUntil: 0 },
+    cabin: {
+      parts: { roof: 52, walls: 70, door: 72, windows: 58, chimney: 62 },
+      upgrades: [], placed: [], ashLine: false, windowLamp: false, barred: false,
+    },
+    stash: [{ id: 'twigs', n: 3 }, { id: 'branches', n: 3 }, { id: 'newspaper', n: 2 }],
+    pack: [{ id: 'thin_coat', n: 1, c: 70 }, { id: 'old_boots', n: 1, c: 55 }],
+    equip: { body: 'thin_coat', feet: 'old_boots' },
+    flags: {},
+    vars: {},
+    features: [],
+    npcs: {},
+    companion: null,
+    where: { at: 'cabin' },
+    scene: null,
+    node: null,
+    talk: null,
+    trade: null,
+    queue: [],
+    sleepDebt: 0,
+    seen: {},
+    sched: [],
+    journal: [],
+    links: [],
+    recipes: [],
+    discovered: [],
+    visited: {},
+    director: { tension: 20, lastDanger: -99, lastDiscovery: 0, lastEvent: 0, lastBeat: 'comfort', quietUntil: 0 },
+    feed: [],
+    deaths: 0,
+    ended: null,
+    endings: [],
+    lastDay: 1,
+  };
+}

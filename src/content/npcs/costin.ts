@@ -1,0 +1,260 @@
+import type { Encounter, JournalEntry, NpcDef } from '../../engine/types';
+import {
+  afterDark, all, any, at, bond, bondUp, daylight, day, dmg, fire, flag, give, has, hasTag, later, learn, loot,
+  lowMind, noflag, note, npc as npcIs, npcTo, remember, set, snd, st, takeTag, tense, wearTool,
+} from '../../engine/dsl';
+
+export const npc: NpcDef = {
+  id: 'costin',
+  name: 'Costin Albu',
+  short: 'Costin',
+  role: 'Mechanic',
+  desc: `Late twenties, thin, quick, oil worked into the creases of his knuckles for good. Stands near doors. Jokes first and looks to see how the joke landed afterwards.`,
+  traits: ['clever hands', 'light fingers', 'jokes when cornered'],
+  likes: ['tobacco', 'meal', 'coffee', 'part', 'chocolate'],
+  jobs: ['rest', 'mend', 'wood', 'water', 'watch', 'fish'],
+  best: 'mend',
+  keepsake: 'toy_horse',
+  leaveIf: [
+    bond('costin', '<=', -20),
+    all(flag('costin_lorry_found'), noflag('costin_asked_stay'), bond('costin', '<', 30)),
+  ],
+  leaveText: `Costin is gone before light. Your tools are all on their nails, oiled, sharper than he found them. The tin horse stands on the windowsill, wound, facing the logging road.`,
+
+  topics: [
+    // ---- how he is
+    { label: 'How are you getting on?', if: [bond('costin', '<', 10)],
+      text: `"Can't complain. Nobody to complain to." He grins and keeps the bench between you and him. His eyes go to your pockets, the door and your pockets again, and he sees you see it.` },
+    { label: 'How are you getting on?', if: [bond('costin', '>=', 10), bond('costin', '<', 40)],
+      text: `"Ate twice yesterday. Getting soft." He goes on filing a hinge pin. "Your door doesn't squeak now, by the way. You're welcome. It was doing my head in."` },
+    { label: 'How are you getting on?', if: [bond('costin', '>=', 40)],
+      text: `"Slept with my boots off. First time since October." He seems surprised to hear himself say it. "Don't make a face. Sit down, hold this spring, and don't let go till I say."` },
+
+    // ---- repairs, for a price
+    { label: 'Ask him to see to your axe', if: [hasTag('chop')],
+      needs: [hasTag('tobacco')], hint: 'He works for a smoke.', time: 40,
+      text: `He rehangs the head with a wedge cut from a chair leg and draws the edge on a file, smoking your tobacco. "You've been hitting stones. Stop hitting stones."`,
+      fx: [takeTag('tobacco', 1), wearTool('chop', -60), bondUp('costin', 1)] },
+    { label: 'Ask him to see to your knife', if: [hasTag('blade')],
+      needs: [hasTag('meal')], hint: 'He works for a hot plate of something.', time: 30,
+      text: `He eats first, fast, one arm round the bowl. Then the knife: pivot tightened, edge stoned, a drop of oil. It opens with a click like a good lock.`,
+      fx: [takeTag('meal', 1), wearTool('blade', -60), bondUp('costin', 1)] },
+    { label: 'Ask him to see to your saw', if: [hasTag('saw')],
+      needs: [hasTag('tobacco')], hint: 'He works for a smoke.', time: 40,
+      text: `He sets every tooth with a nail and a tap, left, right, left, squinting down the blade like a rifle. "There. Now it'll cut straight even if you can't."`,
+      fx: [takeTag('tobacco', 1), wearTool('saw', -60), bondUp('costin', 1)] },
+    { label: 'Find your tools already done', if: [npcIs('costin', 'home'), bond('costin', '>=', 40)], once: true,
+      text: `Axe, knife and saw are laid out on the bench, edges bright, handles rubbed with animal fat. He is busy with something else. "What? They were annoying me. That's not a favour."`,
+      fx: [wearTool('chop', -60), wearTool('blade', -60), wearTool('saw', -60), bondUp('costin', 2), st('mind', 3)] },
+
+    // ---- what he teaches
+    { label: 'Ask how his lantern stays lit in wind', if: [bond('costin', '>=', 10)], once: true, time: 40,
+      text: `"Tin, glass, a cap with holes the wind can't find. Air comes in low and goes out high." He builds one from your scrap while he talks. "It's only a chimney you can carry."`,
+      fx: [learn('storm_lamp_make'), bondUp('costin', 2)] },
+    { label: 'Ask what he would add to the bench', if: [bond('costin', '>=', 20)], once: true, time: 40,
+      text: `"A vice. You can't do anything with one hand holding." He sketches it in charcoal on the benchtop: screw, jaw, a pin. "Two boards and a bolt. Then you've got a third hand that doesn't get tired."`,
+      fx: [learn('bench_vise'), bondUp('costin', 2)] },
+    { label: 'Ask about the wire he has strung', if: [bond('costin', '>=', 30)], once: true, time: 30,
+      text: `"Ankle height, tins on the end, pebbles in the tins. Anything that walks rings." He twangs it. "Doesn't stop anything. But I'd rather be woken up than surprised. Old habit."`,
+      fx: [learn('bell_wire_make'), bondUp('costin', 2)] },
+    { label: 'Show him the seized radio', if: [has('windup_radio_seized')], once: true, time: 30,
+      text: `He has the back off in a minute. "Mainspring's sheared. And the governor's gummed solid, see? You want a spring and small gears, and oil. Bring those to a bench and it'll turn."`,
+      fx: [set('radio_diagnosed'), note('costin.radio'), bondUp('costin', 2)] },
+
+    // ---- talk
+    { label: 'Ask why he was at your woodshed', if: [flag('costin_woodshed')], once: true,
+      text: `"Because it was full and I was cold. There's no clever answer." He shrugs. "I'd have taken six logs and you'd have never counted. I'm good at it. I'm not proud of being good at it."`,
+      fx: [remember('costin', 'You asked him straight why he steals.')] },
+    { label: 'Ask what he thinks the Hush was', if: [flag('know_hush')], once: true,
+      text: `"A pressure wave. Something up the valley let go. I've stood next to a compressor when the tank split and I was deaf for an hour." He frowns. "Doesn't explain the walking. I know."`,
+      fx: [set('costin_version'), note('costin.hush_view')] },
+    { label: 'Tell him the signalman calls it a timetable', if: [flag('radu_version'), flag('costin_version')], once: true,
+      text: `"Radu? Cracked right through. Lovely wiring, though; have you seen his relay box?" He shakes his head. "Trains need drivers. Somebody tell me who's driving it and I'll believe in it."` },
+    { label: 'Ask about the tin horse', if: [bond('costin', '>=', 15)], once: true,
+      text: `He winds it. Four steps, and it falls. "There were two. One on my bench, one on my brother's dashboard." He stands it up again. "Dănuț's had a better spring. He never let me forget it."`,
+      fx: [note('costin.horse')] },
+    { label: 'Deal the cards', if: [npcIs('costin', 'home'), at('cabin'), afterDark(), fire('>=', 10)],
+      needs: [has('playing_cards')], hint: 'You would need a deck.', time: 40,
+      text: [
+        { if: [lowMind()], t: `He deals slowly and narrates every card like a football match, until you are laughing in spite of the dark at the window. He lets you win one. You both know it.` },
+        { t: `Septică, for matchsticks. He cheats so openly it becomes a second game: catching him. By the end you owe him forty matchsticks and he owes you an explanation of the seven of hearts.` },
+      ],
+      fx: [st('mind', 5), tense(-4)] },
+
+    // ---- joining
+    { label: 'Tell him there is a roof and work at the cabin', if: [npcIs('costin', 'met'), bond('costin', '>=', 15)], once: true,
+      text: `"What's the catch?" You tell him: wood, water, turns at the watch. He waits for more. "That's it? That's just a house." He rolls his blanket very fast, in case you change your mind.`,
+      fx: [npcTo('costin', 'join'), bondUp('costin', 5), st('mind', 4), remember('costin', 'You offered him a roof when he had only been caught stealing.')] },
+    { label: 'Tell him there is a roof and work at the cabin', if: [npcIs('costin', 'met'), bond('costin', '<', 15)],
+      text: `"Very decent." He does not move from his fire. "People who offer me things usually want something heavy carried somewhere I shouldn't be. No offence. Ask me again when I know you."` },
+
+    // ---- his goal: Dănuț's lorry
+    { label: 'Ask why he stays near the sawmill', if: [bond('costin', '>=', 20)], once: true,
+      text: `"My brother drove timber for the mill. Dănuț. Went up the logging road that afternoon with an empty trailer and didn't come down." He rubs his neck. "A lorry doesn't walk into the woods."`,
+      fx: [set('costin_lorry_asked'), note('costin.lorry')] },
+    { label: 'Walk the upper yard with him', once: true,
+      if: [flag('costin_lorry_asked'), at('sawmill'), daylight(), any(npcIs('costin', 'met'), npcIs('costin', 'companion'))], time: 40,
+      text: `Past the log stacks he crouches. Twin tyres, deep, heading up. "Loaded," he says. "He went up empty. So he loaded, turned, and came back as far as..." The ruts simply stop, in open mud.`,
+      fx: [set('costin_lorry_tracks'), note('costin.ruts'), bondUp('costin', 4), tense(4)] },
+    { label: 'Agree to go up the logging road at first light', once: true,
+      if: [flag('costin_lorry_tracks'), bond('costin', '>=', 30)],
+      text: `"You don't have to." He is already checking the lamp. "I've been up to the first bend four times and turned round. It's easier to keep looking than to find." He does not sleep much that night.`,
+      fx: [set('costin_lorry_set'), later('costin.lorry', 1), bondUp('costin', 5), remember('costin', 'You said you would go up the logging road with him.')] },
+    { label: 'Ask if he is all right, after the lorry', if: [flag('costin_lorry_found')], once: true,
+      text: `"He walked uphill. Everybody else went down to the trees and my idiot brother went up." Almost a laugh. "So he was going somewhere. That's different from being taken. I can work with that."`,
+      fx: [bondUp('costin', 3)] },
+
+    // ---- after the theft
+    { label: 'Find the door rehung', if: [flag('costin_forgiven'), npcIs('costin', 'home')], once: true,
+      text: `The cabin door closes with one finger. New leather on the hinges, the frame planed, the bar running in a greased slot. Nobody admits to it. Costin whistles and inspects the ceiling.`,
+      fx: [dmg('door', 20), bondUp('costin', 3), st('mind', 3)] },
+
+    // ---- late
+    { label: 'Ask what he was doing before October', once: true,
+      if: [bond('costin', '>=', 55)],
+      goto: 'costin.ecou' },
+  ],
+
+  scenes: [
+    {
+      id: 'costin.ecou',
+      text: `He takes a long time over it. "Deliveries. Diesel, cash, no paperwork. The week before, I took four drums up past the old quarry, to a fence with soldiers who weren't soldiers. Station Ecou, on the gate."`,
+      onEnter: [set('costin_secret'), set('know_station'), note('station_ecou')],
+      choices: [
+        { label: '"What did you see?"',
+          text: `"Masts. A ring of them, guyed down, and not one pointing at the sky. All tilted in, at a hole with a tin roof over it." He wipes his palms on his knees. "The generators ran on my diesel."`,
+          fx: [note('costin.masts'), tense(5), bondUp('costin', 4), remember('costin', 'He told you about the masts at Station Ecou.')] },
+        { label: '"That is not on you."',
+          text: `"I know it isn't. I carried drums." He looks at his hands. "But if it was a machine that did this, then it broke like a machine. And things that break like machines, I can fix."`,
+          fx: [note('costin.masts'), bondUp('costin', 6), st('mind', 3), remember('costin', 'You told him the fuel was not his fault.')] },
+      ],
+    },
+  ],
+};
+
+export const encounters: Encounter[] = [
+  {
+    id: 'costin.woodshed', trig: 'night', cat: 'human', beats: ['suspense', 'curiosity'], w: 8, once: true,
+    when: [day('>=', 10), npcIs('costin', 'unknown')],
+    onEnter: [snd('creak'), set('costin_woodshed')],
+    text: `A small sound from the woodshed: one log set down carefully on another. Through the gap in the shutter, a thin man is filling a sack, choosing only the dry birch. He knows what he is doing.`,
+    choices: [
+      { label: 'Open the door and speak',
+        text: `He freezes with a log in each hand. "Right," he says. "This looks bad. It is bad. I'm Costin." He puts the logs back, one at a time, in the places they came from.`,
+        fx: [npcTo('costin', 'meet'), tense(3), note('costin.person'), remember('costin', 'You caught him at the woodshed and only spoke.')] },
+      { label: 'Watch and let him go',
+        text: `He takes three logs, no more, and latches the shed after him. At the trees he looks straight at your shutter and touches two fingers to his cap. He goes off toward the sawmill.`,
+        fx: [npcTo('costin', 'meet'), takeTag('log', 3), tense(2), note('costin.person'), remember('costin', 'You watched him take three logs and said nothing.')] },
+      { label: 'Put a bowl out on the step', time: 5,
+        text: `You set your own supper on the step and shut the door. A long silence. Then a spoon, scraping. In the morning the bowl is washed, and beside it lies your door latch, mended.`,
+        fx: [npcTo('costin', 'meet'), st('food', -8), bondUp('costin', 8), set('costin_fed_first'), dmg('door', 5), note('costin.person'),
+             remember('costin', 'You left food out for a thief.')] },
+    ],
+  },
+  {
+    id: 'costin.theft', trig: 'dawn', cat: 'human', beats: ['unease'], w: 7, once: true,
+    when: [npcIs('costin', 'home'), bond('costin', '<', 15)],
+    text: `The shelf is one tin short. You counted last night. Costin is at the bench with his back to you, working very hard on something that does not need it.`,
+    choices: [
+      { label: 'Ask him about the tin', goto: 'costin.theft_confront' },
+      { label: 'Say nothing',
+        text: `You say nothing. He says nothing. All day he fetches water before he is asked and does not once meet your eye. The tin is not mentioned, and it sits there between you.`,
+        fx: [takeTag('tin', 1), set('costin_theft_ignored'), bondUp('costin', -3), st('mind', -2)] },
+    ],
+    sub: [
+      {
+        id: 'costin.theft_confront',
+        text: `"Under my bedroll." No joke this time. "I wasn't even hungry. I just don't sleep unless there's something put by that nobody knows about. It's a stupid way to be. I know."`,
+        choices: [
+          { label: 'Tell him to put it back, and that is the end of it',
+            text: `He puts it back with the label facing out, like the others. "You're not going to shout?" He seems almost let down. "All right. All right." He counts the shelf aloud for you, twice.`,
+            fx: [set('costin_forgiven'), bondUp('costin', 12), st('mind', 3),
+                 remember('costin', 'He stole from your shelf and you let it end there.')] },
+          { label: 'Tell him to keep it under the bedroll',
+            text: `He stares. "Keep it?" You tell him: one tin, his, put by, and everyone knows. His ears go red. "That's not how it works," he says. But he sleeps that night.`,
+            fx: [takeTag('tin', 1), set('costin_forgiven'), bondUp('costin', 15), st('mind', 4), remember('costin', 'You let him keep one tin of his own.')] },
+          { label: 'Tell him to go',
+            text: `"Fair." He packs in two minutes; he has had practice. At the door he sets the tin on the table, unopened. "For what it's worth, the hinge on the left shutter's about to go."`,
+            fx: [npcTo('costin', 'leave'), set('costin_thrown_out'), st('mind', -4),
+                 remember('costin', 'You threw him out over a tin.')] },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'costin.lorry', trig: 'manual', cat: 'human', beats: ['discovery', 'unease'], w: 0, once: true,
+    when: [npcIs('costin', 'alive'), flag('costin_lorry_set')],
+    kind: 'forest',
+    text: `Two bends above the sawmill, a timber lorry stands among the firs, off the road, where no lorry could have driven. The load is still chained. The cab door hangs open. Costin has stopped walking.`,
+    choices: [
+      { label: 'Go to the cab with him', goto: 'costin.lorry_cab' },
+      { label: 'Let him go alone', time: 20,
+        text: `He climbs up, sits in the driver's seat and puts both hands on the wheel. You look at the trees. When he comes down he has a tin horse in his fist and his face under control.`,
+        fx: [set('costin_lorry_found'), bondUp('costin', 10), note('costin.lorry_found'), remember('costin', 'You let him sit in his brother\'s cab alone.')],
+        goto: 'costin.lorry_after' },
+    ],
+    sub: [
+      {
+        id: 'costin.lorry_cab',
+        text: `Keys in the ignition. A thermos, a jacket folded on the seat. On the dashboard, a tin horse. On the cab floor, across the open doorway, someone has poured a line of cigarette ash.`,
+        onEnter: [set('costin_lorry_found'), note('costin.lorry_found')],
+        choices: [
+          { label: 'Show him the ash', time: 10,
+            text: `"He didn't smoke." Costin touches the line and does not break it. "So he sat here, burned every cigarette in the glovebox, and made that. He knew something." He pockets the horse.`,
+            fx: [bondUp('costin', 8), tense(4), note('costin.ash'), remember('costin', 'You found the ash line in his brother\'s cab.')],
+            goto: 'costin.lorry_after' },
+          { label: 'Look behind the seats', time: 20,
+            text: `A toolbox, a tow rope, a flask of lamp oil. "Take them. He'd say take them; he'd say it loudly." Costin lifts the horse off the dashboard and winds it. Five steps. A better spring.`,
+            fx: [loot('tools'), give('rope'), give('lamp_oil'), bondUp('costin', 6), remember('costin', 'You searched the lorry together.')],
+            goto: 'costin.lorry_after' },
+        ],
+      },
+      {
+        id: 'costin.lorry_after',
+        text: `Bootprints lead from the cab, old, half filled with needles. Not down toward the village. Uphill, toward the quarry road. Costin looks along them for a long time.`,
+        choices: [
+          { label: '"Come back down. We will follow them properly, together."',
+            text: `His jaw works. "Together," he says, trying the word like a doubtful rung. Then he turns his back on the prints and starts down ahead of you, fast, before he can change his mind.`,
+            fx: [set('costin_asked_stay'), bondUp('costin', 8), st('mind', 4), remember('costin', 'You asked him to come back down, and he did.')] },
+          { label: 'Say nothing; it is his to decide',
+            text: `He stands until the light begins to go. Then he walks down behind you without a word. At the cabin he sets two tin horses on the windowsill, side by side, facing uphill.`,
+            fx: [bondUp('costin', 3), st('mind', -2), tense(3)] },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'costin.tinkering', trig: 'cabin', cat: 'quiet', beats: ['comfort'], w: 3, cd: 9,
+    when: [npcIs('costin', 'home'), bond('costin', '>=', 10)],
+    text: `Costin has the shelf clock, or a clock, in pieces on a cloth: every wheel in a row by size. He is talking to it under his breath, encouragingly, as you would to a horse.`,
+    choices: [
+      { label: 'Watch him work', time: 20,
+        text: `He fits the last wheel and flicks the balance. It ticks. He grins at you, wholly unguarded for one second, a boy who has made something go. Then he remembers himself and shrugs.`,
+        fx: [st('mind', 6), tense(-5), bondUp('costin', 2)] },
+      { label: 'Ask where the spare screw goes',
+        text: `"There's always one over. Trade secret." He drops it in your palm. "Keep that. First rule: a thing with one screw left over still works. Applies to most of us."`,
+        fx: [give('screws'), st('mind', 4), tense(-3), bondUp('costin', 2)] },
+    ],
+  },
+];
+
+export const journal: JournalEntry[] = [
+  { id: 'costin.person', tab: 'person', title: 'Costin Albu',
+    text: `A mechanic, camped at the sawmill, who came for my firewood in the night. He took only the dry birch. He knows what he is doing.` },
+  { id: 'costin.radio', tab: 'object', title: 'What ails the radio',
+    text: `Costin says the mainspring has sheared and the governor is gummed solid. A spring, small gears and oil, at a proper bench, and the crank should turn.` },
+  { id: 'costin.hush_view', tab: 'question', title: 'A pressure wave',
+    text: `Costin thinks something up the valley let go, like a compressor tank splitting. He admits it does not explain the walking.` },
+  { id: 'costin.horse', tab: 'object', title: 'Two tin horses',
+    text: `There were two clockwork horses: Costin's, and one on his brother's dashboard. The brother's had the better spring.` },
+  { id: 'costin.lorry', tab: 'person', title: 'Dănuț Albu',
+    text: `Costin's brother drove timber for the sawmill. He went up the logging road that afternoon with an empty trailer and never came down.` },
+  { id: 'costin.ruts', tab: 'question', title: 'Where the ruts stop',
+    text: `Loaded tyre tracks come back down from the logging road as far as the upper yard, and stop in open mud. No lorry.` },
+  { id: 'costin.lorry_found', tab: 'place', title: 'The lorry in the firs',
+    text: `Two bends above the sawmill, the timber lorry stands among trees no lorry could pass. Load chained, keys in, cab door open. Prints lead uphill.` },
+  { id: 'costin.ash', tab: 'question', title: 'Ash on the cab step',
+    text: `Dănuț did not smoke, yet a line of cigarette ash lies across the step of his cab door. Who taught a lorry driver the customs?` },
+  { id: 'costin.masts', tab: 'fact', title: 'The masts at Ecou',
+    text: `Costin delivered diesel to Station Ecou the week before. A ring of masts, none pointing at the sky: all tilted inward, at a roofed hole.` },
+];

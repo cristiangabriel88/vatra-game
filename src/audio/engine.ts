@@ -1,0 +1,143 @@
+// Sound, made entirely in the browser: weather and fire beds, a low drone, a sparse music box, and one-shot events.
+import { on } from '../engine/bus';
+import type { Settings } from '../engine/save';
+import { phaseOf } from '../engine/state';
+import type { GameState } from '../engine/types';
+
+let ac: AudioContext | null = null;
+let master: GainNode, amb: GainNode, mus: GainNode, sfx: GainNode;
+let noise: AudioBuffer;
+const bed: Record<string, { g: GainNode; f: BiquadFilterNode }> = {};
+let drone: { g: GainNode; o: OscillatorNode[] } | null = null;
+let timer = 0;
+let mood = { fire: 0, comfort: 0, tension: 0, inside: true, thunder: false, still: false };
+let nextNote = 0, nextCrackle = 0, nextThunder = 0, nextCreak = 0;
+
+const T = (): number => ac!.currentTime;
+const ramp = (p: AudioParam, v: number, s = 1.5): void => { p.cancelScheduledValues(T()); p.setTargetAtTime(v, T(), s / 3); };
+
+function loopNoise(dest: AudioNode, type: BiquadFilterType, freq: number, q = 0.7): { g: GainNode; f: BiquadFilterNode } {
+  const src = ac!.createBufferSource(); src.buffer = noise; src.loop = true; src.playbackRate.value = 0.6 + Math.random() * 0.8;
+  const f = ac!.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ac!.createGain(); g.gain.value = 0;
+  src.connect(f).connect(g).connect(dest); src.start();
+  return { g, f };
+}
+
+export function audioOn(st: Settings): void {
+  if (!ac) {
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    master = ac.createGain(); master.connect(ac.destination);
+    amb = ac.createGain(); mus = ac.createGain(); sfx = ac.createGain();
+    for (const n of [amb, mus, sfx]) n.connect(master);
+    noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
+    const d = noise.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = (b + 0.04 * w) / 1.04; d[i] = w * 0.5 + b * 6; }
+    bed.rain = loopNoise(amb, 'bandpass', 2400, 0.4);
+    bed.roof = loopNoise(amb, 'lowpass', 700, 0.5);
+    bed.wind = loopNoise(amb, 'bandpass', 380, 1.6);
+    bed.fire = loopNoise(amb, 'lowpass', 520, 0.4);
+    bed.hiss = loopNoise(amb, 'highpass', 5200, 0.3);
+    const dg = ac.createGain(); dg.gain.value = 0; dg.connect(amb);
+    const o = [43.65, 43.9, 65.4].map((fq) => { const x = ac!.createOscillator(); x.type = 'sine'; x.frequency.value = fq; x.connect(dg); x.start(); return x; });
+    drone = { g: dg, o };
+    timer = window.setInterval(tick, 120);
+  }
+  void ac.resume();
+  ramp(master.gain, 0.9, 0.6);
+  amb.gain.value = st.ambience; mus.gain.value = st.music * 0.7; sfx.gain.value = st.effects;
+}
+export function audioOff(): void { if (ac) ramp(master.gain, 0, 0.4); }
+
+export function audioUpdate(s: GameState): void {
+  if (!ac) return;
+  const inside = s.where.at === 'cabin';
+  const wx = s.weather;
+  const rain = ({ drizzle: 0.12, rain: 0.3, downpour: 0.55, storm: 0.6 } as Record<string, number>)[wx] ?? 0;
+  const wind = ({ wind: 0.3, gale: 0.6, storm: 0.4, blizzard: 0.7, snow: 0.1, frost: 0.05, still: 0 } as Record<string, number>)[wx] ?? 0.07;
+  ramp(bed.rain.g.gain, rain * (inside ? 0.25 : 0.8));
+  ramp(bed.roof.g.gain, rain * (inside ? 0.9 : 0.25));
+  ramp(bed.wind.g.gain, wind * (inside ? 0.45 : 1));
+  ramp(bed.wind.f.frequency, inside ? 260 : 420);
+  const fire = inside && s.fire.heat >= 13 ? Math.min(1, s.fire.heat / 70) * (s.fire.banked ? 0.35 : 1) : 0;
+  ramp(bed.fire.g.gain, fire * 0.5 + (inside && s.fire.heat > 0 ? 0.03 : 0));
+  ramp(bed.hiss.g.gain, fire * 0.035);
+  const tension = s.director.tension / 100, low = Math.max(0, (45 - s.stats.mind) / 45);
+  ramp(drone!.g.gain, Math.min(0.5, (wx === 'still' ? 0.3 : 0) + tension * 0.22 + low * 0.2 + (s.where.at !== 'cabin' && phaseOf(s) === 'night' ? 0.1 : 0)), 3);
+  drone!.o[1].frequency.setTargetAtTime(43.65 + 0.2 + low * 2.5, T(), 2);
+  const ph = phaseOf(s);
+  mood = { fire, comfort: inside && fire > 0.25 && s.stats.mind > 35 && tension < 0.6 ? (ph === 'evening' || ph === 'night' ? 1 : 0.5) : 0, tension, inside, thunder: wx === 'storm', still: wx === 'still' };
+}
+
+function tick(): void {
+  if (!ac || ac.state !== 'running') return;
+  const t = T();
+  // wind gusts
+  bed.wind.f.Q.value = 1.2 + Math.sin(t * 0.23) * 0.6;
+  // fire crackle
+  if (mood.fire > 0 && t > nextCrackle) {
+    nextCrackle = t + 0.05 + Math.random() * (0.9 - mood.fire * 0.6);
+    click(0.05 + Math.random() * 0.14 * mood.fire, 900 + Math.random() * 3000, amb);
+  }
+  if (mood.thunder && t > nextThunder) { nextThunder = t + 14 + Math.random() * 40; play('thunder'); }
+  if (mood.inside && !mood.still && t > nextCreak) { nextCreak = t + 30 + Math.random() * 90; if (Math.random() < 0.5) play(Math.random() < 0.6 ? 'creak' : 'drip', 0.4); }
+  // the music box: a slow minor figure, only when things are well
+  if (mood.comfort > 0 && t > nextNote) {
+    const scale = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33];
+    const n = scale[Math.floor(Math.random() * scale.length)];
+    tone(n, 2.6, 0.07 * mood.comfort, 'sine', mus, 0.004);
+    if (Math.random() < 0.35) tone(n * 1.5, 2.2, 0.035 * mood.comfort, 'sine', mus, 0.004, 0.18);
+    nextNote = t + 1.4 + Math.random() * 4.5;
+  }
+}
+
+function tone(freq: number, dur: number, vol: number, type: OscillatorType, dest: AudioNode, attack = 0.01, delay = 0, slide = 0): void {
+  const o = ac!.createOscillator(), g = ac!.createGain(), t = T() + delay;
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.05);
+}
+function click(vol: number, freq: number, dest: AudioNode, dur = 0.03, delay = 0, type: BiquadFilterType = 'bandpass'): void {
+  const src = ac!.createBufferSource(); src.buffer = noise;
+  const f = ac!.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = 1.2;
+  const g = ac!.createGain(), t = T() + delay;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.01, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(dest); src.start(t, Math.random() * 3, dur + 0.1);
+}
+
+export function play(id: string, k = 1): void {
+  if (!ac || ac.state !== 'running') return;
+  const d = sfx;
+  switch (id) {
+    case 'knock3': for (let i = 0; i < 3; i++) { tone(92, 0.22, 0.6 * k, 'sine', d, 0.004, i * 0.62, -40); click(0.3 * k, 300, d, 0.06, i * 0.62, 'lowpass'); } break;
+    case 'creak': tone(170 + Math.random() * 60, 0.7, 0.05 * k, 'sawtooth', d, 0.2, 0, 60 + Math.random() * 80); break;
+    case 'bell': for (const [m, v] of [[1, 0.22], [2.01, 0.12], [2.76, 0.09], [5.4, 0.05]]) tone(196 * m, 5.5, v * k, 'sine', d, 0.004); break;
+    case 'thunder': click(0.9 * k, 110, d, 4.5, 0, 'lowpass'); click(0.5 * k, 60, d, 6, 0.3, 'lowpass'); break;
+    case 'owl': tone(392, 0.32, 0.1 * k, 'sine', d, 0.06); tone(370, 0.6, 0.1 * k, 'sine', d, 0.06, 0.5, -30); break;
+    case 'wolf': tone(300, 2.8, 0.1 * k, 'triangle', d, 0.5, 0, 160); tone(450, 2.2, 0.03 * k, 'sine', d, 0.6, 0.3, 120); break;
+    case 'static': click(0.22 * k, 3200, d, 2.4, 0, 'highpass'); tone(1180, 1.6, 0.012 * k, 'sine', d, 0.3, 0.4, 400); break;
+    case 'voice': for (let i = 0; i < 6; i++) tone(150 + Math.random() * 90, 0.2, 0.05 * k, 'sawtooth', lowpassTo(d, 700), 0.04, i * 0.24 + Math.random() * 0.06, (Math.random() - 0.5) * 60); click(0.08 * k, 2600, d, 1.6, 0, 'highpass'); break;
+    case 'musicbox': [659.25, 587.33, 523.25, 493.88, 440, 523.25, 493.88, 392].forEach((n, i) => tone(n * (i === 6 ? 0.985 : 1), 1.6, 0.11 * k, 'sine', d, 0.003, i * 0.42)); break;
+    case 'whistle': tone(1100, 0.9, 0.06 * k, 'sine', d, 0.1, 0, 280); tone(1320, 1.2, 0.05 * k, 'sine', d, 0.1, 1, -400); break;
+    case 'steps': for (let i = 0; i < 5; i++) click(0.22 * k, 420, d, 0.09, i * 0.52, 'lowpass'); break;
+    case 'drip': tone(1500, 0.09, 0.07 * k, 'sine', d, 0.002, 0, 500); break;
+    case 'crack': click(0.5 * k, 2200, d, 0.05); click(0.3 * k, 900, d, 0.12, 0.03); break;
+    case 'birds': for (let i = 0; i < 7; i++) tone(2400 + Math.random() * 1400, 0.09, 0.03 * k, 'sine', d, 0.01, i * 0.16 + Math.random() * 0.1, 500); break;
+    case 'silence': ramp(amb.gain, 0.02, 0.5); setTimeout(() => ac && ramp(amb.gain, ambVol, 6), 5000); tone(55, 5, 0.12 * k, 'sine', d, 2); break;
+    case 'train': click(0.5 * k, 150, d, 6, 0, 'lowpass'); tone(311, 2.2, 0.07 * k, 'triangle', d, 0.2, 1); tone(370, 2.2, 0.06 * k, 'triangle', d, 0.2, 1); for (let i = 0; i < 10; i++) click(0.16 * k, 260, d, 0.07, 1 + i * 0.36 + (i % 2) * 0.1, 'lowpass'); break;
+    case 'breath': click(0.12 * k, 800, d, 1.2, 0, 'bandpass'); click(0.1 * k, 500, d, 1.5, 1.5, 'bandpass'); break;
+    case 'scratch': for (let i = 0; i < 5; i++) click(0.16 * k, 2800 + Math.random() * 1500, d, 0.2, i * 0.3 + Math.random() * 0.1); break;
+    default: break;
+  }
+}
+let ambVol = 0.7;
+function lowpassTo(dest: AudioNode, freq: number): AudioNode { const f = ac!.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq; f.connect(dest); return f; }
+
+export function initAudio(get: () => Settings): void {
+  on((e) => { if (e.type === 'sound' && get().audio) play(e.id); });
+  setInterval(() => { ambVol = get().ambience; }, 1000);
+}

@@ -55,7 +55,7 @@ function draw(): void {
       pick('npc talk', NPCS.map((n) => n.id), (v) => run(() => apply(s, [{ t: 'talk', id: v }, { t: 'log', text: `(${v})` }]))),
       pick('ending', ENDINGS.map((e) => e.id), (v) => run(() => apply(s, [{ t: 'ending', id: v }]))),
       pick('cue', ['flash', 'figure', 'eyes', 'stag', 'knock', 'moths', 'shadow', 'bluefire', 'lightfar', 'shake'], (v) => emit({ type: 'cue', id: v })),
-      pick('sound', ['knock3', 'creak', 'floor','bell', 'thunder', 'owl', 'wolf', 'static', 'voice', 'musicbox', 'whistle', 'steps', 'drip', 'crack', 'birds', 'silence', 'train', 'breath', 'scratch'], (v) => emit({ type: 'sound', id: v })),
+      pick('sound', ['knock3', 'creak', 'floor', 'door','bell', 'thunder', 'owl', 'wolf', 'static', 'voice', 'musicbox', 'whistle', 'steps', 'drip', 'crack', 'birds', 'silence', 'train', 'breath', 'scratch'], (v) => emit({ type: 'sound', id: v })),
       pick('why not?', ['cabin', 'night', 'dawn', 'travel', 'forage', 'radio'], (v) => {
         const ok = ENCOUNTERS.filter((e) => eligible(s, e, v as Trigger, ['forest']));
         info = `${v}: ${ok.length} eligible of ${ENCOUNTERS.filter((e) => e.trig === v).length}\nwanted beats: ${wantedBeats(s).join(', ')}\n${ok.map((e) => `${e.id} [${e.beats.join('/')}] w${e.w}`).join('\n')}`;

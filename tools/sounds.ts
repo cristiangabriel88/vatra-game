@@ -13,12 +13,32 @@ const OUT = join(ROOT, 'src', 'audio', 'sounds');
 interface Clip { src: string; out: string; start: number; len: number; fade?: number; kbps: number; target: number }
 const CLIPS: Clip[] = [
   // start points picked from the steadiest stretch of each recording (no sudden swells at the seam)
-  { src: 'fire-in-fireplace_close-up.aiff', out: 'fire.ogg', start: 2.8, len: 48, fade: 3, kbps: 80, target: -20 },
-  { src: 'light-forest-rain.wav', out: 'rain-forest.ogg', start: 167.2, len: 64, fade: 4, kbps: 80, target: -20 },
-  { src: 'morning-rain.wav', out: 'rain-roof.ogg', start: 141, len: 64, fade: 4, kbps: 80, target: -20 },
-  { src: 'creaking-in-room.wav', out: 'creak.ogg', start: 0, len: 2.97, kbps: 64, target: -20 },
+  { src: 'fire.flac', out: 'fire.ogg', start: 2.8, len: 48, fade: 3, kbps: 80, target: -20 },
+  { src: 'rain-1.flac', out: 'rain-forest.ogg', start: 167.2, len: 64, fade: 4, kbps: 80, target: -20 },
+  { src: 'rain-2.flac', out: 'rain-roof.ogg', start: 141, len: 64, fade: 4, kbps: 80, target: -20 },
+  { src: 'creak.flac', out: 'creak.ogg', start: 0, len: 2.97, kbps: 64, target: -20 },
   // an even stretch of walking through leaf litter; the game plays a few seconds of it from a random point
-  { src: 'foosteps-in-the-wood.wav', out: 'steps-forest.ogg', start: 12, len: 30, kbps: 48, target: -22 },
+  { src: 'steps-1.flac', out: 'steps-forest.ogg', start: 12, len: 30, kbps: 48, target: -22 },
+  { src: 'steps-2.flac', out: 'steps-forest-2.ogg', start: 0, len: 12.5, kbps: 48, target: -22 },
+  { src: 'steps-3.flac', out: 'steps-forest-3.ogg', start: 5, len: 30, kbps: 48, target: -22 },
+  { src: 'steps-4.flac', out: 'steps-forest-4.ogg', start: 0, len: 12.4, kbps: 48, target: -22 },
+  { src: 'steps-5.flac', out: 'steps-forest-5.ogg', start: 30, len: 28, kbps: 48, target: -22 },
+  // boards underfoot, indoors
+  { src: 'steps-wood-1.flac', out: 'steps-wood-1.ogg', start: 0, len: 25, kbps: 48, target: -22 },
+  { src: 'steps-wood-2.flac', out: 'steps-wood-2.ogg', start: 0, len: 7.4, kbps: 48, target: -22 },
+  // night and day beds
+  { src: 'crickets.flac', out: 'crickets.ogg', start: 2, len: 56, fade: 4, kbps: 64, target: -26 },
+  { src: 'forest-day-1.flac', out: 'forest-day-1.ogg', start: 10, len: 50, fade: 4, kbps: 64, target: -26 },
+  { src: 'forest-day-2.flac', out: 'forest-day-2.ogg', start: 10, len: 56, fade: 4, kbps: 64, target: -26 },
+  { src: 'forest-night-2.flac', out: 'forest-night-1.ogg', start: 10, len: 50, fade: 4, kbps: 64, target: -26 },
+  { src: 'forest-night-3.flac', out: 'forest-night-2.ogg', start: 0, len: 56, fade: 4, kbps: 64, target: -26 },
+  // one-shots
+  { src: 'knock-1.flac', out: 'knock-1.ogg', start: 1.4, len: 6.6, kbps: 64, target: -18 },
+  { src: 'knock-2.flac', out: 'knock-2.ogg', start: 0, len: 1.15, kbps: 64, target: -18 },
+  { src: 'dog-howl-1.flac', out: 'howl-1.ogg', start: 0, len: 3.55, kbps: 64, target: -20 },
+  { src: 'dog-howl-2.flac', out: 'howl-2.ogg', start: 0, len: 2.85, kbps: 64, target: -20 },
+  { src: 'dog-howl-3.flac', out: 'howl-3.ogg', start: 0, len: 3.55, kbps: 64, target: -20 },
+  { src: 'door-open.flac', out: 'door.ogg', start: 0, len: 4.1, kbps: 64, target: -20 },
 ];
 
 /** Integrated loudness (LUFS) and true peak (dBFS) of an input after the given filter. */

@@ -3,8 +3,8 @@ import { NPC } from '../content/index';
 import { ITEM } from '../content/items';
 import { LOOT } from '../content/loot';
 import { emit } from '../engine/bus';
-import { residentsOf, test } from '../engine/cond';
-import { chance, clamp, feed, pickW, rint, seasonOf } from '../engine/state';
+import { isGuest, residentsOf, resolveText, test } from '../engine/cond';
+import { chance, clamp, dayOf, feed, pickW, rint, seasonOf } from '../engine/state';
 import type { GameState, Job, NpcState, Stack } from '../engine/types';
 import { hasUp } from './cabin';
 import { add, countTag, remove } from './inv';
@@ -28,6 +28,28 @@ export const shortOf = (s: GameState, id: string): string => {
   return d.short;
 };
 
+/** People who are with you now: living at the cabin, staying as guests, or visiting today; away from home, your companion. */
+export function isHere(s: GameState, id: string): boolean {
+  const n = s.npcs[id];
+  if (!n || n.status === 'dead' || n.status === 'unknown') return false;
+  if (s.talk === id) return true;
+  if (s.where.at === 'cabin') return n.status === 'home' || isGuest(s, id) || (n.status === 'met' && s.vars[`guest:${id}`] === dayOf(s));
+  return s.companion === id;
+}
+
+/** Open a conversation: the person's name, then their greeting for this moment. */
+export function beginTalk(s: GameState, id: string): void {
+  setNpc(s, id, 'meet');
+  s.talk = id;
+  if (s.where.at === 'cabin') s.vars[`guest:${id}`] = dayOf(s);
+  feed(s, nameOf(s, id), 'h');
+  // the greeting sees this conversation counted (talks == 1 the first time) and the day of the one before (talked)
+  s.vars[`talks:${id}`] = (s.vars[`talks:${id}`] ?? 0) + 1;
+  const line = resolveText(s, NPC[id]?.greet);
+  if (line) feed(s, line);
+  s.vars[`talked:${id}`] = dayOf(s);
+}
+
 export function bondAdd(s: GameState, id: string, d: number): void {
   const n = npcOf(s, id);
   n.bond = clamp(n.bond + d, -100, 100);
@@ -42,6 +64,7 @@ export function setNpc(s: GameState, id: string, to: 'meet' | 'join' | 'leave' |
   const n = npcOf(s, id);
   const d = NPC[id];
   if (!s.features.includes('people')) { s.features.push('people'); emit({ type: 'feature', k: 'people' }); }
+  if (to !== 'meet') delete s.vars[`stay:${id}`];
   if (to === 'meet') {
     if (n.status === 'unknown') n.status = 'met';
   } else if (to === 'join') {
@@ -53,7 +76,7 @@ export function setNpc(s: GameState, id: string, to: 'meet' | 'join' | 'leave' |
     if (d?.keepsake && !s.cabin.placed.includes(d.keepsake)) {
       s.cabin.placed.push(d.keepsake);
       if (ITEM[d.keepsake]?.unique) s.flags[`got:${d.keepsake}`] = true;
-      feed(s, `${shortOf(s, id)} sets something on the shelf: ${ITEM[d.keepsake]?.name.toLowerCase() ?? 'a keepsake'}. It lives here now.`, 'good');
+      feed(s, `${shortOf(s, id)} puts something of theirs on the shelf: ${ITEM[d.keepsake]?.name.toLowerCase() ?? 'a keepsake'}.`, 'good');
     }
     feed(s, `${nameOf(s, id)} lives at the cabin now.`, 'good');
   } else if (to === 'leave') {
@@ -89,7 +112,7 @@ function eatFromStash(s: GameState, need: number): number {
 }
 
 const JOB_LINE: Record<Job, string> = {
-  rest: 'rested', wood: 'brought in wood', forage: 'came back with a full apron', water: 'carried water',
+  rest: 'rested', wood: 'brought in wood', forage: 'foraged among the trees and put what they found in the stores', water: 'carried water',
   cook: 'kept a pot going', mend: 'went round the cabin with a hammer', watch: 'sat up through the dark hours',
   garden: 'worked the beds', fish: 'went down to the stream', trap: 'walked the snare line',
 };
@@ -115,7 +138,7 @@ function doJob(s: GameState, id: string, n: NpcState): string | null {
       break;
     }
     case 'water': give(s.fire.heat > 25 ? 'clean_water' : 'dirty_water', k(3, 5)); break;
-    case 'cook': s.stats.mind = clamp(s.stats.mind + 2 * best); s.vars['cooked_today'] = 1; break;
+    case 'cook': s.stats.mind = clamp(s.stats.mind + 2 * best); break;
     case 'mend': {
       const parts = s.cabin.parts;
       const worst = (Object.keys(parts) as (keyof typeof parts)[]).sort((a, b) => parts[a] - parts[b])[0];
@@ -133,8 +156,9 @@ function doJob(s: GameState, id: string, n: NpcState): string | null {
 }
 
 export function npcDawn(s: GameState): void {
-  s.vars['cooked_today'] = 0;
   s.vars['watched_tonight'] = 0;
+  // guests eat from the stores like everyone else, and do no work
+  for (const id of Object.keys(s.npcs)) if (isGuest(s, id)) { eatFromStash(s, 24); remove(s, 'clean_water', 1) || remove(s, 'dirty_water', 1); }
   const home = residentsOf(s);
   if (!home.length) return;
   const cook = home.some((id) => s.npcs[id].job === 'cook');
@@ -160,7 +184,7 @@ export function npcDawn(s: GameState): void {
     const wants = (def?.leaveIf?.some((c) => test(s, c)) ?? false) || n.hungry >= 4 || n.bond <= -40;
     if (wants) {
       setNpc(s, id, 'leave');
-      feed(s, def?.leaveText ?? `${shortOf(s, id)} is gone. The bed is made. The door was closed softly.`, 'bad');
+      feed(s, def?.leaveText ?? `${shortOf(s, id)} has gone. The bed is made and their things are not there.`, 'bad');
     }
   }
   if (s.where.at === 'cabin' && lines.length) feed(s, lines.join(' '), 'q');

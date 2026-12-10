@@ -2,9 +2,10 @@
 import { LOCATION, LOCATIONS, SCENES } from '../content/index';
 import { emit } from '../engine/bus';
 import { isDark, testAll } from '../engine/cond';
-import { chance, clamp, feed } from '../engine/state';
+import { chance, clamp, feed, phaseOf } from '../engine/state';
 import type { GameState, LocationDef, RouteDef } from '../engine/types';
-import { capacity, packWeight } from './inv';
+import { hasUp } from './cabin';
+import { capacity, clothingWarmth, packWeight } from './inv';
 import { shortOf } from './npc';
 import { enterScene, trigger } from './scenes';
 import { advance, isSnowing, isWet, setMark, travelSlow } from './world';
@@ -37,6 +38,7 @@ export function depart(s: GameState, locId: string, routeId: string): void {
   s.scene = null; s.node = null;
   s.cabin.barred = false; delete s.flags['door_barred'];
   feed(s, 'The road', 'h');
+  emit({ type: 'sound', id: 'door' });
   feed(s, `You pull the door to and take ${r.name.toLowerCase()}. ${r.desc}`);
   if (underTrees(r)) emit({ type: 'sound', id: 'walk' });
   if (s.companion) feed(s, `${shortOf(s, s.companion)} walks a few paces behind.`, 'q');
@@ -62,17 +64,27 @@ export function turnBack(s: GameState): void {
 }
 
 function arriveHome(s: GameState): void {
+  emit({ type: 'sound', id: 'door' });
   s.where = { at: 'cabin' };
   s.scene = null; s.node = null;
   feed(s, 'Home', 'h');
-  const lit = s.cabin.windowLamp;
-  if (s.fire.heat >= 13) feed(s, lit ? 'Your own window, lit, through the trees. Then the door, the latch, the smell of woodsmoke. The fire is still alive.' : 'Smoke from your own chimney. The latch lifts. The fire is still alive, and the room remembers you.', 'good');
-  else if (s.fire.heat > 0) feed(s, 'The cabin is dim and cool. In the fireplace, a few coals still hold their red.');
-  else feed(s, 'The cabin is dark and as cold inside as out. The fireplace is dead ash.', 'bad');
-  s.stats.mind = clamp(s.stats.mind + (s.fire.heat >= 13 ? 6 : 1) + (lit ? 3 : 0));
+  // a lamp on the bracket (or the porch lantern) shows through the trees after dusk; one on the sill does not
+  const seen = s.cabin.windowLamp && (hasUp(s, 'window_lamp') || hasUp(s, 'porch_lantern')) && ['dusk', 'evening', 'night'].includes(phaseOf(s));
+  if (seen) feed(s, hasUp(s, 'window_lamp') ? 'You see your own window lit through the trees long before you reach the door.' : 'You see the lantern on your porch through the trees long before you reach the door.', 'good');
+  if (s.fire.heat >= 13) feed(s, 'Smoke is coming from your chimney. You lift the latch. The fire is still going and the room is warm.', 'good');
+  else if (s.fire.heat > 0) feed(s, 'The cabin is dim and cool. A few coals are still red in the fireplace.');
+  else feed(s, 'The cabin is dark and as cold inside as out. The fire has gone out.', 'bad');
+  s.stats.mind = clamp(s.stats.mind + (s.fire.heat >= 13 ? 6 : 1) + (seen ? 3 : 0));
   s.director.tension = clamp(s.director.tension - 12);
   if (s.companion) s.companion = null;
-  if (isWet(s.weather) || isSnowing(s.weather)) setMark(s, 'mud');
+  if (isWet(s.weather) || isSnowing(s.weather)) {
+    setMark(s, 'mud');
+    // soaked through: an hour before you are dry, unless there is a line under the roof for the wet things
+    if (clothingWarmth(s).rain < 5.5) {
+      if (hasUp(s, 'drying_line')) feed(s, 'You hang your wet things on the line under the roof and put on what is dry.', 'q');
+      else { s.vars['wet_until'] = s.t + 60; feed(s, 'You are wet through. It will be an hour before your clothes dry and you feel warm again.', 'q'); }
+    }
+  }
   emit({ type: 'home' });
 }
 

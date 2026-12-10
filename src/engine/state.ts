@@ -1,6 +1,6 @@
 import type { Feature, GameState, Mode, Phase, Season } from './types';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const DAY = 1440;
 
 // ---- seeded randomness (mulberry32); the generator state lives in the save
@@ -60,6 +60,9 @@ export const atCabin = (s: GameState): boolean => s.where.at === 'cabin';
 /** Add a line to the narrative feed. Kinds style the line: '' plain, 'h' heading, 'q' quiet/system, 'bad', 'good', 'you' the chosen action. */
 export function feed(s: GameState, text: string, k = ''): void {
   if (!text) return;
+  // Repeating an action with the same outcome must not flood the board.
+  const last = s.feed[s.feed.length - 1];
+  if (last && last.s === text && last.k === k) return;
   s.feed.push({ s: text, k });
   if (s.feed.length > 80) s.feed.splice(0, s.feed.length - 80);
 }
@@ -85,6 +88,7 @@ export function newGame(seed: number, mode: Mode): GameState {
     equip: { body: 'thin_coat', feet: 'old_boots' },
     flags: {},
     vars: {},
+    heard: {},
     features: [],
     npcs: {},
     companion: null,

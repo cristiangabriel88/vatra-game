@@ -1,7 +1,9 @@
 import { ITEM } from '../content/items';
+import { MARKS } from '../content/marks';
+import { NPC } from '../content/index';
 import { UPGRADE } from '../content/upgrades';
 import type { GameState, Ing, Upgrade } from '../engine/types';
-import { count, countTag, remove, removeTag } from './inv';
+import { count, countSpendable, countTag, remove, removeTag } from './inv';
 
 type BonusKey = keyof NonNullable<Upgrade['bonus']>;
 
@@ -17,17 +19,38 @@ export function partsAvg(s: GameState): number {
   return (p.roof + p.walls + p.door + p.windows) / 4;
 }
 
-export function comfort(s: GameState): number {
-  let c = bonus(s, 'comfort');
-  for (const id of s.cabin.placed) c += ITEM[id]?.comfort ?? 1;
-  return c;
+/** Things kept by people who are dead or gone: on the memorial shelf they count twice. */
+function mourned(s: GameState, id: string): boolean {
+  return Object.entries(s.npcs).some(([who, n]) => NPC[who]?.keepsake === id && (n.status === 'gone' || n.status === 'dead'));
 }
 
+/** How much a trace left in the room weighs on you until it is cleaned or fades: mess 1, something uncanny 2. */
+export function gloom(s: GameState): number {
+  let g = 0;
+  for (const m of s.cabin.marks ?? []) g += MARKS[m.id]?.gloom ?? 0;
+  return g;
+}
+
+export function comfort(s: GameState): number {
+  let c = bonus(s, 'comfort');
+  const shelf = hasUp(s, 'memorial_shelf');
+  for (const id of s.cabin.placed) c += (ITEM[id]?.comfort ?? 1) * (shelf && mourned(s, id) ? 2 : 1);
+  return c - gloom(s);
+}
+
+/** Beds for people who live here: two to begin with, one more with the second bunk, two more with the sleeping loft. */
+export const beds = (s: GameState): number => 2 + (hasUp(s, 'bunk') ? 1 : 0) + (hasUp(s, 'loft_beds') ? 2 : 0);
+
+/**
+ * How hard the cabin is to get at: what is built, plus what is done tonight. A barred door counts 3 with the
+ * fitted bar and 1 with a wedged plank; the ash line 1; a lit lamp 1 on the sill, 2 on the bracket, and 1 more
+ * when the porch lantern hangs out with it.
+ */
 export function defence(s: GameState): number {
   let d = bonus(s, 'defence');
-  if (s.cabin.barred) d += 1;
+  if (s.cabin.barred) d += hasUp(s, 'door_bar') ? 3 : 1;
   if (s.cabin.ashLine) d += 1;
-  if (s.cabin.windowLamp) d += 1;
+  if (s.cabin.windowLamp) d += (hasUp(s, 'window_lamp') ? 2 : 1) + (hasUp(s, 'porch_lantern') ? 1 : 0);
   return d;
 }
 
@@ -35,7 +58,7 @@ export const displaySlots = (s: GameState): number => 4 + bonus(s, 'storage');
 
 // ---- paying costs (shared by crafting, building and repairs)
 export const ingName = (g: Ing): string => (g.id ? ITEM[g.id]?.name ?? g.id : `any ${g.tag}`);
-export const ingHave = (s: GameState, g: Ing): number => (g.id ? count(s, g.id) : countTag(s, g.tag!));
+export const ingHave = (s: GameState, g: Ing): number => (g.id ? count(s, g.id) : countSpendable(s, g.tag!));
 export const canPay = (s: GameState, ins: Ing[]): boolean => ins.every((g) => ingHave(s, g) >= g.n);
 export const hasTools = (s: GameState, tools?: string[]): boolean => !tools || tools.every((t) => countTag(s, t) > 0);
 export function pay(s: GameState, ins: Ing[]): void {

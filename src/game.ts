@@ -7,12 +7,12 @@ import { UPGRADE, UPGRADES } from './content/upgrades';
 import { emit } from './engine/bus';
 import { residentsOf, testAll } from './engine/cond';
 import { addJournal, apply, rollLoot, unlockFeature } from './engine/fx';
-import { atCabin, chance, clamp, dayOf, feed, hasFeature, phaseOf, rint, seasonOf } from './engine/state';
+import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, rint, seasonOf } from './engine/state';
 import type { GameState, Job, Part, Recipe, Stack, Upgrade } from './engine/types';
 import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
 import { add, bestTool, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
 import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
-import { enterScene, trigger } from './systems/scenes';
+import { enterScene, onSceneClosed, trigger } from './systems/scenes';
 import { addAilment, advance, bedWarmth, cureAilment, isSnowing, isWet, mendMarks, setMark } from './systems/world';
 import { MARKS } from './content/marks';
 
@@ -101,10 +101,36 @@ export function sweepFlue(s: GameState): void {
 }
 
 // ------------------------------------------------------------------ body & use
+/** How an item is taken: eaten, drunk or smoked. */
+export function verbOf(id: string): 'eat' | 'drink' | 'smoke' {
+  const d = ITEM[id];
+  const f = d?.food;
+  if (f?.verb) return f.verb;
+  return d?.cat === 'drink' || (f?.water && !f.food) ? 'drink' : 'eat';
+}
+
+/** What lights a smoke: the fire, or a match or lighter from your things. Null when there is nothing. */
+function smokeLight(s: GameState): 'fire' | 'match' | 'lighter' | null {
+  if (atCabin(s) && s.fire.heat >= 13) return 'fire';
+  if (count(s, 'matches') > 0) return 'match';
+  if (reach(s).some((x) => x.id === 'lighter' && (x.c === undefined || x.c > 0))) return 'lighter';
+  return null;
+}
+
 export function eat(s: GameState, id: string): void {
   const d = ITEM[id];
   const f = d?.food;
   if (!f || count(s, id) < 1) return;
+  const verb = verbOf(id);
+  const one = f.unit ?? `the ${d.name.toLowerCase()}`;
+  let line = `You ${verb} ${one}.`;
+  if (verb === 'smoke') {
+    const light = smokeLight(s);
+    if (!light) { feed(s, `You have nothing to light ${one} with.`, 'q'); return; }
+    if (light === 'match') remove(s, 'matches', 1);
+    if (light === 'lighter') wearTag(s, 'firestarter', 1);
+    line = light === 'fire' ? `You light ${one} with a splinter from the fire and smoke it.` : `You light ${one} with ${light === 'match' ? 'a match' : 'the lighter'} and smoke it.`;
+  }
   remove(s, id, 1);
   const st = s.stats;
   const add2 = (k: keyof typeof st, v?: number): void => { if (v) st[k] = clamp(st[k] + v); };
@@ -112,10 +138,10 @@ export function eat(s: GameState, id: string): void {
   if (f.leaves) add(s, f.leaves, 1, { quiet: true });
   if (d.med) useMedEffects(s, id);
   const hot = d.tags?.includes('hot');
-  let line = f.water && !f.food ? `You drink the ${d.name.toLowerCase()}.` : `You eat the ${d.name.toLowerCase()}.`;
-  if (hot && atCabin(s) && s.fire.heat >= 13) { line += ' Hot, by the fire. For a moment nothing is wrong.'; st.mind = clamp(st.mind + 2); }
+  if (hot && atCabin(s) && s.fire.heat >= 13) { line += ' It is still hot, and you feel better for it.'; st.mind = clamp(st.mind + 2); }
   feed(s, line, 'q');
-  if (f.risk && chance(s, f.risk * (s.mode === 'forgiving' ? 0.75 : 1))) addAilment(s, f.ill ?? 'gutrot');
+  // clean hands from the washstand halve the chance of a bad stomach that day
+  if (f.risk && chance(s, f.risk * (s.mode === 'forgiving' ? 0.75 : 1) * (s.flags['washed_today'] ? 0.5 : 1))) addAilment(s, f.ill ?? 'gutrot');
   if (d.tags?.includes('meal') && atCabin(s) && residentsOf(s).length && !s.flags['shared_today']) {
     s.flags['shared_today'] = true;
     for (const r of residentsOf(s)) bondAdd(s, r, 1);
@@ -194,29 +220,63 @@ export function unplaceItem(s: GameState, i: number): void {
 }
 
 // ------------------------------------------------------------------ rest & wait
+/** Night visits come only between 23:00 and 05:00. */
+export const isNightHour = (t: number): boolean => { const h = (t % DAY) / 60; return h >= 23 || h < 5; };
+
 export function sleep(s: GameState, minutes?: number): void {
-  if (!atCabin(s) || s.scene) return;
+  if (!atCabin(s) || s.scene || s.talk) return;
   let want = minutes ?? (s.sleepDebt > 0 ? s.sleepDebt : Math.min(540, Math.max(120, Math.round(((100 - s.stats.rest) / 1.5) * 10 / 10) * 10 / 1.2)));
   want = Math.max(60, Math.round(want / 10) * 10);
   s.sleepDebt = 0;
-  const startDay = s.lastDay;
-  const ph = phaseOf(s);
-  const nightish = ph === 'night' || ph === 'evening';
+  delete s.vars['sleep_on'];
+  delete s.flags['woke'];
+  s.vars['sleep_day0'] = s.lastDay;
+  s.vars['sleep_w0'] = Math.round(s.stats.warmth);
+  s.vars['sleep_lit0'] = s.fire.heat >= 13 ? 1 : 0;
   feed(s, s.fire.heat >= 13 ? 'You lie down with your back to the fire.' : 'You lie down in the cold and pull what you have around you.', 'q');
-  const w0 = s.stats.warmth, lit0 = s.fire.heat >= 13;
-  const watched = (s.vars['watched_tonight'] ?? 0) > 0;
-  if (nightish && want >= 180 && dayOf(s) >= 1 && chance(s, watched ? 0.45 : 0.62)) {
-    const first = Math.round((want * (0.3 + 0.4 * Math.random())) / 10) * 10;
-    advance(s, first, 'sleep');
-    if (s.flags['dead']) return;
-    const p2 = phaseOf(s);
-    if ((p2 === 'night' || p2 === 'evening') && trigger(s, 'night')) { s.sleepDebt = want - first; return; }
-    advance(s, want - first, 'sleep');
-  } else advance(s, want, 'sleep');
-  if (s.flags['dead']) return;
-  feed(s, `${s.stats.rest > 80 ? 'You wake rested.' : s.stats.rest > 50 ? 'You wake stiff, but better.' : 'You wake unrefreshed.'} ${sleptWarm(s, w0, lit0)}`, 'q');
-  if (s.lastDay !== startDay) dawnEvent(s);
+  restFor(s, want, 1);
 }
+
+/** Sleep `want` minutes at `rate` of the usual rest. A night visit may wake you, once a night, between 23:00 and 05:00. */
+function restFor(s: GameState, want: number, rate: number): void {
+  const end = s.t + want;
+  const asleep = (min: number): void => {
+    s.vars['rest_rate'] = Math.round(rate * 100);
+    advance(s, min, 'sleep');
+    delete s.vars['rest_rate'];
+  };
+  const moments: number[] = [];
+  if (s.t - (s.vars['night_woken_at'] ?? -9999) > 480) for (let t = Math.ceil((s.t + 30) / 10) * 10; t <= end - 30; t += 10) if (isNightHour(t)) moments.push(t);
+  const watched = (s.vars['watched_tonight'] ?? 0) > 0;
+  if (moments.length && chance(s, watched ? 0.45 : 0.62)) {
+    asleep(moments[rint(s, 0, moments.length - 1)] - s.t);
+    if (s.flags['dead']) return;
+    s.flags['woke'] = true;
+    if (trigger(s, 'night')) { s.sleepDebt = end - s.t; s.vars['night_woken_at'] = s.t; return; }
+    delete s.flags['woke'];
+  }
+  asleep(end - s.t);
+  if (s.flags['dead']) return;
+  wakeUp(s);
+}
+
+function wakeUp(s: GameState): void {
+  const w0 = s.vars['sleep_w0'] ?? s.stats.warmth, lit0 = !!s.vars['sleep_lit0'];
+  feed(s, `${s.stats.rest > 80 ? 'You wake rested.' : s.stats.rest > 50 ? 'You wake stiff, but better.' : 'You wake unrefreshed.'} ${sleptWarm(s, w0, lit0)}`, 'q');
+  if (s.lastDay !== (s.vars['sleep_day0'] ?? s.lastDay)) dawnEvent(s, true);
+}
+
+// A night visit that ends with `sleepOn` sends you back to sleep until you would have woken; the waking flag lasts only as long as the scene.
+onSceneClosed((s) => {
+  delete s.flags['woke'];
+  const r = s.vars['sleep_on'];
+  if (r === undefined) return;
+  delete s.vars['sleep_on'];
+  if (!atCabin(s) || s.sleepDebt <= 0) return;
+  const left = s.sleepDebt;
+  s.sleepDebt = 0;
+  restFor(s, left, r / 100);
+});
 
 /** What kept you warm in the night, or did not: the fire, the bed, or nothing at all. */
 function sleptWarm(s: GameState, w0: number, lit0: boolean): string {
@@ -230,12 +290,15 @@ function sleptWarm(s: GameState, w0: number, lit0: boolean): string {
   return `${died}. On the bare bedstead the cold came in from every side, and you slept curled tight round yourself.${after}`;
 }
 
-function dawnEvent(s: GameState): void {
+/** The morning's event. Waking, it can be anything written for waking up; up already, only follow-ups and events marked `awake`. */
+function dawnEvent(s: GameState, woke: boolean): void {
   if (s.vars['dawn_evt'] === s.lastDay) return;
   s.vars['dawn_evt'] = s.lastDay;
-  if (s.scene) return;
+  if (s.scene || s.talk) return;
+  if (woke) s.flags['woke'] = true;
   if (trigger(s, 'dawn', undefined, true)) return;
-  if (chance(s, 0.75)) trigger(s, 'dawn');
+  if (chance(s, 0.75) && trigger(s, 'dawn', undefined, false, woke ? undefined : (e) => !!e.awake)) return;
+  delete s.flags['woke'];
 }
 
 /** Kneel at running water on the way and drink from your hands: free, cold, and not quite safe. */
@@ -257,9 +320,10 @@ export function wait(s: GameState, minutes: number): void {
 /** Called after any cabin action that used time: this is where the house's own events happen. */
 export function afterCabin(s: GameState, minutes: number): void {
   if (!atCabin(s) || s.scene || s.talk || s.flags['dead'] || s.ended) return;
-  if (s.lastDay !== (s.vars['dawn_evt'] ?? 1) && phaseOf(s) !== 'night') { dawnEvent(s); if (s.scene) return; }
-  const ph = phaseOf(s);
-  const trig = ph === 'night' ? 'night' : 'cabin';
+  // up before the house: the morning's event comes between 06:00 and 09:00, and only one written for someone already awake
+  const h = hourOf(s);
+  if (s.lastDay !== (s.vars['dawn_evt'] ?? 1) && h >= 6 && h < 9) { dawnEvent(s, false); if (s.scene) return; }
+  const trig = isNightHour(s.t) ? 'night' : 'cabin';
   if (trigger(s, trig, undefined, true)) return;
   if (!s.flags['stoked'] || minutes <= 0) return;
   if (s.t - s.director.lastEvent < 80 || s.t < s.director.quietUntil) return;
@@ -409,10 +473,11 @@ export function toggleAsh(s: GameState): void {
   advance(s, 5);
 }
 export function toggleLamp(s: GameState): void {
-  if (s.cabin.windowLamp) { s.cabin.windowLamp = false; delete s.flags['window_lamp_lit']; feed(s, 'You put out the window lamp.', 'q'); return; }
+  if (s.cabin.windowLamp) { s.cabin.windowLamp = false; delete s.flags['window_lamp_lit']; feed(s, hasUp(s, 'porch_lantern') ? 'You put out the window lamp and take the lantern in from the porch.' : 'You put out the window lamp.', 'q'); return; }
   if (countTag(s, 'lampfuel') + count(s, 'tallow') + count(s, 'candle_stub') < 1) { feed(s, 'Nothing to burn in it: lamp oil, animal fat or candle ends.', 'q'); return; }
   s.cabin.windowLamp = true; s.flags['window_lamp_lit'] = true;
-  feed(s, 'You light the lamp in the window. A small square of gold lies on the clearing. Anyone can see it. Anything.', 'q');
+  const where = hasUp(s, 'window_lamp') ? 'You set a lamp on the bracket in the window and light it. It can be seen from the ridge.' : 'You light a lamp on the windowsill. The light falls on the snow and the path outside.';
+  feed(s, hasUp(s, 'porch_lantern') ? `${where} You hang a lantern on the porch hook as well.` : where, 'q');
 }
 /** Light, or put out, a lamp or candle that has been left in the cabin. It burns on its own, apart from the fire. */
 export function toggleCabinLight(s: GameState, id: string): void {
@@ -451,7 +516,7 @@ export function windRadio(s: GameState): void {
   unlockFeature(s, 'radio');
   emit({ type: 'sound', id: 'static' });
   feed(s, 'Thirty turns of the crank. The dial glows the colour of weak tea. You turn it slowly through the static.', 'q');
-  if (!trigger(s, 'radio')) { feed(s, 'Static, end to end. Tonight the air is empty.', 'q'); }
+  if (!trigger(s, 'radio')) { feed(s, 'Static from one end of the dial to the other. Nobody is broadcasting.', 'q'); }
 }
 
 // ----------------------------------------------------------------------- people
@@ -461,7 +526,8 @@ export function giveGift(s: GameState, npc: string, id: string): void {
   remove(s, id, 1);
   bondAdd(s, npc, v);
   const nm = shortOf(s, npc);
-  feed(s, v >= 4 ? `${nm} turns the ${ITEM[id].name.toLowerCase()} over, and something in their face eases.` : v > 0 ? `${nm} thanks you for the ${ITEM[id].name.toLowerCase()}.` : v < 0 ? `${nm} takes it, and sets it down a little too carefully.` : `${nm} takes the ${ITEM[id].name.toLowerCase()} with a nod.`, 'q');
+  const it = ITEM[id].name.toLowerCase();
+  feed(s, v >= 4 ? `${nm} turns the ${it} over in their hands and smiles. It is a good gift.` : v > 0 ? `${nm} thanks you for the ${it}.` : v < 0 ? `${nm} takes the ${it} and puts it aside without looking at it. They did not want it.` : `${nm} takes the ${it} with a nod.`, 'q');
   if (v >= 4) remember(s, npc, `You gave them ${ITEM[id].name.toLowerCase()}.`);
 }
 export function setJob(s: GameState, npc: string, job: Job): void {
@@ -490,7 +556,11 @@ export function barter(s: GameState, npc: string, giveIds: Record<string, number
 }
 
 // ---------------------------------------------------------------------- journal
+/** An entry written while your mind was bad cannot be trusted, or joined to another, until you go over it. */
+export const unsureEntry = (s: GameState, id: string): boolean => !!s.journal.find((j) => j.id === id)?.unsure;
+
 export function linkEntries(s: GameState, a: string, b: string): boolean {
+  if (unsureEntry(s, a) || unsureEntry(s, b)) return false;
   const l = JLINKS.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
   const key = l ? `${l.a}+${l.b}` : '';
   if (!l || s.links.includes(key)) return false;

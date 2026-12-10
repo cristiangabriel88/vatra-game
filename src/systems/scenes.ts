@@ -1,24 +1,68 @@
 // Scene runner, encounter selection and the tension director.
 import { HUB } from '../content/hub';
-import { ENCOUNTER, ENCOUNTERS, NPC, SCENE_LOC, SCENES } from '../content/index';
+import { ENCOUNTER, ENCOUNTERS, LOCATION, NPC, SCENE_LOC, SCENES } from '../content/index';
 import { resolveText, testAll } from '../engine/cond';
+import { emit } from '../engine/bus';
 import { apply } from '../engine/fx';
-import { dayOf, feed, pickW } from '../engine/state';
-import type { Beat, Choice, Encounter, GameState, Outcome, Scene, Trigger } from '../engine/types';
+import { atCabin, dayOf, feed, pickW } from '../engine/state';
+import type { Beat, Choice, Effect, Encounter, GameState, Outcome, Scene, Trigger } from '../engine/types';
+import { defence, hasUp } from './cabin';
+import { count } from './inv';
 import { beginReturn } from './travel';
 import { advance } from './world';
 
 export const talkId = (npc: string): string => `talk:${npc}`;
 
+/** The encounter a scene belongs to: itself, or the encounter whose `sub` it is. */
+const PARENT: Record<string, Encounter> = {};
+for (const e of ENCOUNTERS) { PARENT[e.id] = e; for (const sub of e.sub ?? []) PARENT[sub.id] = e; }
+export const encounterOf = (sceneId: string): Encounter | null => ENCOUNTER[sceneId] ?? PARENT[sceneId] ?? null;
+
+// ------------------------------------------------------------- choice memory
+/** What a choice is remembered by: its id, or its label. */
+export const choiceKey = (c: Choice): string => c.id ?? c.label;
+export const onceKey = (sceneId: string, c: Choice): string => `o:${sceneId}:${choiceKey(c)}`;
+/** Ends in `_today`, so the dawn clears it. */
+export const dailyKey = (sceneId: string, c: Choice): string => `d:${sceneId}:${choiceKey(c)}_today`;
+const heardKey = (sceneId: string, c: Choice): string => `${sceneId}|${choiceKey(c)}`;
+
+/** A small stable hash of a text (FNV-1a). */
+export function textHash(t: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+const isTalk = (sceneId: string): boolean => sceneId.startsWith('talk:');
+
+/** A choice that only tells you something: picking it again would show the same words, so it is not offered again. */
+function answered(s: GameState, sceneId: string, c: Choice): boolean {
+  if (c.goto || c.outcomes?.length || c.repeat || c.daily) return false;
+  if (!isTalk(sceneId) && (c.fx?.length || c.time)) return false;
+  const seen = s.heard?.[heardKey(sceneId, c)];
+  if (seen === undefined) return false;
+  const text = resolveText(s, c.text);
+  return !!text && seen === textHash(text);
+}
+
+// --------------------------------------------------------------------- scenes
 export function getScene(s: GameState, id: string | null): Scene | null {
   if (!id) return null;
   if (id === 'hub') return HUB;
   if (id.startsWith('talk:')) {
     const d = NPC[id.slice(5)];
     if (!d) return null;
-    return { id, text: '', choices: [...d.topics, { label: 'Leave it there', goto: 'end' }] };
+    const b = d.bye?.find((x) => testAll(s, x.if));
+    const bye: Choice = b ? { label: b.label, text: b.text, fx: b.fx, goto: b.goto ?? 'end' } : { label: 'Leave it there', goto: 'end' };
+    return { id, text: '', choices: [...d.topics, bye] };
   }
-  return SCENES[id] ?? null;
+  const sc = SCENES[id] ?? null;
+  // at the door: the spy-hole, or the lookout under the roof, shows who is there before you answer
+  if (sc?.door && atCabin(s) && (hasUp(s, 'peephole') || hasUp(s, 'lookout'))) {
+    const label = hasUp(s, 'peephole') ? 'Look through the spy-hole' : 'Look down from the attic lookout';
+    return { ...sc, choices: [{ id: 'peek', label, text: sc.door }, ...sc.choices] };
+  }
+  return sc;
 }
 
 export interface Shown { i: number; c: Choice; ok: boolean }
@@ -27,19 +71,51 @@ export function choicesOf(s: GameState, id: string): Shown[] {
   if (!sc) return [];
   const out: Shown[] = [];
   sc.choices.forEach((c, i) => {
-    if (c.once && s.flags[`o:${id}:${i}`]) return;
+    if (c.once && s.flags[onceKey(id, c)]) return;
+    if (c.daily && s.flags[dailyKey(id, c)]) return;
     if (!testAll(s, c.if)) return;
+    if (answered(s, id, c)) return;
     out.push({ i, c, ok: testAll(s, c.needs) });
   });
   return out;
 }
 
-function rollOutcome(s: GameState, c: Choice): Outcome {
-  if (!c.outcomes?.length) return { w: 1, text: c.text ?? '', fx: c.fx, goto: c.goto };
+/** Things that hurt you or your house: health lost, an injury, damage, something taken, a hard fright, death. */
+function harmful(fx?: Effect[]): boolean {
+  return !!fx?.some((e) =>
+    (e.t === 'stat' && ((e.k === 'health' && e.d < 0) || (e.k === 'mind' && e.d <= -6)))
+    || e.t === 'injury' || (e.t === 'damage' && e.d < 0) || e.t === 'take' || e.t === 'takeTag' || e.t === 'die');
+}
+/** What a night visitor takes is cut by salt: nothing at all while you have the salt glove, half with the salt dish out. */
+function guarded(s: GameState, sceneId: string, fx?: Effect[]): Effect[] | undefined {
+  const e = encounterOf(sceneId);
+  if (!fx || !e?.visit || e.trig !== 'night' || !atCabin(s)) return fx;
+  const glove = count(s, 'salt_glove') > 0, dish = hasUp(s, 'salt_dish');
+  if (!glove && !dish) return fx;
+  const out: Effect[] = [];
+  let kept = false;
+  for (const x of fx) {
+    if (x.t !== 'take' && x.t !== 'takeTag') { out.push(x); continue; }
+    const n = glove ? 0 : Math.floor(x.n / 2);
+    if (n < x.n) kept = true;
+    if (n > 0) out.push({ ...x, n });
+  }
+  if (kept) feed(s, glove ? 'Whatever came, it took nothing. The salt glove lies where you left it, crusted white.' : 'It took less than it might have. The salt on the windowsill has been disturbed.', 'q');
+  return out;
+}
+
+/** How much a well-defended cabin cuts the odds of the bad outcomes of a night visit. */
+export const defenceFactor = (s: GameState): number => Math.max(0.4, 1 - 0.07 * defence(s));
+
+function rollOutcome(s: GameState, sceneId: string, c: Choice, text: Choice['text']): Outcome {
+  if (!c.outcomes?.length) return { w: 1, text: text ?? '', fx: c.fx, goto: c.goto };
   const rows = c.outcomes.filter((o) => testAll(s, o.if));
+  const night = atCabin(s) && encounterOf(sceneId)?.trig === 'night';
+  const guard = night ? defenceFactor(s) : 1;
   const o = pickW(s, rows, (r) => {
     let w = r.w;
     for (const m of r.mods ?? []) if (testAll(s, m.if)) w *= m.mul;
+    if (guard < 1 && harmful(r.fx)) w *= guard;
     return w;
   });
   return o ?? c.outcomes[c.outcomes.length - 1];
@@ -60,12 +136,28 @@ export function enterScene(s: GameState, id: string): void {
 
 const isNpcScene = (s: GameState, id: string): boolean => !!s.talk && !!NPC[s.talk]?.scenes?.some((x) => x.id === id);
 
+/** Called whenever the screen is left with nothing open (other systems hook in: sleep resumes, the waking flag clears). */
+const closers: ((s: GameState) => void)[] = [];
+export const onSceneClosed = (f: (s: GameState) => void): void => { closers.push(f); };
+
 function settle(s: GameState): void {
   // nothing left to show: run anything waiting
   while (!s.scene && s.queue.length && !s.flags['dead'] && !s.ended) {
     const next = s.queue.shift()!;
     if (ENCOUNTER[next] || SCENES[next]) enterScene(s, next);
   }
+  if (!s.scene && !s.talk && !s.flags['dead'] && !s.ended) for (const f of closers) f(s);
+}
+
+const INDOORS = new Set(['cabin', 'cellar', 'station', 'tower', 'mine', 'tunnel', 'train']);
+/** Going from one place to another inside a location: boards underfoot indoors, leaf litter outdoors. Looking about stays silent. */
+function moveSound(s: GameState, from: string, to: string): void {
+  if (s.where.at !== 'loc' || from === to) return;
+  const loc = s.where.loc;
+  if (SCENE_LOC[from] !== loc || SCENE_LOC[to] !== loc) return;
+  const kind = getScene(s, to)?.kind ?? LOCATION[loc]?.kind;
+  if (!kind || kind === 'void') return;
+  if (INDOORS.has(kind)) { if (Math.random() < 0.5) emit({ type: 'sound', id: 'floor' }); } else if (Math.random() < 0.7) emit({ type: 'sound', id: 'walk' });
 }
 
 /** Pick choice i (index into the scene's own choice list). */
@@ -75,16 +167,23 @@ export function choose(s: GameState, sceneId: string, i: number): void {
   if (!sc || !c) return;
   if (!testAll(s, c.if) || !testAll(s, c.needs)) return;
   const talkBefore = s.talk;
+  const hk = heardKey(sceneId, c);
+  const before = (s.heard ??= {})[hk];
   feed(s, c.label, 'you');
-  if (c.once) s.flags[`o:${sceneId}:${i}`] = true;
+  if (c.once) s.flags[onceKey(sceneId, c)] = true;
+  if (c.daily) s.flags[dailyKey(sceneId, c)] = true;
+  // a topic raised with someone, in the topic list or in one of their own scenes, is remembered as said
+  if (c.id && (isTalk(sceneId) || isNpcScene(s, sceneId))) s.flags[`said:${isTalk(sceneId) ? sceneId.slice(5) : s.talk}:${c.id}`] = true;
   if (c.time) advance(s, c.time, s.where.at === 'cabin' ? 'work' : 'travel');
-  const o = rollOutcome(s, c);
-  feed(s, resolveText(s, o.text));
-  apply(s, o.fx);
+  const o = rollOutcome(s, sceneId, c, c.repeat && c.again && before !== undefined ? c.again : c.text);
+  const said = resolveText(s, o.text);
+  s.heard[hk] = textHash(said);
+  feed(s, said);
+  apply(s, guarded(s, sceneId, o.fx));
   if (s.flags['dead'] || s.ended) { s.scene = null; s.talk = null; return; }
 
   const goto = o.goto ?? c.goto;
-  const isTalkScene = sceneId.startsWith('talk:');
+  const isTalkScene = isTalk(sceneId);
   // an effect opened a conversation
   if (s.talk && s.talk !== talkBefore) { s.scene = talkId(s.talk); return; }
   if (goto === 'leave') {
@@ -92,11 +191,12 @@ export function choose(s: GameState, sceneId: string, i: number): void {
     if (s.where.at === 'loc') beginReturn(s);
     return;
   }
-  if (goto && goto !== 'end') { enterScene(s, goto); return; }
+  if (goto && goto !== 'end') { moveSound(s, sceneId, goto); enterScene(s, goto); return; }
 
   if (sceneId === 'hub') { s.scene = null; settle(s); return; }
   if (s.talk) {
-    if (isTalkScene && goto === 'end') {
+    // 'end' closes the conversation, from the topic list or from one of the person's own scenes
+    if (goto === 'end' && (isTalkScene || isNpcScene(s, sceneId))) {
       s.talk = null;
       s.scene = s.where.at === 'loc' ? s.node : null;
       settle(s);
@@ -142,18 +242,32 @@ export function wantedBeats(s: GameState): Beat[] {
   return ['comfort', 'curiosity', 'unease'];
 }
 
+export type EncFilter = (e: Encounter) => boolean;
+
+/** Days before an encounter can come again. Radio broadcasts come round sooner with the radio on its shelf by the
+ * window, and again sooner once Costin has seen to the set: each halves the wait. */
+export function cooldown(s: GameState, e: Encounter): number {
+  const cd = e.cd ?? 6;
+  if (e.trig !== 'radio') return cd;
+  const k = (s.cabin.upgrades.includes('radio_shelf') ? 0.5 : 1) * (s.flags['costin_radio_tuned'] ? 0.5 : 1);
+  return Math.max(1, Math.round(cd * k));
+}
+
 export function eligible(s: GameState, e: Encounter, trig: Trigger, routeTags?: string[]): boolean {
   if (e.trig !== trig || e.w <= 0) return false;
   const last = s.seen[e.id];
   const day = dayOf(s);
-  if (last !== undefined && (e.once || day - last < (e.cd ?? 6))) return false;
+  if (last !== undefined && (e.once || day - last < cooldown(s, e))) return false;
   if (e.route && !(routeTags ?? []).some((t) => e.route!.includes(t))) return false;
+  // closed shutters keep the night's window visits away; the thorn fence keeps animals out of the yard
+  if (e.visit === 'window' && trig === 'night' && hasUp(s, 'shutters')) return false;
+  if (e.visit === 'yard' && e.cat === 'wild' && hasUp(s, 'thorn_fence')) return false;
   return testAll(s, e.when);
 }
 
-export function pickEncounter(s: GameState, trig: Trigger, routeTags?: string[]): Encounter | null {
+export function pickEncounter(s: GameState, trig: Trigger, routeTags?: string[], filter?: EncFilter): Encounter | null {
   const want = wantedBeats(s);
-  const rows = ENCOUNTERS.filter((e) => eligible(s, e, trig, routeTags));
+  const rows = ENCOUNTERS.filter((e) => eligible(s, e, trig, routeTags) && (!filter || filter(e)));
   return pickW(s, rows, (e) => {
     let w = e.w;
     const rank = Math.min(...e.beats.map((b) => { const k = want.indexOf(b); return k < 0 ? 9 : k; }));
@@ -164,15 +278,16 @@ export function pickEncounter(s: GameState, trig: Trigger, routeTags?: string[])
   });
 }
 
-function dueScheduled(s: GameState, trig: Trigger): Encounter | null {
+/** A follow-up queued with `later` plays through its own trigger, at the first moment its conditions hold. */
+function dueScheduled(s: GameState, trig: Trigger, routeTags?: string[], filter?: EncFilter): Encounter | null {
   const day = dayOf(s);
   for (let i = 0; i < s.sched.length; i++) {
     const it = s.sched[i];
     if (it.day > day) continue;
     const e = ENCOUNTER[it.id];
     if (!e) { s.sched.splice(i, 1); i--; continue; }
-    const fits = e.trig === trig || (e.trig === 'manual' && (trig === 'cabin' || trig === 'dawn' || trig === 'night'));
-    if (!fits || !testAll(s, e.when)) { if (day - it.day > 12) { s.sched.splice(i, 1); i--; } continue; }
+    const fits = e.trig === trig && (!e.route || (routeTags ?? []).some((t) => e.route!.includes(t))) && (!filter || filter(e));
+    if (!fits || !testAll(s, e.when)) { if (day - it.day > (e.expire ?? 6)) { s.sched.splice(i, 1); i--; } continue; }
     s.sched.splice(i, 1);
     return e;
   }
@@ -180,10 +295,15 @@ function dueScheduled(s: GameState, trig: Trigger): Encounter | null {
 }
 
 /** Try to start an encounter for a trigger. Returns true if one began. */
-export function trigger(s: GameState, trig: Trigger, routeTags?: string[], scheduledOnly = false): boolean {
+export function trigger(s: GameState, trig: Trigger, routeTags?: string[], scheduledOnly = false, filter?: EncFilter): boolean {
   if (s.scene || s.talk || s.flags['dead'] || s.ended) return false;
-  const e = dueScheduled(s, trig) ?? (scheduledOnly ? null : pickEncounter(s, trig, routeTags));
+  const e = dueScheduled(s, trig, routeTags, filter) ?? (scheduledOnly ? null : pickEncounter(s, trig, routeTags, filter));
   if (!e) return false;
+  // the tripwire bells or the stones on the porch give warning of a night visitor
+  if (trig === 'night' && e.visit && atCabin(s)) {
+    if (hasUp(s, 'bell_wire')) feed(s, 'The tins on the tripwire rattle in the dark. Something has crossed into the clearing.', 'bad');
+    else if (hasUp(s, 'noise_trap') && e.visit !== 'yard') feed(s, 'Stones clatter off the porch boards. Something has stepped onto the porch.', 'bad');
+  }
   enterScene(s, e.id);
   return true;
 }

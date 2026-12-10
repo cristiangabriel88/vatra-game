@@ -1,6 +1,9 @@
 // Local persistence: autosave, dawn checkpoint, manual slots, export/import, versioned migration.
+import { HUB } from '../content/hub';
+import { NPC, SCENES } from '../content/index';
+import ONCE_V1 from './once-v1.json';
 import { SAVE_VERSION } from './state';
-import type { GameState } from './types';
+import type { Choice, GameState } from './types';
 
 const KEY = 'vatra';
 export type SlotId = 'auto' | 'dawn' | 'backup' | 'slot1' | 'slot2' | 'slot3';
@@ -14,9 +17,36 @@ const checksum = (str: string): number => {
   return h >>> 0;
 };
 
+/** The current choices of a scene, for renaming old keys: the hub, a scene, or a person's topics. */
+function choicesNow(scene: string): Choice[] {
+  if (scene === 'hub') return HUB.choices;
+  if (scene.startsWith('talk:')) return NPC[scene.slice(5)]?.topics ?? [];
+  return SCENES[scene]?.choices ?? [];
+}
+
+/** Version 1 remembered a used `once` choice by its place in the list (`o:<scene>:<index>`); version 2 by its id or label. */
+export function renameOnceFlags(flags: Record<string, boolean>): Record<string, boolean> {
+  const v1 = ONCE_V1 as Record<string, Record<string, string>>;
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(flags)) {
+    const m = /^o:(.+):(\d+)$/.exec(k);
+    const old = m ? v1[m[1]]?.[m[2]] : undefined;
+    if (!m || old === undefined) { out[k] = v; continue; }
+    const now = choicesNow(m[1]).find((c) => c.was === old || c.label === old);
+    out[`o:${m[1]}:${now ? now.id ?? now.label : old}`] = v;
+  }
+  return out;
+}
+
 /** Each migration lifts a save from version n to n+1. */
 const MIGRATIONS: Record<number, (s: any) => any> = {
-  // 1: (s) => { s.newField = defaultValue; return s; },
+  1: (s) => {
+    s.heard = {};
+    if (s.flags) s.flags = renameOnceFlags(s.flags);
+    for (const n of Object.values(s.npcs ?? {}) as any[]) delete n.romance;
+    delete s.flags?.['cooked_today'];
+    return s;
+  },
 };
 
 export function migrate(raw: any): GameState | null {
@@ -36,7 +66,7 @@ export function migrate(raw: any): GameState | null {
   s.recipes ??= []; s.discovered ??= []; s.visited ??= {}; s.seen ??= {}; s.feed ??= []; s.endings ??= [];
   s.ailments ??= []; s.talk ??= null; s.trade ??= null; s.scene ??= null; s.node ??= null; s.companion ??= null;
   s.cabin.lights ??= {}; s.cabin.marks ??= [];
-  s.sleepDebt ??= 0; s.deaths ??= 0; s.ended ??= null; s.lastDay ??= 1;
+  s.sleepDebt ??= 0; s.deaths ??= 0; s.ended ??= null; s.lastDay ??= 1; s.heard ??= {};
   return s as GameState;
 }
 
@@ -87,11 +117,11 @@ export function info(slot: SlotId): SlotInfo | null {
 }
 
 /** The recorded sounds, each with its own volume in the menu. */
-export const SOUND_IDS = ['fire', 'rainForest', 'rainRoof', 'creak', 'walk'] as const;
+export const SOUND_IDS = ['fire', 'rainForest', 'rainRoof', 'forestDay', 'forestNight', 'crickets', 'creak', 'walk', 'knock', 'howl', 'door'] as const;
 export type SoundId = (typeof SOUND_IDS)[number];
 export interface Settings { ambience: number; music: number; effects: number; sounds: Record<SoundId, number>; motion: boolean; hints: boolean; audio: boolean; textSize: number }
 export const DEFAULT_SETTINGS: Settings = {
-  ambience: 0.7, music: 0.5, effects: 0.7, sounds: { fire: 0.8, rainForest: 0.8, rainRoof: 0.8, creak: 0.8, walk: 0.8 },
+  ambience: 0.7, music: 0.5, effects: 0.7, sounds: { fire: 0.8, rainForest: 0.8, rainRoof: 0.8, forestDay: 0.8, forestNight: 0.8, crickets: 0.8, creak: 0.8, walk: 0.8, knock: 0.8, howl: 0.8, door: 0.8 },
   motion: true, hints: true, audio: false, textSize: 1,
 };
 export function loadSettings(): Settings {

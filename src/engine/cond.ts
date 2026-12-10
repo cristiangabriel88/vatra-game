@@ -1,5 +1,7 @@
-import { carriedLight, countTag, count } from '../systems/inv';
-import { atCabin, dayOf, hasFeature, phaseOf, seasonOf } from './state';
+import { ITEM } from '../content/items';
+import { beds, defence } from '../systems/cabin';
+import { bestTool, carriedLight, countTag, count, reach } from '../systems/inv';
+import { atCabin, dayOf, hasFeature, hourOf, phaseOf, seasonOf } from './state';
 import type { Cond, GameState, Op, Text } from './types';
 
 const cmp = (a: number, op: Op, b: number): boolean => {
@@ -20,6 +22,20 @@ export function placeOf(s: GameState): string {
   if (s.where.at === 'cabin') return 'cabin';
   if (s.where.at === 'travel') return 'travel';
   return s.where.loc;
+}
+
+/** A person staying at the cabin without living there: met, with a stay that has not run out. */
+export const isGuest = (s: GameState, id: string): boolean =>
+  s.npcs[id]?.status === 'met' && (s.vars[`stay:${id}`] ?? 0) >= dayOf(s);
+
+/** The best weapon value among the things you can lay hands on. */
+export function armedWith(s: GameState): number {
+  let best = 0;
+  for (const st of reach(s)) {
+    const w = ITEM[st.id]?.weapon ?? 0;
+    if (w > best && (st.c === undefined || st.c > 0)) best = w;
+  }
+  return best;
 }
 
 export function isDark(s: GameState): boolean {
@@ -49,6 +65,7 @@ export function test(s: GameState, c: Cond): boolean {
         case 'known': return st !== 'unknown';
         case 'away': return st !== 'dead' && st !== 'home';
         case 'companion': return s.companion === c.id;
+        case 'guest': return isGuest(s, c.id);
         default: return st === c.is;
       }
     }
@@ -60,6 +77,26 @@ export function test(s: GameState, c: Cond): boolean {
     case 'injured': return c.id ? s.ailments.some((a) => a.id === c.id) : s.ailments.length > 0;
     case 'mode': return c.in.includes(s.mode);
     case 'dark': return isDark(s);
+    case 'since': {
+      const d = s.vars[c.k];
+      return cmp(d === undefined ? 9999 : dayOf(s) - d, c.op, c.days);
+    }
+    case 'hour': {
+      const h = hourOf(s);
+      return c.from <= c.to ? h >= c.from && h < c.to : h >= c.from || h < c.to;
+    }
+    case 'leg': {
+      const w = s.where;
+      if (w.at !== 'travel') return false;
+      if (c.dir !== 'any' && (c.dir === 'home') !== w.back) return false;
+      return !c.to?.length || c.to.includes(w.to);
+    }
+    case 'defence': return cmp(defence(s), c.op, c.v);
+    case 'armed': return armedWith(s) >= c.n;
+    case 'worn': { const t = bestTool(s, c.tag); return !!t && (t.c ?? 100) < 90; }
+    case 'room': return residentsOf(s).length < beds(s);
+    case 'placed': return s.cabin.placed.includes(c.id);
+    case 'unsure': return s.journal.some((j) => j.unsure);
     case 'not': return !test(s, c.c);
     case 'any': return c.cs.some((x) => test(s, x));
     case 'all': return c.cs.every((x) => test(s, x));
@@ -68,10 +105,19 @@ export function test(s: GameState, c: Cond): boolean {
 
 export const testAll = (s: GameState, cs?: Cond[]): boolean => !cs || cs.every((c) => test(s, c));
 
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+/** Fill in counts written into a text: {v:name} is the var's value in digits, {w:name} in words (up to twenty), {day} today's number. */
+const fill = (s: GameState, t: string): string =>
+  t.includes('{')
+    ? t.replace(/\{v:([\w:]+)\}/g, (_, k: string) => String(s.vars[k] ?? 0))
+      .replace(/\{w:([\w:]+)\}/g, (_, k: string) => { const n = Math.round(s.vars[k] ?? 0); return WORDS[n] ?? String(n); })
+      .replace(/\{day\}/g, String(dayOf(s)))
+    : t;
+
 /** Resolve a Text (plain or conditional variants) to a string. */
 export function resolveText(s: GameState, t: Text | undefined): string {
   if (!t) return '';
-  if (typeof t === 'string') return t;
-  for (const v of t) if (testAll(s, v.if)) return v.t;
+  if (typeof t === 'string') return fill(s, t);
+  for (const v of t) if (testAll(s, v.if)) return fill(s, v.t);
   return '';
 }

@@ -1,4 +1,4 @@
-import { discover, set, st } from '../engine/dsl';
+import { discover, note, set, st } from '../engine/dsl';
 import type { JournalEntry, JournalLink } from '../engine/types';
 
 type Tab = JournalEntry['tab'];
@@ -22,6 +22,8 @@ export const JOURNAL_CORE: JournalEntry[] = [
   J('handwriting', 'question', 'The handwriting', 'The last pages of the forester\'s journal are not in his hand. I wrote a line beside them to compare. They are in mine.'),
   J('ledger_read', 'fact', 'The keeper\'s record book', 'Two hundred years of names, one keeper after another, each handing the fire to the next. The last line has a date and no name. It is waiting for one.'),
   J('ninth_stone', 'place', 'The ninth fireplace stone', 'Under the cabin, a slab of dark stone as warm as a sleeping animal, and eight shallow cups cut round it, each for a coal.'),
+  J('notch_tally', 'question', 'Three notches after his', "Toma's tally on the doorframe ends at 14 X. Right after it come three notches cut the way I cut mine, before my own count starts. I don't remember cutting them."),
+  J('three_days', 'fact', 'Three days', "I was in this house for three days before the night I remember as my first. I cut three notches and wrote in Toma's journal. Then I forgot all of it."),
   J('death_mark', 'question', 'The notch on the doorframe', 'There is a fresh notch cut in the doorframe at the height of my eyes. I did not cut it. I woke with the knife in my hand.'),
   J('the_walk_pull', 'question', 'The door, at night', 'When the fire is dead and the dark is complete, the door seems the most natural thing in the world to open.'),
 
@@ -93,6 +95,7 @@ export const JOURNAL_CORE: JournalEntry[] = [
 export const LINKS: JournalLink[] = [
   { a: 'map_nine_squares', b: 'print_ridge', text: 'Nine squares on the map. Nine smokes in the photograph. They are the same nine places. The squares are houses, and the houses had fires that never went out.', fx: [set('know_hearth_houses'), st('mind', 3)] },
   { a: 'print_weir', b: 'map_nine_squares', text: 'The hill in Anca\'s print is not on the forester\'s map. The map is wrong, or the camera is, or the valley is not the same shape for both.', fx: [set('prints_contradict')] },
+  { a: 'notch_tally', b: 'handwriting', text: "Three notches after Toma's last day. Three days between his last entry and my first. I was here those three days, cutting notches and writing in his journal, and then I forgot.", fx: [set('know_three_days'), note('three_days'), st('mind', -4)] },
   { a: 'forester_journal', b: 'handwriting', text: 'The forester stopped writing in October. I began three days later. He did not hand the journal to me. I picked it up already knowing where it was kept.', fx: [set('know_handwriting')] },
   { a: 'register_page', b: 'your_photograph', text: 'The name in the register. The face on the doorstep. One is marked gone and the mark is crossed out. I went, and I came back.', fx: [st('mind', -4)] },
   { a: 'signal_log', b: 'timetable_0309', text: 'The log and the timetable agree on one thing only: 03:09. A train with no origin that Radu wrote down eleven pages running.', fx: [set('know_0309')] },

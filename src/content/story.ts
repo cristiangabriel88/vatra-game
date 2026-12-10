@@ -237,9 +237,15 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'story.deathmark', trig: 'dawn', cat: 'cabin', beats: ['unease'], w: 100, cd: 0, when: [flag('deathmark_pending')],
-    text: 'You wake with the taste of iron in your mouth and the certainty that you have done this morning before. On the doorframe there is a notch you did not cut, deeper than the others. Your knife is in your hand.',
-    onEnter: [{ t: 'flag', k: 'deathmark_pending', v: false }, set('deathmark'), note('death_mark'), st('mind', -4), mark('deathmark')],
-    choices: [{ label: 'Put the knife down', text: 'Something small is different in the room. You cannot find what. You stop looking.' }],
+    text: [
+      { if: [hasTag('blade')], t: "You wake with the taste of iron in your mouth, sure that you have lived this morning before. On the doorframe there is a new notch, deeper than the others. You don't remember cutting it, but your knife is in your hand." },
+      { t: "You wake with the taste of iron in your mouth, sure that you have lived this morning before. On the doorframe there is a new notch, deeper than the others. You have nothing to cut with, and you don't remember cutting it." },
+    ],
+    onEnter: [{ t: 'flag', k: 'deathmark_pending', v: false }, set('deathmark'), note('death_mark'), st('mind', -4), mark('deathmark'), inc('deathmarks')],
+    choices: [
+      { label: 'Put the knife down', if: [hasTag('blade')], text: 'You put it on the table. Something small in the room is different, but you cannot find what it is. After a while you stop looking.' },
+      { label: 'Get up', if: [not(hasTag('blade'))], text: 'Something small in the room is different, but you cannot find what it is. After a while you stop looking.' },
+    ],
   },
   {
     id: 'story.keepers_table', trig: 'dawn', cat: 'quiet', beats: ['comfort', 'relief'], w: 60, cd: 5,

@@ -12,7 +12,8 @@ export type Op = '>=' | '<=' | '==' | '>' | '<' | '!=';
 export type Part = 'roof' | 'walls' | 'door' | 'windows' | 'chimney';
 export type Slot = 'body' | 'feet' | 'hands' | 'head' | 'back' | 'light' | 'hand';
 export type NpcStatus = 'unknown' | 'met' | 'home' | 'gone' | 'dead';
-export type NpcIs = 'unknown' | 'met' | 'home' | 'gone' | 'dead' | 'alive' | 'known' | 'companion' | 'away';
+/** `guest`: met, and staying at the cabin for now (see the `guest` npc effect). */
+export type NpcIs = 'unknown' | 'met' | 'home' | 'gone' | 'dead' | 'alive' | 'known' | 'companion' | 'away' | 'guest';
 export type Job = 'rest' | 'wood' | 'forage' | 'water' | 'cook' | 'mend' | 'watch' | 'garden' | 'fish' | 'trap';
 export type Mode = 'forgiving' | 'hard' | 'permadeath';
 
@@ -48,6 +49,15 @@ export type Cond =
   | { t: 'injured'; id?: string }
   | { t: 'mode'; in: Mode[] }
   | { t: 'dark' }                           // night or evening without a carried light
+  | { t: 'since'; k: string; op: Op; days: number } // days since the day stored in var k (never stamped = very long ago)
+  | { t: 'hour'; from: number; to: number } // clock hour in [from, to), wrapping past midnight when from > to
+  | { t: 'leg'; dir: 'out' | 'home' | 'any'; to?: string[] } // on the road: going out, coming home, toward a place
+  | { t: 'defence'; op: Op; v: number }     // how well the cabin is defended (systems/cabin defence)
+  | { t: 'armed'; n: number }               // carrying something with at least this weapon value
+  | { t: 'worn'; tag: string }              // the best tool with this tag could do with sharpening or mending
+  | { t: 'room' }                           // there is a bed for one more resident (systems/cabin beds)
+  | { t: 'placed'; id: string }             // this item is on display in the cabin (a keepsake on the shelf)
+  | { t: 'unsure' }                          // some journal entry was written while your mind was bad and is not yet gone over
   | { t: 'not'; c: Cond }
   | { t: 'any'; cs: Cond[] }
   | { t: 'all'; cs: Cond[] };
@@ -66,12 +76,20 @@ export type Effect =
   | { t: 'injury'; id: string }
   | { t: 'cure'; id: string }
   | { t: 'bond'; id: string; d: number }
-  | { t: 'npc'; id: string; to: 'meet' | 'join' | 'leave' | 'die' }
+  /** `guest`: stays at the cabin for `days` nights (default 1) without moving in. */
+  | { t: 'npc'; id: string; to: 'meet' | 'join' | 'leave' | 'die' | 'guest'; days?: number }
+  | { t: 'stamp'; k: string }                     // var k = today (read with the `since` condition)
+  | { t: 'sleepOn'; rate: number }                // when the scene closes, sleep out the rest of an interrupted night
+  | { t: 'waitUntil'; h: number }                 // pass time awake until the next h:00
   | { t: 'remember'; id: string; text: string }   // adds a line to an NPC's memory log
   | { t: 'talk'; id: string }                     // open the conversation screen with an NPC
   | { t: 'trade'; id: string }                    // open barter with an NPC
   | { t: 'journal'; id: string }
   | { t: 'forget' }                               // lose one journal fact (pedlar's price)
+  | { t: 'unforget' }                             // get back the last journal entry lost to `forget`
+  | { t: 'forecast' }                             // say what the sky shows about the coming weather (from the window)
+  | { t: 'confirm' }                              // go over unsure journal entries: they become sure, and can be linked
+  | { t: 'nextWx'; to: Weather }                  // decide what the weather turns to next (a forecast that comes true)
   | { t: 'discover'; loc: string }
   | { t: 'unlock'; k: Feature }
   | { t: 'log'; text: string }
@@ -110,6 +128,16 @@ export interface Outcome {
 
 export interface Choice {
   label: string;
+  /** Stable key: `once` and `daily` remember the choice by it (default: the label). In a talk, `said(npc, id)` tests it. */
+  id?: string;
+  /** Hidden until the next dawn once picked. */
+  daily?: boolean;
+  /** Always offered, even when its answer has been heard (services: treatment, sharpening, a shared meal). */
+  repeat?: boolean;
+  /** Text for the second and later picks of a `repeat` choice. */
+  again?: Text;
+  /** The label this choice had in save version 1, when it was reworded (lets old saves keep `once` progress). */
+  was?: string;
   /** Rough danger shown to the player. */
   risk?: Risk;
   /** Hidden unless all are true. */
@@ -140,6 +168,9 @@ export interface Scene {
   kind?: SceneKind;
   onEnter?: Effect[];
   choices: Choice[];
+  /** Someone or something is at the door: what the spy-hole (or the attic lookout) shows. With either built, the
+   * scene offers "Look through the spy-hole" first. */
+  door?: Text;
 }
 
 export type Trigger = 'cabin' | 'night' | 'dawn' | 'travel' | 'forage' | 'radio' | 'manual';
@@ -158,6 +189,14 @@ export interface Encounter extends Scene {
   sub?: Scene[];
   /** For travel encounters: only on routes with one of these tags. */
   route?: string[];
+  /** Dawn encounters only: may also play on the first cabin action of a day you did not sleep through (written for both). */
+  awake?: boolean;
+  /** For a follow-up queued with `later`: days it may wait for a fitting moment before it is dropped (default 6). */
+  expire?: number;
+  /** Something comes to the cabin from outside: to the door, into the yard, or to a window. At night the tripwire
+   * bells and the porch stones warn of it, closed shutters keep window visits away, the thorn fence keeps animals
+   * out of the yard, and the salt dish and the salt glove cut what a visitor takes. */
+  visit?: 'door' | 'yard' | 'window';
 }
 
 // --------------------------------------------------------------------- items
@@ -182,6 +221,10 @@ export interface ItemDef {
   fuel?: { heat: number; burn: number; smoke?: number; spark?: number; tinder?: boolean };
   food?: {
     food?: number; water?: number; mind?: number; warmth?: number; rest?: number; health?: number;
+    /** How it is taken: default 'drink' for the drink category, else 'eat'. Smoking needs a flame. */
+    verb?: 'eat' | 'drink' | 'smoke';
+    /** One portion in words, for the feed: "a cigarette", "a cup of milk". Default: "the <name>". */
+    unit?: string;
     /** Days until it spoils. Absent = keeps forever. */
     spoil?: number;
     /** Chance (0..1) of making you ill when eaten. */
@@ -304,8 +347,11 @@ export interface NpcDef {
   best?: Job;
   /** Item placed in the cabin when they move in. */
   keepsake?: string;
-  romance?: boolean;
   trader?: { stock: [string, number][]; wants: string[]; markup?: number };
+  /** First line when a conversation opens; variants by state (first talk, trust, place, time, recent events). */
+  greet?: Text;
+  /** How the conversation is closed: the first entry whose `if` holds is offered. Default: "Leave it there". */
+  bye?: Bye[];
   /** Conversation topics; a topic is a choice shown on the talk screen. */
   topics: Choice[];
   /** Scenes reachable from topics. */
@@ -314,6 +360,15 @@ export interface NpcDef {
   leaveIf?: Cond[];
   /** Line shown when they leave of their own accord. */
   leaveText?: string;
+}
+
+export interface Bye {
+  label: string;
+  if?: Cond[];
+  text?: Text;
+  fx?: Effect[];
+  /** A scene of this person's to open instead of closing (e.g. the move-in question). */
+  goto?: string;
 }
 
 export interface JournalEntry {
@@ -348,7 +403,6 @@ export interface NpcState {
   mem: string[];
   since: number;
   hungry: number;
-  romance?: boolean;
 }
 
 export type Where =
@@ -379,6 +433,8 @@ export interface GameState {
   equip: Partial<Record<Slot, string>>;
   flags: Record<string, true>;
   vars: Record<string, number>;
+  /** Answers already given, by `<scene>|<choice key>`: a hash of the text shown. A choice whose answer would be the same is not offered again. */
+  heard: Record<string, number>;
   features: Feature[];
   npcs: Record<string, NpcState>;
   companion: string | null;

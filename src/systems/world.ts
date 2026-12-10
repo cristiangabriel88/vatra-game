@@ -24,38 +24,106 @@ const FAMILY: Weather[][] = [
   ['mist', 'fog', 'overcast'], ['clear', 'mild'],
 ];
 const WX_LINE: Record<Weather, string[]> = {
-  clear: ['The cloud tears open. Stars, or sun, hard and clean.', 'The sky clears. The forest stands very sharp.'],
-  overcast: ['A lid of grey cloud settles on the ridges.', 'The light goes flat and even.'],
-  drizzle: ['A fine rain begins, too light to hear.', 'The air turns to wet wool.'],
-  rain: ['Rain comes steadily through the firs.', 'Rain drums on the roof tiles.'],
-  downpour: ['The rain thickens until the trees are only a sound.', 'Water sheets off the edge of the roof.'],
-  storm: ['Thunder walks along the ridge.', 'The storm arrives all at once, like a slammed door.'],
-  mist: ['Mist rises from the stream and pools between the trunks.', 'The clearing softens at its edges.'],
-  fog: ['Fog. The woodshed is a rumour.', 'The fog comes down and takes the trees one row at a time.'],
-  wind: ['Wind gets up. The firs begin their long hush.', 'A cold wind finds every gap.'],
-  gale: ['The gale leans on the cabin until the beams speak.', 'The forest roars like surf.'],
-  frost: ['Frost. Every twig is coated white.', 'The air has teeth this morning.'],
-  snow: ['Snow begins, slow and without sound.', 'Snow is falling. The world is being put away.'],
-  blizzard: ['The blizzard takes the sky and the ground both.', 'White, in every direction, moving.'],
-  mild: ['A soft, mild air, almost kind.', 'The day is warm for the season. It feels borrowed.'],
-  still: ['The wind drops. Then the birds stop. Nothing moves at all.', 'Stillness. Even the stream seems to be holding its breath.'],
+  clear: ['The cloud breaks up and the sky clears.', 'The last of the cloud moves off. The sky is clear.'],
+  overcast: ['Grey cloud settles over the ridges.', 'Cloud covers the sky from one ridge to the other.'],
+  drizzle: ['A fine rain begins, too light to hear.', 'A thin, cold drizzle starts to fall.'],
+  rain: ['It starts to rain steadily.', 'Rain is falling hard enough to hear it on everything.'],
+  downpour: ['The rain gets heavier until you can hardly see the trees.', 'The rain comes down in sheets.'],
+  storm: ['Thunder rolls along the ridge.', 'A storm breaks: thunder first, then rain all at once.'],
+  mist: ['Mist rises from the stream and settles between the trees.', 'A low mist comes up. The far trees turn grey.'],
+  fog: ['Fog comes down. You cannot see further than a few trees.', 'Thick fog settles in. Nothing past twenty paces can be seen.'],
+  wind: ['The wind gets up. The firs start to sway.', 'A cold wind starts to blow.'],
+  gale: ['A gale blows up. The trees roar with it.', 'The wind rises to a gale. Somewhere in the forest a branch cracks.'],
+  frost: ['A hard frost sets in. Frost is forming on everything.', 'It turns bitterly cold.'],
+  snow: ['Snow begins to fall, slow and quiet.', 'Snow is falling, thick and quiet.'],
+  blizzard: ['A blizzard comes in. You can see nothing but driving snow.', 'Snow drives sideways on the wind. You can hardly see.'],
+  mild: ['The air turns mild, almost warm.', 'It turns warm for the time of year.'],
+  still: ['The wind drops. Then the birds stop. Nothing moves at all.', 'Everything goes still. Even the stream sounds quieter.'],
 };
+/** Fixed order for keeping the coming weather in `vars` (wx_q1, wx_q2 hold indexes into it). */
+const WXS = Object.keys(WX_LINE) as Weather[];
 
-function nextWeather(s: GameState): void {
+/** Pick what follows `after`, as it would be picked at time `at`. */
+function rollWeather(s: GameState, after: Weather, at: number): Weather {
   const tab = TABLE[seasonOf(s)];
-  const fam = FAMILY.find((f) => f.includes(s.weather)) ?? [];
-  const rows = (Object.keys(tab) as Weather[]).filter((w) => w !== s.weather);
-  const ph = phaseOf(s);
-  const w = pickW(s, rows, (k) => {
+  const fam = FAMILY.find((f) => f.includes(after)) ?? [];
+  const rows = (Object.keys(tab) as Weather[]).filter((w) => w !== after);
+  const h = ((at % DAY) + DAY) % DAY / 60;
+  const darkish = h < 7 || h >= 23;
+  return pickW(s, rows, (k) => {
     let x = tab[k] ?? 0;
     if (fam.includes(k)) x *= 2.4;
-    if ((k === 'mist' || k === 'fog') && (ph === 'dawn' || ph === 'night')) x *= 2;
+    if ((k === 'mist' || k === 'fog') && darkish) x *= 2;
     if (k === 'still') x *= dayOf(s) < 4 ? 0 : s.director.tension < 35 ? 1.6 : 0.5;
     if (k === 'storm' || k === 'blizzard') x *= s.mode === 'forgiving' ? 0.7 : 1;
     return x;
   }) ?? 'overcast';
+}
+const rollLen = (s: GameState, w: Weather): number => (w === 'still' ? rint(s, 50, 130) : w === 'storm' || w === 'blizzard' ? rint(s, 90, 240) : rint(s, 150, 420));
+const allowed = (s: GameState, w: Weather | undefined, after: Weather): w is Weather => !!w && w !== after && (TABLE[seasonOf(s)][w] ?? 0) > 0;
+
+/** The next two changes of weather are decided ahead, so that the sky can be read honestly from the window. */
+function planWeather(s: GameState): void {
+  const q1 = WXS[s.vars['wx_q1'] ?? -1];
+  if (!allowed(s, q1, s.weather)) { const w = rollWeather(s, s.weather, s.weatherUntil); s.vars['wx_q1'] = WXS.indexOf(w); s.vars['wx_q1_len'] = rollLen(s, w); }
+  const n1 = WXS[s.vars['wx_q1']];
+  const q2 = WXS[s.vars['wx_q2'] ?? -1];
+  if (!allowed(s, q2, n1)) { const w = rollWeather(s, n1, s.weatherUntil + (s.vars['wx_q1_len'] ?? 240)); s.vars['wx_q2'] = WXS.indexOf(w); s.vars['wx_q2_len'] = rollLen(s, w); }
+}
+
+/** Set what the weather will turn to next (a forecast that comes true). */
+export function planNext(s: GameState, w: Weather): void {
+  s.vars['wx_q1'] = WXS.indexOf(w); s.vars['wx_q1_len'] = rollLen(s, w);
+  delete s.vars['wx_q2'];
+  planWeather(s);
+}
+
+const SIGN_DAY: Record<Weather, string> = {
+  clear: 'The cloud is breaking up to the west. It will clear', mild: 'The wind has gone round to the south and the air is softening. It will turn mild',
+  overcast: 'Cloud is spreading over the ridge. It will turn grey', drizzle: 'The cloud over the ridge is low and wet. A fine rain is coming',
+  rain: 'Dark cloud is building over the ridge. Rain is coming', downpour: 'The cloud over the ridge is black and low. Heavy rain is coming',
+  storm: 'The air is heavy and the cloud over the ridge is piling up. A storm is coming', mist: 'The air is damp and the wind has dropped. Mist will come up from the stream',
+  fog: 'The air is damp and dead calm. Fog is coming', wind: 'The tops of the firs on the ridge are starting to sway. Wind is coming',
+  gale: 'The cloud is racing and the firs on the ridge are bending. A gale is coming', frost: 'The sky is clearing and the cold is getting sharper. There will be frost',
+  snow: 'The sky to the north is low and yellow-grey. Snow is coming', blizzard: 'The cloud to the north is a solid grey wall. A blizzard is coming',
+  still: 'The birds have stopped singing and the smoke from the chimney hangs without moving. The air is going very still',
+};
+const SIGN_DARK: Record<Weather, string> = {
+  clear: 'Stars are showing between the clouds. It will clear', mild: 'The air coming in under the door is soft. It will turn mild',
+  overcast: 'The stars are going out one by one behind cloud. It will turn grey', drizzle: 'The air smells wet. A fine rain is coming',
+  rain: 'The air smells of rain. Rain is coming', downpour: 'The air smells of rain and the wind is gusting. Heavy rain is coming',
+  storm: 'Far off over the ridge, the sky flickers. A storm is coming', mist: 'The air is damp and the wind has dropped. Mist is coming',
+  fog: 'The air is damp and dead calm. Fog is coming', wind: 'You can hear the firs starting to move. Wind is coming',
+  gale: 'The wind is gusting harder in the firs. A gale is coming', frost: 'The sky is clear and the cold is getting sharper. There will be frost',
+  snow: 'The air has the dry, quiet cold that comes before snow. Snow is coming', blizzard: 'The wind is rising and the air is full of a fine, dry snow. A blizzard is coming',
+  still: 'The night has gone very quiet. The air is going still',
+};
+const AFTER: Record<Weather, string> = {
+  clear: 'it will clear', mild: 'it will turn mild', overcast: 'it will cloud over', drizzle: 'a fine rain', rain: 'rain', downpour: 'heavy rain', storm: 'a storm',
+  mist: 'mist', fog: 'fog', wind: 'wind', gale: 'a gale', frost: 'frost', snow: 'snow', blizzard: 'a blizzard', still: 'a dead calm',
+};
+/** What you can read in the sky from the window: the next change and roughly when; with Petra's weather signs, the one after too. */
+export function forecast(s: GameState): string {
+  planWeather(s);
+  const n1 = WXS[s.vars['wx_q1']], n2 = WXS[s.vars['wx_q2']];
+  const left = s.weatherUntil - s.t;
+  const dark = ['evening', 'night'].includes(phaseOf(s));
+  const when = left <= 60 ? 'soon' : left <= 180 ? 'within a few hours' : 'later on';
+  let line = `${(dark ? SIGN_DARK : SIGN_DAY)[n1]}, ${when}.`;
+  if (s.flags['petra_weather_signs'] && n2) line += ` By Petra's signs, after that comes ${AFTER[n2]}.`;
+  return line;
+}
+
+function nextWeather(s: GameState): void {
+  planWeather(s);
+  const w = WXS[s.vars['wx_q1']];
+  const len = s.vars['wx_q1_len'] ?? rollLen(s, w);
+  // the queue moves up one, and a new change is decided at the end of it
+  s.vars['wx_q1'] = s.vars['wx_q2']; s.vars['wx_q1_len'] = s.vars['wx_q2_len'];
+  delete s.vars['wx_q2']; delete s.vars['wx_q2_len'];
   s.weather = w;
-  s.weatherUntil = s.t + (w === 'still' ? rint(s, 50, 130) : w === 'storm' || w === 'blizzard' ? rint(s, 90, 240) : rint(s, 150, 420));
+  s.weatherUntil = s.t + len;
+  planWeather(s);
   const lines = WX_LINE[w];
   feed(s, lines[Math.floor(rnd(s) * lines.length)], 'q');
   if (w === 'storm') emit({ type: 'sound', id: 'thunder' });
@@ -82,6 +150,7 @@ export function feltTemp(s: GameState): number {
   const inside = atCabin(s) && !s.flags['outdoors'];
   let t = (inside ? roomTemp(s) : outsideTemp(s)) + cw.warm * 0.55;
   if (!inside && (isWet(s.weather) || isSnowing(s.weather))) t -= Math.max(0, 7 - cw.rain * 0.9);
+  if (inside && s.t < (s.vars['wet_until'] ?? 0)) t -= 4; // came home wet: an hour before your clothes are dry
   if (!atCabin(s) && s.where.at === 'loc') t += 2; // some shelter among walls
   return t;
 }
@@ -94,7 +163,8 @@ export function feltTemp(s: GameState): number {
 const BEDDING: Record<string, number> = { blanket: 0.35, quilt: 0.6, mattress: 0.3 };
 export function bedWarmth(s: GameState): number {
   let b = 0.3 + (hasUp(s, 'straw_tick') ? 0.2 : 0) + (hasUp(s, 'bed_frame') ? 0.1 : 0);
-  for (const [id, v] of Object.entries(BEDDING)) b += Math.min(id === 'blanket' ? 2 : 1, count(s, id)) * v;
+  // bedding in the stores or set out in the room both go on the bed
+  for (const [id, v] of Object.entries(BEDDING)) b += Math.min(id === 'blanket' ? 2 : 1, count(s, id) + s.cabin.placed.filter((x) => x === id).length) * v;
   return Math.min(1.5, b);
 }
 /** How warm a burning fire can make you: the size of the fire above all, then the room, the night outside and your clothes. */
@@ -183,7 +253,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     if (hasUp(s, 'bed_frame')) q += 0.15;
     if (hasUp(s, 'straw_tick')) q += 0.15;
     q += st.warmth > 40 ? 0.1 : -0.25;
-    st.rest += 1.75 * f * q;
+    st.rest += 1.75 * f * q * (s.vars['rest_rate'] ?? 100) / 100;
   } else {
     st.rest -= 0.6 * f * (act === 'work' ? 1.4 : act === 'travel' ? 1.3 : 1) * (s.mode === 'forgiving' ? 0.9 : 1);
   }
@@ -201,7 +271,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
   let dm = 0;
   const n = residentsOf(s).length;
   if (atCabin(s)) {
-    if (s.fire.heat >= 13) dm += 0.1 + Math.min(0.14, comfort(s) * 0.006);
+    if (s.fire.heat >= 13) dm += 0.1 + Math.min(0.24, comfort(s) * 0.006);
     else if (isDark(s)) dm -= 0.3;
     dm += Math.min(3, n) * 0.04;
     if (n === 0 && dayOf(s) > 6) dm -= 0.03;
@@ -264,7 +334,9 @@ function tickCabinLights(s: GameState, f: number): void {
   for (const id of Object.keys(lit)) {
     const st = s.stash.find((x) => x.id === id && (x.c ?? 0) > 0);
     if (!st || st.c === undefined) { delete lit[id]; continue; }
-    st.c = Math.max(0, st.c - (BURN[id] ?? 0.4) * f);
+    // a candle in a tin wall holder: the reflector gives the same light from half the flame
+    const sconce = id.includes('candle') && hasUp(s, 'candle_sconces') ? 0.5 : 1;
+    st.c = Math.max(0, st.c - (BURN[id] ?? 0.4) * sconce * f);
     if (st.c <= 0) {
       delete lit[id];
       const d = ITEM[id];
@@ -340,7 +412,8 @@ function hourly(s: GameState): void {
   const p = s.cabin.parts;
   if (['storm', 'gale', 'blizzard', 'downpour'].includes(s.weather)) {
     p.roof = clamp(p.roof - 0.7);
-    if (!hasUp(s, 'shutters')) p.windows = clamp(p.windows - 0.3);
+    // closed shutters take half the battering off the glass; storm shutters take all of it
+    if (!hasUp(s, 'storm_shutters')) p.windows = clamp(p.windows - (hasUp(s, 'shutters') ? 0.15 : 0.3));
     p.chimney = clamp(p.chimney - (hasUp(s, 'chimney_cowl') ? 0.1 : 0.3));
   }
   if (isWet(s.weather)) s.vars['rain_hours'] = (s.vars['rain_hours'] ?? 0) + 1;
@@ -351,6 +424,11 @@ function hourly(s: GameState): void {
   // the ash line is swept by the day's coming and going
   if (Math.floor(hourOf(s)) === 12 && s.cabin.ashLine) { s.cabin.ashLine = false; delete s.flags['ash_line_laid']; }
   if (Math.floor(hourOf(s)) === 8 && s.cabin.barred) { s.cabin.barred = false; delete s.flags['door_barred']; }
+  // at dusk the ash line is laid fresh from the ash box: by you, or by whoever lives here while you are away
+  if (Math.floor(hourOf(s)) === 18 && hasUp(s, 'ash_box') && !s.cabin.ashLine && (atCabin(s) || residentsOf(s).length > 0) && stashTake(s, 'ash', 1)) {
+    s.cabin.ashLine = true; s.flags['ash_line_laid'] = true;
+    if (atCabin(s)) feed(s, 'You take a handful of ash from the box by the door and lay a fresh line across the doorstep.', 'q');
+  }
   // smoke-back from a foul flue
   if (atCabin(s) && s.fire.soot > 88 && s.fire.heat > 30 && chance(s, 0.25)) {
     feed(s, 'Smoke rolls back out of the fireplace and hangs under the beams. The chimney is choking.', 'bad');
@@ -365,6 +443,19 @@ const WETTABLE: [string, string][] = [['branches', 'damp_branches'], ['birch_log
 
 function stashCount(s: GameState, id: string): number {
   return s.stash.filter((x) => x.id === id).reduce((a, x) => a + x.n, 0);
+}
+/** Take from the cabin's stores only (they are used up there whether or not you are home). */
+function stashTake(s: GameState, id: string, n: number): boolean {
+  if (stashCount(s, id) < n) return false;
+  let left = n;
+  for (let i = s.stash.length - 1; i >= 0 && left > 0; i--) {
+    const st = s.stash[i];
+    if (st.id !== id) continue;
+    const k = Math.min(st.n, left);
+    st.n -= k; left -= k;
+    if (st.n <= 0) s.stash.splice(i, 1);
+  }
+  return true;
 }
 function stashSwap(s: GameState, from: string, to: string, n: number): number {
   let moved = 0;
@@ -388,6 +479,12 @@ function dawn(s: GameState): void {
   const home = atCabin(s);
   feed(s, `Day ${day}`, 'h');
   fadeMarks(s);
+  // the thaw comes on day 45, or the morning after you choose to go on past an ending in winter
+  if (!s.flags['thaw'] && (day >= 45 || s.flags['thaw_next'])) {
+    s.flags['thaw'] = true;
+    delete s.flags['thaw_next'];
+    if (home) feed(s, 'The thaw has come. Water runs off the roof all morning, and the snow in the clearing sinks into grey slush.');
+  }
 
   // spoilage
   const keep = 1 + bonus(s, 'foodKeep') + (seasonOf(s) === 'winter' ? 0.5 : seasonOf(s) === 'firstsnow' ? 0.25 : 0);
@@ -422,7 +519,10 @@ function dawn(s: GameState): void {
 
   // window lamp burns something each night
   if (s.cabin.windowLamp) {
-    const used = removeTag(s, 'lampfuel', 1).length || (stashCount(s, 'tallow') > 0 && remove(s, 'tallow', 1)) || (stashCount(s, 'candle_stub') > 0 && remove(s, 'candle_stub', 1));
+    // from what you carry if you are home, otherwise from the stores
+    const take = (id: string): boolean => (home ? remove(s, id, 1) > 0 : stashTake(s, id, 1));
+    const oil = (home ? [...s.pack, ...s.stash] : s.stash).find((x) => ITEM[x.id]?.tags?.includes('lampfuel') && !ITEM[x.id].unique)?.id;
+    const used = (oil && take(oil)) || take('tallow') || take('candle_stub');
     if (!used) { s.cabin.windowLamp = false; delete s.flags['window_lamp_lit']; if (home) feed(s, 'The window lamp burned dry in the night.', 'q'); }
   }
 
@@ -456,6 +556,8 @@ export function advance(s: GameState, minutes: number, act: Activity = 'idle'): 
     const f = step / 10;
     const prev = s.t;
     s.t += step;
+    // sleep still planned shrinks while you are up: "Go back to bed" lasts only until you would have woken
+    if (act !== 'sleep' && s.sleepDebt > 0) s.sleepDebt = Math.max(0, s.sleepDebt - step);
     tickFire(s, f);
     if (s.t >= s.weatherUntil) nextWeather(s);
     tickBody(s, f, act);
@@ -474,6 +576,7 @@ export function advance(s: GameState, minutes: number, act: Activity = 'idle'): 
 export function setWeather(s: GameState, w: Weather): void {
   s.weather = w;
   s.weatherUntil = s.t + (w === 'still' ? 90 : 240);
+  planWeather(s);
   const lines = WX_LINE[w];
   feed(s, lines[0], 'q');
 }

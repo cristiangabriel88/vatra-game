@@ -25,6 +25,16 @@ export function countTag(s: GameState, tag: string): number {
   return n;
 }
 
+/** Like countTag, but only what can be used up: a unique thing is never spent as an ingredient or a cost. */
+export function countSpendable(s: GameState, tag: string): number {
+  let n = 0;
+  for (const st of reach(s)) {
+    const d = ITEM[st.id];
+    if (d?.tags?.includes(tag) && !d.unique && usable(st)) n += st.n;
+  }
+  return n;
+}
+
 export const hasItem = (s: GameState, id: string, n = 1): boolean => count(s, id) >= n;
 export const hasTagN = (s: GameState, tag: string, n = 1): boolean => countTag(s, tag) >= n;
 
@@ -82,14 +92,13 @@ export function remove(s: GameState, id: string, n = 1): number {
   return got;
 }
 
-/** Remove n items carrying a tag, cheapest first. Returns the ids removed. */
+/** Remove n items carrying a tag, cheapest first, never a unique one. Returns the ids removed. */
 export function removeTag(s: GameState, tag: string, n = 1): string[] {
   const out: string[] = [];
   for (let k = 0; k < n; k++) {
-    const cands = reach(s)
+    const pick = reach(s)
       .filter((st) => ITEM[st.id]?.tags?.includes(tag) && usable(st) && !ITEM[st.id].unique)
-      .sort((a, b) => ITEM[a.id].v - ITEM[b.id].v);
-    const pick = cands[0] ?? reach(s).find((st) => ITEM[st.id]?.tags?.includes(tag) && usable(st));
+      .sort((a, b) => ITEM[a.id].v - ITEM[b.id].v)[0];
     if (!pick) break;
     remove(s, pick.id, 1);
     out.push(pick.id);
@@ -119,7 +128,8 @@ export function bestTool(s: GameState, tag: string): Stack | null {
 export function wearTag(s: GameState, tag: string, d: number): string | null {
   const st = d < 0 ? worstTool(s, tag) : bestTool(s, tag);
   if (!st || st.c === undefined) return null;
-  const hard = s.mode === 'forgiving' ? 0.7 : 1;
+  // tools hung on the tool wall between jobs stay dry and wear a fifth slower
+  const hard = (s.mode === 'forgiving' ? 0.7 : 1) * (s.cabin.upgrades.includes('tool_wall') ? 0.8 : 1);
   st.c = Math.max(0, Math.min(100, st.c - (d > 0 ? d * hard : d)));
   if (st.c <= 0) return `Your ${ITEM[st.id].name.toLowerCase()} is past using until it is mended.`;
   return null;

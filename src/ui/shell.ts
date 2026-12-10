@@ -8,7 +8,7 @@ import type { GameState, StatKey } from '../engine/types';
 import * as game from '../game';
 import { classOf } from '../scene/derive';
 import { count, countTag, move, reach } from '../systems/inv';
-import { nameOf, shortOf } from '../systems/npc';
+import { beginTalk, isHere, nameOf, shortOf } from '../systems/npc';
 import { choicesOf, choose, closeTalk, talkId } from '../systems/scenes';
 import { beginReturn, restOnRoad, turnBack, walkOn } from '../systems/travel';
 import { isSnowing } from '../systems/world';
@@ -228,17 +228,27 @@ function sceneGroup(s: GameState, id: string, title: string): HTMLElement | null
 }
 
 function startTalk(s: GameState, id: string): void {
-  s.talk = id; s.scene = talkId(id);
-  feed(s, nameOf(s, id), 'h');
+  beginTalk(s, id);
+  s.scene = talkId(id);
 }
 
-/** Whatever can be eaten or drunk within reach: the pack, and the room as well at home. */
-function eatGroup(s: GameState, extra: Opt[] = []): HTMLElement | null {
-  if (!hasFeature(s, 'hunger') && !hasFeature(s, 'thirst')) return null;
-  const foods = new Map<string, number>();
-  for (const st of reach(s)) if (ITEM[st.id]?.food) foods.set(st.id, (foods.get(st.id) ?? 0) + st.n);
-  return group('eat and drink', extra, [...foods].slice(0, 10).map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc, fn: () => act(() => game.eat(s, id)) })));
+/** Whatever can be eaten or drunk within reach: the pack, and the room as well at home. Smokes have a group of their own. */
+function eatGroups(s: GameState, extra: Opt[] = []): (HTMLElement | null)[] {
+  if (!hasFeature(s, 'hunger') && !hasFeature(s, 'thirst')) return [];
+  const foods = new Map<string, number>(), smokes = new Map<string, number>();
+  for (const st of reach(s)) if (ITEM[st.id]?.food) { const m = game.verbOf(st.id) === 'smoke' ? smokes : foods; m.set(st.id, (m.get(st.id) ?? 0) + st.n); }
+  const chip = ([id, n]: [string, number]): Opt => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc, fn: () => act(() => game.eat(s, id)) });
+  return [
+    group('eat and drink', extra, [...foods].slice(0, 10).map(chip)),
+    smokes.size ? group('smoke', [...smokes].map(chip)) : null,
+  ];
 }
+
+/** "Eat the bread", "Drink a cup of milk", "Smoke a cigarette". */
+const takeLabel = (id: string): string => {
+  const d = ITEM[id], v = game.verbOf(id);
+  return `${v[0].toUpperCase()}${v.slice(1)} ${d.food?.unit ?? `the ${d.name.toLowerCase()}`}`;
+};
 
 /** Things done by getting up and crossing the room: the boards may creak underfoot. */
 const walking = (opts: Opt[], chance = 0.45): Opt[] => opts.map((b) => b && { ...b, step: chance });
@@ -269,7 +279,7 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
   `${game.fireWord(s)}${fi.fuel.length ? ` · ${fi.fuel.length} burning` : ''}`));
 
   // body
-  out.push(eatGroup(s));
+  out.push(...eatGroups(s));
   out.push(group('yourself', walking([
     hasFeature(s, 'sleep') && { label: s.sleepDebt > 0 ? 'Go back to bed' : 'Sleep', fn: () => act(() => game.sleep(s)) },
     hasFeature(s, 'room') && { label: 'Sit a while', time: 60, fn: () => act(() => game.wait(s, 60)) },
@@ -323,7 +333,7 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
     seen.add(st.id);
     const name = d.name.toLowerCase(), mc = d.dur && d.repair ? game.mendCost(s, st) : null;
     put(`item:${st.id}`,
-      !!d.food && { label: d.food.water && !d.food.food ? `Drink the ${name}` : `Eat the ${name}`, fn: () => act(() => game.eat(s, d.id)) },
+      !!d.food && { label: takeLabel(d.id), fn: () => act(() => game.eat(s, d.id)) },
       !!d.med && !d.food && { label: `Use the ${name}`, fn: () => act(() => game.useMed(s, d.id)) },
       !!(d.read || d.teaches || d.tags?.includes('book')) && { label: `Read the ${name}`, fn: () => act(() => game.readItem(s, d.id)) },
       !!d.use && !s.scene && { label: d.use.label, fn: () => act(() => game.useItem(s, d.id)) },
@@ -335,7 +345,7 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
     );
   });
   // whoever is in the room can be spoken to from the picture
-  for (const [id, n] of Object.entries(s.npcs)) if (n.status === 'home' || n.status === 'met') put(`npc:${id}`, { label: `Speak with ${shortOf(s, id)}`, fn: () => act(() => startTalk(s, id)) });
+  for (const id of Object.keys(s.npcs)) if (isHere(s, id)) put(`npc:${id}`, { label: `Speak with ${shortOf(s, id)}`, fn: () => act(() => startTalk(s, id)) });
   return out;
 }
 
@@ -354,7 +364,7 @@ function renderSide(): void {
     ]));
     else if (comp && !s.talk && s.where.at === 'loc' && s.scene === s.node) kids.push(group('', [{ label: `Speak with ${shortOf(s, comp)}`, fn: () => act(() => startTalk(s, comp)) }]));
     // in a place away from home, between its events, there is time to eat from the pack
-    if (!talking && s.where.at === 'loc' && s.scene === s.node) kids.push(eatGroup(s));
+    if (!talking && s.where.at === 'loc' && s.scene === s.node) kids.push(...eatGroups(s));
   } else if (s.where.at === 'cabin') kids.push(...cabinGroups(s));
   else if (s.where.at === 'travel') {
     const w = s.where;
@@ -366,7 +376,7 @@ function renderSide(): void {
       !!comp && { label: `Speak with ${shortOf(s, comp)}`, fn: () => act(() => startTalk(s, comp!)) },
     ]));
     const r = LOCATION[w.to]?.routes.find((x) => x.id === w.route);
-    kids.push(eatGroup(s, [hasFeature(s, 'thirst') && !!r?.tags?.includes('water') && { label: 'Drink from the stream', time: 5, fn: () => act(() => game.drinkStream(s)) }]));
+    kids.push(...eatGroups(s, [hasFeature(s, 'thirst') && !!r?.tags?.includes('water') && { label: 'Drink from the stream', time: 5, fn: () => act(() => game.drinkStream(s)) }]));
   }
   side.replaceChildren(...(kids.filter(Boolean) as HTMLElement[]));
 }

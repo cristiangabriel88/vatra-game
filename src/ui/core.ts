@@ -168,7 +168,15 @@ export function showDeath(): void {
         st.health = Math.max(st.health, s.mode === 'forgiving' ? 60 : 35);
         st.mind = Math.max(st.mind, 30);
         if (r.fire.heat < 8) r.fire.heat = 8;
-        feed(r, 'You wake with your heart going hard. Grey light. The dream is already coming apart in your hands, all but the end of it.', 'q');
+        // you wake in your own bed, whatever the morning's save was in the middle of
+        if (r.where.at !== 'cabin') { r.where = { at: 'cabin' }; r.node = null; r.companion = null; }
+        r.scene = null; r.talk = null; r.trade = null; r.queue = [];
+        r.sleepDebt = 0;
+        feed(r, 'You wake with your heart pounding. Grey light. You remember the end clearly: how you died. The rest of the dream is already going.', 'q');
+        // the notch is there at once, not a morning later
+        r.vars['dawn_evt'] = r.lastDay;
+        r.flags['woke'] = true;
+        enterScene(r, 'story.deathmark');
         store.save(r, 'auto');
         start(r);
       }),
@@ -187,6 +195,7 @@ export function showEnding(): void {
     h('div', { class: 'choices' },
       choice('Go on keeping the fire', 'The valley continues. Nothing is undone.', () => {
         s.ended = null; s.flags['endless'] = true;
+        if (dayOf(s) >= 25) s.flags['thaw_next'] = true;
         s.where = { at: 'cabin' }; s.scene = null; s.node = null; s.talk = null; s.trade = null;
         feed(s, 'After', 'h');
         feed(s, 'And then it is only a morning, and the fire wants wood.', 'q');

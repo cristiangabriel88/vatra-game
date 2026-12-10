@@ -112,7 +112,8 @@ export function deriveCabin(s: GameState): CabinModel {
     if (n.status === 'dead' || n.status === 'gone') { if (keep && s.cabin.placed.includes(keep)) mourned.push(keep); continue; }
     if (n.status === 'unknown') continue;
     if (n.status === 'home') household.push(id);
-    const guest = n.status === 'met' && (s.vars[`guest:${id}`] === day || s.talk === id);
+    // a visitor today, someone staying the night (`stay:<id>` is the day the stay ends), or whoever you are talking to
+    const guest = n.status === 'met' && (s.vars[`guest:${id}`] === day || (s.vars[`stay:${id}`] ?? 0) >= day || s.talk === id);
     const living = n.status === 'home' && !(byDay && OUTDOOR.includes(n.job) && s.talk !== id);
     if (living || guest) people.push({ id, job: n.status === 'home' ? n.job : null, guest });
   }

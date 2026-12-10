@@ -31,6 +31,32 @@ export const dark = (): Cond => ({ t: 'dark' });
 export const afterDark = (): Cond => phase('dusk', 'evening', 'night');
 export const daylight = (): Cond => phase('dawn', 'morning', 'afternoon');
 export const lowMind = (): Cond => stat('mind', '<', 35);
+/** In a conversation, the topic with this id has been raised (set when it is picked). */
+export const said = (npcId: string, id: string): Cond => flag(`said:${npcId}:${id}`);
+/** Days since `stamp(k)` last ran; true for any `>=` test if it never ran. */
+export const since = (k: string, op: Op, days: number): Cond => ({ t: 'since', k, op, days });
+/** The clock hour is in [from, to); wraps past midnight when from > to. */
+export const hour = (from: number, to: number): Cond => ({ t: 'hour', from, to });
+/** On the road: 'out' toward a place, 'home' on the way back, 'any'; optionally only toward these places. */
+export const leg = (dir: 'out' | 'home' | 'any', ...to: string[]): Cond => ({ t: 'leg', dir, to: to.length ? to : undefined });
+export const defence = (op: Op, n: number): Cond => ({ t: 'defence', op, v: n });
+/** Carrying something with at least this weapon value. */
+export const armed = (n = 1): Cond => ({ t: 'armed', n });
+/** The best tool with this tag is below good condition. */
+export const worn = (tag: string): Cond => ({ t: 'worn', tag });
+/** The player was asleep when this event began (set by sleep for night and dawn events). */
+export const woke = (): Cond => flag('woke');
+export const awake = (): Cond => noflag('woke');
+/** There is a bed for one more person to live here. */
+export const roomFor = (): Cond => ({ t: 'room' });
+/** This item is on display in the cabin (given a place, or a resident's keepsake). */
+export const shelf = (id: string): Cond => ({ t: 'placed', id });
+/** Conversations opened with this person so far, this one included (in a greeting too). */
+export const talks = (id: string, op: Op, n: number): Cond => v(`talks:${id}`, op, n);
+/** The first conversation with this person (in its greeting and its topics). */
+export const firstTalk = (id: string): Cond => v(`talks:${id}`, '<=', 1);
+/** In a greeting: days since the conversation before this one. In topics it is always 0 (today). */
+export const lastTalk = (id: string, op: Op, days: number): Cond => since(`talked:${id}`, op, days);
 
 // ---- effects
 export const give = (id: string, n = 1): Effect => ({ t: 'give', id, n });
@@ -46,12 +72,30 @@ export const time = (min: number): Effect => ({ t: 'time', min });
 export const hurt = (id: string): Effect => ({ t: 'injury', id });
 export const cure = (id: string): Effect => ({ t: 'cure', id });
 export const bondUp = (id: string, d: number): Effect => ({ t: 'bond', id, d });
-export const npcTo = (id: string, to: 'meet' | 'join' | 'leave' | 'die'): Effect => ({ t: 'npc', id, to });
+/** 'guest' keeps them at the cabin for `days` nights (default 1) without moving in. */
+export const npcTo = (id: string, to: 'meet' | 'join' | 'leave' | 'die' | 'guest', days?: number): Effect =>
+  (days === undefined ? { t: 'npc', id, to } : { t: 'npc', id, to, days });
+/** Remember today in var k, for `since(k, ...)`. */
+export const stamp = (k: string): Effect => ({ t: 'stamp', k });
+/** When this scene closes, sleep out the rest of the interrupted night (rate: how restful, 1 normal). Does nothing if you were awake. */
+export const sleepOn = (rate = 1): Effect => ({ t: 'sleepOn', rate });
+/** Pass time awake until the next h:00. */
+export const waitUntil = (h: number): Effect => ({ t: 'waitUntil', h });
 export const remember = (id: string, text: string): Effect => ({ t: 'remember', id, text });
 export const talk = (id: string): Effect => ({ t: 'talk', id });
 export const trade = (id: string): Effect => ({ t: 'trade', id });
 export const note = (id: string): Effect => ({ t: 'journal', id });
 export const forget = (): Effect => ({ t: 'forget' });
+/** Get back the last journal entry lost to `forget` (nothing if none was lost). */
+export const unforget = (): Effect => ({ t: 'unforget' });
+/** Say what the sky shows about the weather to come (see world.ts forecast). */
+export const forecast = (): Effect => ({ t: 'forecast' });
+/** Go over the journal entries written while your mind was bad: they become sure and can be linked. */
+export const confirm = (): Effect => ({ t: 'confirm' });
+/** Decide what the weather turns to at its next change. */
+export const nextWx = (to: Weather): Effect => ({ t: 'nextWx', to });
+/** Some journal entry is still unsure (written while your mind was bad). */
+export const unsure = (): Cond => ({ t: 'unsure' });
 export const discover = (loc: string): Effect => ({ t: 'discover', loc });
 export const unlock = (k: Feature): Effect => ({ t: 'unlock', k });
 export const say = (text: string): Effect => ({ t: 'log', text });

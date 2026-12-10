@@ -10,6 +10,7 @@ import { LOOT } from '../src/content/loot';
 import { PART_REPAIRS, RECIPE, RECIPES } from '../src/content/recipes';
 import { UPGRADE, UPGRADES } from '../src/content/upgrades';
 import type { Choice, Ing, Scene } from '../src/engine/types';
+import { ERROR_RULES, runRules } from './rules';
 
 const errors: string[] = [];
 const warns: string[] = [];
@@ -59,8 +60,6 @@ function checkScene(sc: Scene, ctx: 'enc' | 'loc' | 'npc' | 'hub'): void {
     }
     if (c.outcomes && !c.outcomes.length) err(`${w}: empty outcomes`);
     if (c.outcomes && c.outcomes.every((o) => o.if?.length)) warn(`${w}: every outcome is conditional`);
-    const len = (t: any): number => (typeof t === 'string' ? t.split(/\s+/).length : 0);
-    if (len(c.text) > 60) warn(`${w}: text is ${len(c.text)} words`);
   });
   if (!sc.choices.length) err(`${sc.id}: scene has no choices`);
 }
@@ -173,11 +172,20 @@ for (const e of Object.keys(ENDING)) { let found = false; const f = (o: any): vo
   });
 }
 
+// the content rules (tools/rules.ts): errors for the rules that are enforced, warnings for the rest
+const byRule: Record<string, number> = {};
+for (const f of runRules()) {
+  byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
+  if (ERROR_RULES.has(f.rule)) err(`[${f.rule}] ${f.msg}`); else warn(`[${f.rule}] ${f.msg}`);
+}
+const only = process.argv.find((a) => a.startsWith('--rule='))?.slice(7);
+
 console.log(`items ${ITEMS.length} (unique ${ITEMS.filter((x) => x.unique).length}) · recipes ${RECIPES.length} · upgrades ${UPGRADES.length} · locations ${LOCATIONS.length} · scenes ${Object.keys(SCENES).length} · encounters ${ENCOUNTERS.length} · npcs ${NPCS.length} · journal ${Object.keys(JOURNAL).length} · links ${JLINKS.length}`);
 const byTrig: Record<string, number> = {};
 for (const e of ENCOUNTERS) byTrig[e.trig] = (byTrig[e.trig] ?? 0) + 1;
 console.log('encounters by trigger:', JSON.stringify(byTrig));
-if (process.argv.includes('--warn')) for (const w of warns) console.log('warn  ' + w);
-for (const e of errors) console.log('ERROR ' + e);
+if (process.argv.includes('--warn') || only) for (const w of warns) if (!only || w.startsWith(`[${only}]`)) console.log('warn  ' + w);
+for (const e of errors) if (!only || e.startsWith(`[${only}]`)) console.log('ERROR ' + e);
+if (Object.keys(byRule).length) console.log('rules:', Object.entries(byRule).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} ${n}`).join(' · '));
 console.log(`${errors.length} errors, ${warns.length} warnings`);
 process.exit(errors.length ? 1 : 0);

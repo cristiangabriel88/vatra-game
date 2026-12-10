@@ -10,8 +10,9 @@ import type { GameState, Ing, ItemDef, Job, Part, Recipe, Slot, Stack } from '..
 import * as game from '../game';
 import { canPay, comfort, defence, displaySlots, hasTools, ingHave, ingName } from '../systems/cabin';
 import * as inv from '../systems/inv';
-import { buyPrice, nameOf, npcOf, sellPrice, shortOf, stockOf } from '../systems/npc';
-import { talkId } from '../systems/scenes';
+import { isGuest } from '../engine/cond';
+import { beginTalk, buyPrice, isHere, nameOf, npcOf, sellPrice, shortOf, stockOf } from '../systems/npc';
+import { defenceFactor, talkId } from '../systems/scenes';
 import { depart, knownLocations, routeMinutes, routesOf } from '../systems/travel';
 import { $, G, act, h, hooks, onRender, render, showTitle, stir, toast } from './core';
 import { openSheet } from './shell';
@@ -96,7 +97,7 @@ function pack(s: GameState): (HTMLElement | null)[] {
     const go = (fn: () => void): (() => void) => () => act(fn);
     out.push(h('div', { class: 'detail' }, h('h3', null, d.name), h('p', null, d.desc), h('div', { class: 'meta' }, meta.join(' · ')),
       h('div', { class: 'btns' },
-        d.food ? b(d.food.water && !d.food.food ? 'Drink' : 'Eat', go(() => game.eat(s, d.id))) : null,
+        d.food ? b({ eat: 'Eat', drink: 'Drink', smoke: 'Smoke' }[game.verbOf(d.id)], go(() => game.eat(s, d.id))) : null,
         d.med && !d.food ? b('Use', go(() => game.useMed(s, d.id))) : null,
         d.read || d.teaches || d.tags?.includes('book') ? b('Read', go(() => game.readItem(s, d.id))) : null,
         d.use ? b(d.use.label, () => { G.sheet = null; act(() => game.useItem(s, d.id)); }, !s.scene, s.scene ? 'Not in the middle of this.' : '') : null,
@@ -145,7 +146,10 @@ const AREAS: Record<string, string> = { hearth: 'fireplace', room: 'room', kitch
 function cabin(s: GameState): (HTMLElement | null)[] {
   const out: (HTMLElement | null)[] = [];
   const cf = comfort(s), df = defence(s);
-  out.push(h('p', { class: 'note' }, `The room is ${cf < 4 ? 'bare' : cf < 10 ? 'plain' : cf < 18 ? 'homely' : cf < 28 ? 'comfortable' : 'a home'}. Against what is outside it is ${df < 3 ? 'open' : df < 7 ? 'latched' : df < 12 ? 'secured' : 'well defended'}.`));
+  const safer = Math.round((1 - defenceFactor(s)) * 100);
+  const marks = (s.cabin.marks ?? []).length;
+  out.push(h('p', { class: 'note' }, `The room is ${cf < 4 ? 'bare' : cf < 10 ? 'plain' : cf < 18 ? 'homely' : cf < 28 ? 'comfortable' : 'a home'}${marks ? ', though it needs cleaning up' : ''}. A warm, comfortable room steadies your mind faster.`));
+  out.push(h('p', { class: 'note' }, `Against what is outside it is ${df < 3 ? 'open' : df < 7 ? 'latched' : df < 12 ? 'secured' : 'well defended'}${safer > 0 ? `: what comes in the night is ${safer}% less likely to do harm` : ''}. Barring the door, the ash line and a lit lamp count only on the night you do them.`));
   out.push(sec('fabric of the house'));
   for (const p of PARTS) {
     const v = s.cabin.parts[p];
@@ -278,7 +282,8 @@ function journal(s: GameState): (HTMLElement | null)[] {
           const done = s.links.some((k) => k === `${a}+${c}` || k === `${c}+${a}`);
           let ok = false;
           act(() => { ok = game.linkEntries(s, a, c); });
-          linkNote = ok ? 'They join. Something follows from it.' : done ? 'You have already put these together.' : 'Nothing joins them. Not yet, or not ever.';
+          const doubt = game.unsureEntry(s, a) || game.unsureEntry(s, c);
+          linkNote = ok ? 'They join. Something follows from it.' : done ? 'You have already put these together.' : doubt ? "You wrote one of these when your head was bad. Go over it in the forester's journal before you trust it." : 'Nothing joins them. Not yet, or not ever.';
           picks = []; render();
         }, picks.length === 2),
         b('Put them down', () => { picks = []; linkNote = ''; render(); }))));
@@ -287,7 +292,7 @@ function journal(s: GameState): (HTMLElement | null)[] {
   for (const j of rows) {
     const e = JOURNAL[j.id];
     out.push(h('div', { class: `jentry ${j.unsure ? 'unsure' : ''} ${picks.includes(j.id) ? 'sel' : ''}`, onclick: () => { linkNote = ''; picks = picks.includes(j.id) ? picks.filter((p) => p !== j.id) : [...picks, j.id].slice(-2); render(); } },
-      h('b', null, e.title), h('span', { class: 'n', style: 'color:var(--faint);font-size:.8em' }, `  day ${j.day}`), h('p', null, e.text)));
+      h('b', null, e.title), h('span', { class: 'n', style: 'color:var(--faint);font-size:.8em' }, `  day ${j.day}${j.unsure ? ' · unsure' : ''}`), h('p', null, e.text)));
   }
   return out;
 }
@@ -300,12 +305,7 @@ const mood = (bond: number): string => (bond < -20 ? 'cold toward you' : bond < 
 function people(s: GameState): (HTMLElement | null)[] {
   const out: (HTMLElement | null)[] = [];
   const day = dayOf(s);
-  const here = (id: string): boolean => {
-    const n = s.npcs[id];
-    if (s.talk === id) return true;
-    if (s.where.at === 'cabin') return n.status === 'home' || (n.status === 'met' && s.vars[`guest:${id}`] === day);
-    return s.companion === id;
-  };
+  const here = (id: string): boolean => isHere(s, id);
   const ids = NPCS.map((d) => d.id).filter((id) => s.npcs[id] && s.npcs[id].status !== 'unknown');
   const order = (id: string): number => (here(id) ? 0 : s.npcs[id].status === 'home' ? 1 : s.npcs[id].status === 'met' ? 2 : 3);
   ids.sort((a, c) => order(a) - order(c));
@@ -313,7 +313,7 @@ function people(s: GameState): (HTMLElement | null)[] {
   for (const id of ids) {
     const n = npcOf(s, id), d = NPC[id];
     const present = here(id);
-    const state = n.status === 'dead' ? 'dead' : n.status === 'gone' ? 'gone' : s.companion === id ? 'walking with you' : n.status === 'home' ? `lives here · day ${Math.max(1, day - n.since + 1)}` : present ? 'at your fire' : 'met';
+    const state = n.status === 'dead' ? 'dead' : n.status === 'gone' ? 'gone' : s.companion === id ? 'walking with you' : n.status === 'home' ? `lives here · day ${Math.max(1, day - n.since + 1)}` : isGuest(s, id) ? 'staying the night' : present ? 'at your fire' : 'met';
     const el = h('div', { class: 'person', style: n.status === 'dead' || n.status === 'gone' ? 'opacity:.5' : '' },
       h('h3', null, nameOf(s, id), h('small', null, state)),
       h('p', null, `${d.role}. ${d.desc}`),
@@ -321,7 +321,7 @@ function people(s: GameState): (HTMLElement | null)[] {
       n.mem.length ? h('ul', null, ...n.mem.slice(-5).map((m) => h('li', null, m))) : null);
     if (present && n.status !== 'dead') {
       el.append(h('div', { class: 'btns' },
-        s.talk !== id ? b('Talk', () => { G.sheet = null; act(() => { s.talk = id; s.scene = talkId(id); feed(s, nameOf(s, id), 'h'); }); }, !s.scene) : null,
+        s.talk !== id ? b('Talk', () => { G.sheet = null; act(() => { beginTalk(s, id); s.scene = talkId(id); }); }, !s.scene) : null,
         b(giftFor === id ? 'Never mind' : 'Give something…', () => { giftFor = giftFor === id ? null : id; render(); }),
         n.status === 'home' && s.where.at === 'cabin' ? b(s.companion === id ? 'Ask to stay behind' : 'Ask along on the next walk', () => act(() => game.askAlong(s, s.companion === id ? null : id))) : null));
       if (giftFor === id) {
@@ -375,7 +375,7 @@ function slider(label: string, get: () => number, set: (v: number) => void): HTM
   return h('label', { class: 'opt' }, label, input);
 }
 const mixSlider = (label: string, key: 'ambience' | 'music' | 'effects'): HTMLElement => slider(label, () => G.settings[key], (v) => { G.settings[key] = v; });
-const SOUND_LABEL: Record<store.SoundId, string> = { fire: 'Fire in the hearth', rainRoof: 'Rain on the roof', rainForest: 'Rain in the wood', creak: 'Floorboards', walk: 'Footsteps in the wood' };
+const SOUND_LABEL: Record<store.SoundId, string> = { fire: 'Fire in the hearth', rainRoof: 'Rain on the roof', rainForest: 'Rain in the wood', forestDay: 'The wood by day', forestNight: 'The wood at night', crickets: 'Crickets', creak: 'Floorboards', walk: 'Footsteps in the wood', knock: 'Knocking', howl: 'Howling', door: 'The door' };
 const toggle = (label: string, on: boolean, fn: () => void): HTMLElement => h('label', { class: 'opt' }, label, h('span', { class: 'btns', style: 'margin:0' }, b(on ? 'on' : 'off', fn)));
 
 function menu(s: GameState): (HTMLElement | null)[] {

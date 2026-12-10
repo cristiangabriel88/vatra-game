@@ -4,10 +4,10 @@ import { ITEM } from '../content/items';
 import { LOOT } from '../content/loot';
 import { UPGRADE } from '../content/upgrades';
 import { add, remove, removeTag, wearTag } from '../systems/inv';
-import { bondAdd, remember, restock, setNpc } from '../systems/npc';
-import { addAilment, advance, cureAilment, setMark, setWeather } from '../systems/world';
+import { beginTalk, bondAdd, remember, restock, setNpc } from '../systems/npc';
+import { addAilment, advance, cureAilment, forecast, planNext, setMark, setWeather } from '../systems/world';
 import { emit } from './bus';
-import { clamp, dayOf, feed, pickW, rint } from './state';
+import { clamp, dayOf, feed, hourOf, pickW, rint } from './state';
 import type { Effect, Feature, GameState } from './types';
 
 export function unlockFeature(s: GameState, k: Feature): void {
@@ -77,18 +77,35 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
         if (e.k === 'health' && e.d < 0) unlockFeature(s, 'health');
         break;
       case 'flag':
-        if (e.k === 'ash_line_laid' && !e.v) s.cabin.ashLine = false;
-        if (e.k === 'door_barred' && !e.v) s.cabin.barred = false;
-        if (e.k === 'window_lamp_lit' && !e.v) s.cabin.windowLamp = false; if (e.v) s.flags[e.k] = true; else delete s.flags[e.k]; break;
+        // three flags mirror the cabin's own state, both ways
+        if (e.k === 'ash_line_laid') s.cabin.ashLine = e.v;
+        if (e.k === 'door_barred') s.cabin.barred = e.v;
+        if (e.k === 'window_lamp_lit') s.cabin.windowLamp = e.v;
+        if (e.v) s.flags[e.k] = true; else delete s.flags[e.k];
+        break;
       case 'var': s.vars[e.k] = (s.vars[e.k] ?? 0) + e.d; break;
       case 'setvar': s.vars[e.k] = e.v; break;
       case 'time': advance(s, e.min, s.where.at === 'cabin' ? 'idle' : 'travel'); break;
       case 'injury': addAilment(s, e.id); break;
       case 'cure': if (cureAilment(s, e.id)) feed(s, 'It eases.', 'good'); break;
       case 'bond': bondAdd(s, e.id, e.d); break;
-      case 'npc': setNpc(s, e.id, e.to); break;
+      case 'npc':
+        if (e.to === 'guest') {
+          setNpc(s, e.id, 'meet');
+          if (s.npcs[e.id]?.status === 'met') s.vars[`stay:${e.id}`] = dayOf(s) + (e.days ?? 1);
+        } else setNpc(s, e.id, e.to);
+        break;
+      case 'stamp': s.vars[e.k] = dayOf(s); break;
+      case 'sleepOn': if ((s.sleepDebt ?? 0) > 0 && s.flags['woke']) s.vars['sleep_on'] = Math.round(e.rate * 100); break;
+      case 'waitUntil': {
+        // awake until the next e.h o'clock (any sleep still planned shrinks by the same time)
+        let d = e.h - hourOf(s);
+        if (d <= 0) d += 24;
+        advance(s, Math.round(d * 60), s.where.at === 'cabin' ? 'idle' : 'travel');
+        break;
+      }
       case 'remember': remember(s, e.id, e.text); break;
-      case 'talk': setNpc(s, e.id, 'meet'); s.talk = e.id; if (s.where.at === 'cabin') s.vars[`guest:${e.id}`] = dayOf(s); break;
+      case 'talk': beginTalk(s, e.id); break;
       case 'trade': setNpc(s, e.id, 'meet'); if (!s.vars[`restock:${e.id}`] || dayOf(s) - s.vars[`restock:${e.id}`] >= 5) { restock(s, e.id); s.vars[`restock:${e.id}`] = dayOf(s); } s.trade = e.id; break;
       case 'journal': addJournal(s, e.id); break;
       case 'forget': {
@@ -97,10 +114,28 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
           const j = facts[rint(s, 0, facts.length - 1)];
           s.journal.splice(s.journal.indexOf(j), 1);
           s.vars['forgotten'] = (s.vars['forgotten'] ?? 0) + 1;
+          s.flags[`forgot:${j.id}`] = true;
           feed(s, 'There is a gap in your journal where a page used to be. You cannot think what was on it.', 'bad');
         }
         break;
       }
+      case 'unforget': {
+        const k = Object.keys(s.flags).filter((f) => f.startsWith('forgot:')).pop();
+        if (!k) break;
+        delete s.flags[k];
+        s.vars['forgotten'] = Math.max(0, (s.vars['forgotten'] ?? 1) - 1);
+        addJournal(s, k.slice(7));
+        feed(s, 'The page is back in your journal, in your own hand. You remember writing it.', 'good');
+        break;
+      }
+      case 'forecast': feed(s, forecast(s), 'q'); break;
+      case 'confirm': {
+        const n = s.journal.filter((j) => j.unsure).length;
+        for (const j of s.journal) delete j.unsure;
+        if (n) feed(s, n === 1 ? 'One entry you wrote when your head was bad is clear to you now. You can trust it.' : `${n} entries you wrote when your head was bad are clear to you now. You can trust them.`, 'good');
+        break;
+      }
+      case 'nextWx': planNext(s, e.to); break;
       case 'discover': discover(s, e.loc); break;
       case 'unlock': unlockFeature(s, e.k); break;
       case 'log': feed(s, e.text); break;
@@ -113,7 +148,7 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
       case 'wear': { const msg = wearTag(s, e.tag, e.d); if (msg) feed(s, msg, 'bad'); break; }
       case 'schedule': s.sched.push({ id: e.id, day: dayOf(s) + e.days }); break;
       case 'ending': s.ended = e.id; if (!s.endings.includes(e.id)) s.endings.push(e.id); emit({ type: 'ending', id: e.id }); break;
-      case 'die': s.flags['dead'] = true; s.vars['death_cause'] = 0; emit({ type: 'death', cause: e.cause }); break;
+      case 'die': s.flags['dead'] = true; emit({ type: 'death', cause: e.cause }); break;
       case 'sound': emit({ type: 'sound', id: e.id }); break;
       case 'cue': emit({ type: 'cue', id: e.id }); break;
       case 'learn':

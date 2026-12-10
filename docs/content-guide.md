@@ -12,7 +12,8 @@ Read first: `src/engine/types.ts`, `src/engine/dsl.ts`, `src/content/items.ts` (
 - **Customs.** (1) Nine hearth-houses ring the valley; their fires were never allowed to die. (2) Never say a person's name outdoors after dark. (3) Three knocks before dawn: never open on the third. (4) A line of ash across thresholds. (5) A bell with no clapper rung at dusk. (6) Salt on the sill for neighbours you do not see.
 - **Station Ecou.** A state acoustic research station that drilled a listening shaft and played the forest's own recordings back down it (Reel 9). The mundane human cause, if there is one.
 - **The cabin** is the ninth hearth-house. Its locked basement holds the ninth hearthstone.
-- **The player** woke in the cabin with no memory of arriving. Truth, discovered late: they lived in the village, walked into the forest during the Hush, and are the only one who came back. Never state this outright before the player has earned it.
+- **The player** woke in the cabin with no memory of arriving. Truth, discovered late: they lived in the village, walked into the forest during the Hush, and are the only one who came back. Never state this outright before the player has earned it. The player does not know their own name: when someone asks, the player cannot answer.
+- **The cabin's rooms.** One room: a stone fireplace (never a stove), a bed, a bench, a table, a shelf, a window, the door. A hatch in the floor leads down to the basement (there is no stair). Outside: the woodpile, a lean-to, the clearing, the path. These exist only once built (upgrades), so a line that mentions one needs the upgrade condition (`up(id)`): the well, the chopping block, the thorn fence, shutters, the fitted door bar (without it the door is wedged with a plank), the herb beam, fire irons, a second bunk, the sleeping loft, the window lamp bracket. Blankets, a kettle, a pan, a broom are items: check them with `has()` before a line uses them.
 - **Creatures** (rare; heard and inferred far more than seen):
   - *Pale Stag*: watches from the treeline; will not approach a lit window. Second set of antlers behind it sometimes.
   - *Knockers*: three knocks before dawn. Polite. Take small things and sometimes return them.
@@ -24,45 +25,114 @@ Read first: `src/engine/types.ts`, `src/engine/dsl.ts`, `src/content/items.ts` (
 
 ## Tone and style
 
-- Second person, present tense. Short. **Each text under 45 words**, usually under 30. Two or three sentences.
-- Concrete nouns, senses, smell and sound. No gore. No jump scares. No zombies. Dread through what is slightly off.
-- Never explain the supernatural. Let the player wonder. Some things are just a fox.
-- Quiet, warm and beautiful moments matter as much as fear. At least a third of events should be gentle or neutral.
-- Speech in double quotes. `*asterisks*` render as italics; use sparingly.
-- British spelling. No emoji. No exclamation marks unless someone is shouting.
-- **Never use em dashes**, anywhere in the project (text, code, comments, docs). Use a comma, colon or full stop; speech that breaks off ends in an ellipsis: "Keep it..." `npm run validate` fails on any em dash.
-- Low-mind variants: a `Text` may be an array `[{ if: [lowMind()], t: '...' }, { t: 'default' }]`. First match wins; the last entry should have no `if`.
-- Death (`die('cause')`) only as a possible outcome of a choice marked `risk: 'desperate'`, never otherwise.
+Plain, with some mood. The reader should never have to decode a sentence.
+
+1. **Say what is there and what happens.** Concrete sights, sounds, smells and textures are welcome. No abstract metaphors or similes that do not describe something physical ("the world is being put away", "it feels borrowed", "like a man saving each step for later"). Weather, fire and houses do not think, want, sulk or wait.
+2. **After a quoted line, state the action plainly, and the feeling or intent when it matters.** `He looks away and starts filling his pipe. He is not telling you the truth.` Never make the player decode a gesture ("something in her face eases" becomes "She is relieved").
+3. **Every sentence is literally true in the scene:** where you are, what you hold, what time it is, what the weather is, who is present. Use conditions (below) for anything that is not always true.
+4. **Labels say exactly what you do:** "Sharpen the knife", not "Do the blade properly". A label that makes someone move in says so: "Ask her to live here".
+5. **Dialogue flows.** Each line answers or follows the one before. People greet you, hesitate, ask things back, change the subject, refuse. They talk like people, not like narrators.
+6. **Character `desc`:** age, look, manner, in literal terms. "A woman of about fifty in a grey nurse's coat. Short, quick, tired."
+7. **Dawn events start in bed, just woken;** the first choice gets you up. **Night events** read correctly whether you were woken (`woke()`) or sitting up (`awake()`).
+8. **Short.** Second person, present tense. Each text under 45 words, usually under 30. Split a longer moment into steps.
+9. Never explain the supernatural. Let the player wonder. Some things are just a fox. Quiet, warm moments matter as much as fear: at least a third of events should be gentle or neutral. No gore, no jump scares.
+10. Speech in double quotes. `*asterisks*` render as italics; use sparingly. British spelling. No emoji. No exclamation marks unless someone is shouting.
+11. **Never use em dashes**, anywhere in the project (text, code, comments, docs). Use a comma, colon or full stop; speech that breaks off ends in an ellipsis: "Keep it..." `npm run validate` fails on any em dash.
+12. Avoid these habits (the validator lists them): "held breath", "nothing in particular", "going about its business", "a kind of", "the way a ...", "like a man who ...", "somehow", "you find you", "something in her face", "he looks at his hands".
+
+**Reference rewrite.**
+- Before: "An hour with nothing owed to it. The stone is on the table, the light is fair, and every edge you own could be better than it is."
+- After: "The light is good and the whetstone is on the table. Your knife has gone dull." / `> Sharpen the knife` / "You wet the stone and work the edge in small circles, then long strokes. When you stop, it shaves the hair off your wrist."
+
+**More before and after.**
+- "Snow is falling. The world is being put away." becomes "Snow is falling, thick and quiet."
+- "Fog. The woodshed is a rumour." becomes "Fog. You can't see the woodshed from the door."
+- "An ordinary hunger, going about its business." becomes "A fox, hunting mice along the woodpile."
+- "He busies himself with his pipe and lets it take a long time." becomes "He fills his pipe slowly so he doesn't have to look at you. He isn't telling you everything."
+- "He scuffs nothing." becomes "He drags his boot along the doorstep where the line would be."
+
+Low-mind variants: a `Text` may be an array `[{ if: [lowMind()], t: '...' }, { t: 'default' }]`. First match wins; the last entry should have no `if`.
+
+Death (`die('cause')`) only as a possible outcome of a choice marked `risk: 'desperate'`, never otherwise.
 
 ## Mechanics you can rely on
 
 - **Stats** are 0..100, higher is better: `food`, `water`, `warmth`, `rest`, `mind`, `health`. Typical deltas: mind ±2..12, health −4..−20, warmth ±4..15, rest ±5..15, food/water ±5..30.
 - **Tension** (`tense(d)`) −20..+20. Frightening events raise it, comfort lowers it.
-- **Time.** `time` on a choice is minutes. Searching a room 20–40, a hard job 60–120.
-- **Phases:** dawn 05–07, morning 07–12, afternoon 12–17, dusk 17–19, evening 19–23, night 23–05.
-- **Seasons:** `autumn` (days 1–12), `firstsnow` (13–24), `winter` (25+).
-- **Weather:** clear overcast drizzle rain downpour storm mist fog wind gale frost snow blizzard mild still.
-- **Items:** `give(id,n)`, `take(id,n)`, `takeTag(tag,n)`, `loot(table)`. Use only ids in `items.ts` and tables in `loot.ts`.
-- **Tool checks** use tags: `hasTag('blade')`, `'chop'`, `'pry'`, `'saw'`, `'dig'`, `'hammer'`, `'light'`, `'rope'`, `'cordage'`, `'lockpick'`, `'cut_metal'`, `'firestarter'`, `'bluelight'`, `'gun'`, `'salt'`, `'log'`. `wearTool(tag)` wears the tool after use.
+- **Time.** `time` on a choice is minutes, and it must match the words: "an hour" is 60. Searching a room 20–40, a hard job 60–120.
+- **Phases:** dawn 05–07, morning 07–12, afternoon 12–17, dusk 17–19, evening 19–23, night 23–05. `hour(from, to)` tests the clock hour in [from, to), wrapping past midnight (`hour(23, 5)`); use it for exact times ("just after three": `hour(3, 4)`).
+- **Seasons:** `autumn` (days 1–12), `firstsnow` (13–24), `winter` (25–44), `thaw` (from the dawn of day 45, or the dawn after you choose to go on after an ending).
+- **Weather:** clear overcast drizzle rain downpour storm mist fog wind gale frost snow blizzard mild still. A line that mentions snow, rain, fog, frost, wind or wet ground needs `wx(...)` or `season(...)` in scope.
+- **Items:** `give(id,n)`, `take(id,n)`, `takeTag(tag,n)`, `loot(table)`. Use only ids in `items.ts` and tables in `loot.ts`. What the text says you get, you get; what it says you use, is used.
+- **Tool checks** use tags: `hasTag('blade')`, `'chop'`, `'pry'`, `'saw'`, `'dig'`, `'hammer'`, `'light'`, `'rope'`, `'cordage'`, `'lockpick'`, `'cut_metal'`, `'firestarter'`, `'bluelight'`, `'gun'`, `'salt'`, `'log'`. `wearTool(tag)` wears the tool after use. `worn(tag)`: the best tool with that tag is below good condition (sharpening and repair services need it). `armed(n)`: you carry something with weapon value n or more (stand-offs).
 - **Injuries/illness:** `hurt(id)` with ids from `ailments.ts` (works for both).
-- **Flags** are booleans (`set`, `unset`, `flag`, `noflag`); **vars** are numbers (`inc`, `setv`, `v`). Prefix your own with your file name: `tower_chest_open`.
-- **`once: true`** on a choice hides it after it has been picked. Use for loot, discoveries, one-time talk.
-- **`needs`** shows the choice greyed out with `hint` when unmet; **`if`** hides it entirely.
-- **Risk.** Any choice that can hurt must carry `risk` and use weighted `outcomes`. Use `mods` so preparation matters: `mods: [{ if: [hasTag('light')], mul: 2 }]` on the good outcome. Rough odds of a bad result: uncertain ≈ 25%, risky ≈ 45%, desperate ≈ 65%.
+- **Flags** are booleans (`set`, `unset`, `flag`, `noflag`); **vars** are numbers (`inc`, `setv`, `v`). Prefix your own with your file name: `tower_chest_open`. **Every flag you set must be read somewhere** (a later line, a condition, another person's reaction), and every flag you read must be set somewhere: the validator checks both.
+- **Days:** `stamp(k)` stores today in var k; `since(k, op, days)` tests the days since (never stamped counts as very long ago). Use them for "come back tomorrow" and "he won't talk about it for two days".
+- **Choices.**
+  - `if` hides a choice entirely; `needs` shows it greyed out with `hint` when unmet.
+  - **No answer twice.** A choice whose answer the player has already read is not offered again, until its answer would be different (a `Text` variant whose condition now holds). This applies to every talk topic, and elsewhere to choices that change nothing (no `fx`, no `time`, no `goto`, no `outcomes`). So a topic with three trust-tier variants comes back exactly when trust reaches the next tier.
+  - `once: true` hides a choice after it is picked, for good. Use it for loot, discoveries, one-time events.
+  - `daily: true` hides it until the next dawn (rests, shared meals, a ritual).
+  - `repeat: true` keeps it offered even after its answer was heard (services: treatment, sharpening, trade, a meal you pay for). A repeat choice must cost something (time, `needs`, a `take`, or a condition such as an injury) and carry `again`: a short text used from the second time on.
+  - `id: 'short_key'` names a choice. `once` and `daily` remember a choice by its id, else by its label. In a talk, `said(npc, id)` is true once the topic with that id has been picked: use it to open the next layer. Give an id to every topic another choice depends on.
+  - `was: 'old label'`: when you reword the label of a `once` choice that gives something, put the old label here so old saves remember it was taken.
+- **Risk.** Any choice that can hurt must carry `risk` and use weighted `outcomes`. Use `mods` so preparation matters: `mods: [{ if: [hasTag('light')], mul: 2 }]` on the good outcome. Rough odds of a bad result: uncertain ≈ 25%, risky ≈ 45%, desperate ≈ 65%. At the cabin, in night events, a well-defended cabin (bar, ash line, lit window lamp, defence upgrades) lowers the odds of the harmful outcomes on its own; `defence(op, n)` lets a text react to it.
 - **Journal.** `note('id')` adds an entry. Define your entries in your file's `journal` export; ids prefixed with your file name. Entries are 1–2 sentences, written as the player's own note. Tabs: fact, question, place, person, object.
 - **Scene ids are global.** Prefix with your file name: `tower.base`, `ilinca.asks_medicine`.
-- **goto.** A scene id, or `'end'` (close the scene), or `'leave'` (locations only: begin the walk home).
+- **goto.** A scene id, or `'end'` (close the scene; in a person's scenes, close the conversation), or `'leave'` (locations only: begin the walk home).
   - In an **encounter**, a choice with no `goto` ends the encounter after its text.
   - In a **location**, a choice with no `goto` returns to the same node. Every location node needs a way onward or back, and the start node needs a `goto: 'leave'` choice.
-- **NPC status** conds: `npc(id,'unknown'|'met'|'home'|'gone'|'dead'|'alive'|'known'|'away')`. `alive` = not dead. `known` = ever met. `away` = alive and not living at the cabin.
-- **NPC effects:** `npcTo(id,'meet'|'join'|'leave'|'die')`, `bondUp(id,d)` (bond is −100..100; ±3 small, ±10 large), `remember(id,'short line')` (shown in their memory list), `talk(id)` opens their conversation screen, `trade(id)` opens barter.
+  - In a **conversation**, a topic with no `goto` returns to the topic list; a topic with `goto` opens one of the person's own scenes, and a choice there with no `goto` comes back to the topic list.
+- **NPC status** conds: `npc(id,'unknown'|'met'|'home'|'gone'|'dead'|'alive'|'known'|'away'|'guest')`. `alive` = not dead. `known` = ever met. `away` = alive and not living at the cabin. `guest` = staying at the cabin for now without living there.
+- **NPC effects:** `npcTo(id,'meet'|'guest'|'join'|'leave'|'die')`, `bondUp(id,d)` (bond is −100..100; ±3 small, ±10 large), `remember(id,'short line')` (shown in their memory list), `talk(id)` opens their conversation screen, `trade(id)` opens barter.
+  - `npcTo(id, 'guest', days = 1)`: they stay at the cabin for that many nights, eat from the stores at dawn, can be talked to there, and do no work. The stay ends on its own. Use it for "stay tonight".
+  - `npcTo(id, 'join')` makes them live at the cabin. Only on a choice whose label says so, and only with `roomFor()` in its `if` or `needs` (beds: two, one more with the second bunk, two more with the sleeping loft).
+- **Sleep and the night.** `woke()` / `awake()` tell a night or dawn event whether the player was asleep when it began. `sleepOn(rate = 1)`: when the scene closes, the player goes back to sleep until they would have woken (rest at `rate`; "lie still until light" is `sleepOn(0.5)`); it does nothing if they were awake. `waitUntil(h)`: time passes awake until the next h o'clock ("watch until light" is `waitUntil(6)`).
 - **Visual and sound cues:** `cue(id)` ids: `flash` (lightning), `figure` (a still shape at the treeline), `eyes`, `stag`, `knock` (door shudder), `moths`, `shadow`, `bluefire`, `lightfar` (a distant light), `shake`. `snd(id)` ids: `knock3`, `creak`, `bell`, `thunder`, `owl`, `wolf`, `static`, `voice`, `musicbox`, `whistle`, `steps`, `drip`, `crack`, `birds`, `silence`, `train`, `breath`, `scratch`.
+- **On display:** `shelf(id)` is true when the item has a place in the cabin (put there by the player, or a resident's keepsake). `has(id)` counts what you carry, and at the cabin what is stored there too; it does not see the shelf.
+- **Food items** say how they are taken and what one portion is: `food: { verb: 'smoke', unit: 'a cigarette', ... }`. The verb defaults to drink for the drink category, else eat; the unit defaults to "the <name>". Smoking needs a lit fire or a match or lighter.
+- **On the road:** `leg('out' | 'home' | 'any', ...places)`: travelling out, or on the way back home, optionally toward these places. "Smoke from your own chimney" happens only with `leg('home')`.
+
+## When encounters happen
+
+- `cabin`: while awake at the cabin, between 05:00 and 23:00. If the light matters (sun, a view of the clearing, the treeline), add `phase(...)`.
+- `night`: between 23:00 and 05:00, either waking the player (`woke()`) or while they sit up (`awake()`). Write both.
+- `dawn`: on waking, after a night's sleep that crossed dawn. The player is in bed. A dawn event marked `awake: true` may also come to someone who stayed up (06:00 to 09:00); write it for both.
+- `travel` on a route leg (`route: ['water']` etc.; route tags: `forest`, `deep`, `water`, `ridge`, `rail`, `road`, `village`, `marsh`); `forage` when foraging near the cabin; `radio` when the radio is wound.
+- `manual`: only opened by `goto` from another scene.
+- **Follow-ups.** `later('encounter_id', days)` queues a follow-up. The target gets the trigger of the moment it belongs to (a knock at night is `night`; something two bends above the sawmill is `travel` with `route`), and `w: 0` so it never comes at random. It plays the first time its trigger fires on or after that day with its `when` true; if that does not happen within `expire` days (default 6), it is dropped.
+
+Encounter fields: `trig`, `cat`, `beats` (which pacing beats it suits), `w` (1–10; rare things 1–2), `cd` days before repeating (default 6), `once`, `when`, `awake` (dawn only), `expire` (follow-ups).
+
+## People
+
+Twelve people, each in `src/content/npcs/<id>.ts`. Every one follows this template.
+
+- **`desc`** in literal terms (age, look, manner).
+- **First encounter.** A short tense scene (3 to 6 steps) before any menu: they size you up, you size them up, something is at stake (a door, a rifle, a lie, a wound), and it can go wrong. It ends with the talk screen opening (`talk(id)`), or with them sending you away.
+- **`greet`.** The first line of every conversation, a `Text` chosen by state. It must have a first-meeting line (`firstTalk(id)`) and a default. Good variants: trust tier, place, time of day, days since you last talked (`lastTalk(id, '>=', 4)`), things that just happened (you came back hurt, you found their house, it is snowing).
+- **Layer 1** (first talks): 2 to 4 topics only. People ask things back. You cannot give your name because you do not remember it; every person reacts in their own way.
+- **Layer 2** opens through `said(id, topic)` chains and trust (`bond(id, '>=', n)`): their life, their view of the Hush, what they teach (recipes, customs).
+- **Layer 3: secrets open by trust or proof.** The first ask gets a dodge. A follow-up scene offers "Press him" and "Let it go". Pressing works with enough trust, or when you carry the right proof item (`has('glass_eye')`) or know the right fact (a journal flag). Without either, pressing costs trust (`bondUp(id, -4)`), stamps a cooldown (`stamp('bogdan_shut')`), and the topic stays closed for two days (`since('bogdan_shut', '>=', 2)`).
+- **Services** (treatment, sharpening, trade, a shared meal, music) are `repeat` (with a cost and an `again` text) or `daily`.
+- **Small talk.** One "How are you" style topic with 6 to 10 state variants (weather, food stores, your injury, last night, a newcomer, their goal). Thanks to the no-answer-twice rule it only shows when it has something new to say.
+- **Moving in** is always its own conversation with three plain answers: stay tonight (`npcTo(id, 'guest')`), live here (`npcTo(id, 'join')`, with `roomFor()`), not now. A guest night is followed by a morning talk where the question is asked plainly. People with no place of their own (arrivals) lead into this question when their first conversation closes, through `bye`.
+- **`bye`.** The way out of a conversation: a list `{ label, if?, text?, fx?, goto? }`, first match wins; default "Leave it there". A `goto` opens one of their scenes instead of closing (for the move-in question).
+- Goals, leaving and death keep their story facts. Every flag a person's story sets must change something later: their greeting and trust, other people's reactions, who will move in, the endings.
+
+`ilinca` nurse, first to knock · `bogdan` old forester (Moș Bogdan), found at the hunter's blind · `radu` railway signalman at the halt · `tudora` mother, arrives with her boy Matei (one NPC id; Matei appears in text) · `costin` mechanic and thief, at the sawmill · `anca` photographer at Farmhouse Dobre · `simion` priest (Father Simion) in the village church · `lia` Station Ecou technician who arrives calling herself Maria · `vasile` the pedlar, travelling trader · `dorin` wounded hunter met in the woods · `petra` teacher at the village school · `nobody` a visitor who gives no name.
+
+Location files introduce a resident person like this, and nothing more (their conversation lives in the NPC file):
+```ts
+{ label: 'Someone is here', if: [npc('radu', 'unknown')], text: '…first sight of him…', fx: [npcTo('radu', 'meet'), talk('radu')] },
+{ label: 'Speak with Radu', if: [npc('radu', 'met')], fx: [talk('radu')] },
+```
 
 ## Story contract (flags, vars and items shared between files)
 
 Flags anyone may test: `know_hearth_houses`, `know_ember`, `know_custom_names`, `know_custom_knock`, `know_custom_ash`, `know_custom_salt`, `know_hush`, `know_station`, `know_listener`, `know_walked`, `know_handwriting`, `know_photo`, `know_clapper`, `know_0309`, `saw_register`, `found_own_house`, `know_ledger`, `basement_open`, `signal_fixed`, `prints_contradict`, `got_surveyor_map`, `got_badge`, `photo_stag`, `answered_voice`, `named_outdoors`.
 Hearth flags: `hearth_tower`, `hearth_weir`, `hearth_cemetery`, `hearth_farm`, `hearth_village`, `hearth_halt`, `hearth_sawmill`, `hearth_shrine`. Var `hearths` counts them (0..8).
-Other vars: `knocks` (nights the knocking came), `helper` (stage of the Helper chain), `radio` (transmissions heard).
+Other vars: `knocks` (nights the knocking came), `helper` (stage of the Helper chain), `radio` (transmissions heard), `notches` (days cut in the doorframe).
 
 When teaching a custom, set its flag **and** `note()` the shared entry: `custom_names`, `custom_knock`, `custom_ash`, `custom_salt`, `nine_hearths`, `the_hush`, `the_listener`, `station_ecou`, `you_walked`, `hearth_relit` (these shared journal ids already exist; do not redefine them).
 
@@ -79,17 +149,9 @@ The first time the player sees any cold hearth-house hearth: `set('know_hearth_h
 
 **Unique items have exactly one source.** Only give a unique item if this guide assigns it to your file, and guard with `once: true`.
 
+**Proof items** (found things that open a person's secret when carried): `your_photograph`, `register_page`, `id_card`, `letter_unsent`, `clipping`, `timetable`, `print_a`, `stag_photo`, `glass_eye`, `tooth_tin`, `knocker_coin`, `antler_tine`, `wool_clapper`, `station_badge`, `station_memo`.
+
 **Endings** fire with `ending(id)`: `last_train`, `ninth_fire`, `the_walk`, `silent_bell`, `keepers_table`, `what_came_back`, `nothing_in_ash`. Only the file assigned an ending may fire it, behind a clearly final choice label.
-
-## People (ids)
-
-`ilinca` nurse, first to knock · `bogdan` old forester (Moș Bogdan), found at the hunter's blind · `radu` railway signalman at the halt · `tudora` mother, arrives with her boy Matei (one NPC id; Matei appears in text) · `costin` mechanic and thief, at the sawmill · `anca` photographer at Farmhouse Dobre · `simion` priest (Father Simion) in the village church · `lia` Station Ecou technician who arrives calling herself Maria · `vasile` the pedlar, travelling trader · `dorin` wounded hunter met in the woods · `petra` teacher at the village school · `nobody` a visitor who gives no name.
-
-Location files introduce a resident NPC like this, and nothing more (their conversation lives in the NPC file):
-```ts
-{ label: 'Someone is here', if: [npc('radu', 'unknown')], text: '…first sight of him…', fx: [npcTo('radu', 'meet'), talk('radu')] },
-{ label: 'Speak with Radu', if: [npc('radu', 'met')], fx: [talk('radu')] },
-```
 
 ## File conventions
 
@@ -98,11 +160,7 @@ Each file exports named constants exactly as assigned (the content index imports
 - Location files: `export const location: LocationDef`, optional `journal`, optional `encounters`.
 - NPC files: `export const npc: NpcDef`, optional `encounters`, `journal`.
 
-Encounter fields: `trig` (`cabin` while awake at the cabin · `night` while asleep or sitting up after 23:00 · `dawn` on waking · `travel` on a route leg · `forage` when the player forages near the cabin · `radio` when the radio is wound · `manual` only via `later()` or `goto`), `cat`, `beats` (which pacing beats it suits), `w` (1–10; rare things 1–2), `cd` days before repeating (default 6), `once`, `when`.
-Travel encounters may set `route: ['water']` etc. Route tags in use: `forest`, `deep`, `water`, `ridge`, `rail`, `road`, `village`, `marsh`.
-`later('encounter_id', days)` queues a follow-up; the target should have `w: 0` if it must never be picked at random.
-
-After writing, run `npx tsc --noEmit` from the project root and fix every error in your files. Do not edit files you were not assigned.
+After writing, run `npx tsc --noEmit`, `npm test` and `npm run validate -- --warn` from the project root, and fix every error and warning in your files. Do not edit files you were not assigned.
 
 ## Scene rules (the picture)
 

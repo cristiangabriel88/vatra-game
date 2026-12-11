@@ -7,7 +7,7 @@ import { UPGRADE, UPGRADES } from './content/upgrades';
 import { emit } from './engine/bus';
 import { residentsOf, testAll } from './engine/cond';
 import { addJournal, apply, rollLoot, unlockFeature } from './engine/fx';
-import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, rint, seasonOf } from './engine/state';
+import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, rint, seasonOf } from './engine/state';
 import type { GameState, Job, Part, Recipe, Stack, Upgrade } from './engine/types';
 import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
 import { add, feedGained, bestTool, lightSource, type Light, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
@@ -165,7 +165,8 @@ export function eat(s: GameState, id: string): void {
   const add2 = (k: keyof typeof st, v?: number): void => { if (v) st[k] = clamp(st[k] + v); };
   add2('food', f.food); add2('water', f.water); add2('mind', f.mind); add2('warmth', f.warmth); add2('rest', f.rest); add2('health', f.health);
   if (f.leaves) add(s, f.leaves, 1, { quiet: true });
-  if (d.med) useMedEffects(s, id);
+  const eased = useMedEffects(s, id); // a medicine, or a tea that treats what ails you
+  if (eased.length) line += ` ${eased.join(', ')}.`;
   const hot = d.tags?.includes('hot');
   if (hot && atCabin(s) && s.fire.heat >= 13) { line += ' It is still hot, and you feel better for it.'; st.mind = clamp(st.mind + 2); }
   feed(s, line, 'q');
@@ -408,7 +409,9 @@ export function gatherWood(s: GameState, hours = 1): void {
     if (chance(s, 0.4)) got.push([['pinecone', 'bark', 'birch_bark', 'moss', 'resin'][rint(s, 0, 4)], rint(s, 1, 3)]);
     if (countTag(s, 'chop') > 0) {
       const kind = chance(s, 0.15) ? 'oak_log' : chance(s, 0.5) ? 'birch_log' : 'pine_log';
-      got.push([wet && chance(s, 0.5) ? 'damp_log' : kind, rint(s, 4, 6) + (hasUp(s, 'chopping_block') ? 1 : 0) + (countTag(s, 'fell') > 0 ? 2 : 0)]);
+      // oak sheds the wet; birch and pine come in soaked about half the time, still birch and pine
+      const soaked = wet && kind !== 'oak_log' && chance(s, 0.5);
+      got.push([soaked ? (kind === 'pine_log' ? 'damp_pine_log' : 'damp_log') : kind, rint(s, 4, 6) + (hasUp(s, 'chopping_block') ? 1 : 0) + (countTag(s, 'fell') > 0 ? 2 : 0)]);
       const msg = wearTag(s, 'chop', 3); if (msg) feed(s, msg, 'bad');
     }
     for (const [id, n] of got) { add(s, id, n, { quiet: true }); total.set(id, (total.get(id) ?? 0) + n); }
@@ -425,10 +428,13 @@ export function gatherWood(s: GameState, hours = 1): void {
 }
 
 export function forage(s: GameState): void {
+  if (['evening', 'night'].includes(phaseOf(s))) { feed(s, 'It is too dark under the trees to find anything.', 'q'); return; }
   outdoors(s, 60);
   if (s.flags['dead']) return;
-  if (trigger(s, 'forage')) return;
-  const tab = seasonOf(s) === 'autumn' || seasonOf(s) === 'thaw' ? 'forage_autumn' : 'forage_winter';
+  // a little over half of the hours outside bring a moment of their own; the rest are spent picking
+  if (chance(s, 0.55) && trigger(s, 'forage')) return;
+  const season = seasonOf(s);
+  const tab = season === 'autumn' ? 'forage_autumn' : season === 'thaw' ? 'forage_thaw' : 'forage_winter';
   const rows = rollLoot(s, tab);
   const room = 10 - count(s, 'pine_needles');
   if (room > 0 && chance(s, 0.7)) rows.push(['pine_needles', Math.min(room, rint(s, 3, 5))]);
@@ -485,9 +491,12 @@ export function stationOk(s: GameState, r: Recipe): boolean {
 export const recipesKnown = (s: GameState): Recipe[] =>
   RECIPES.filter((r) => (!r.secret || s.recipes.includes(r.id)) && testAll(s, r.if));
 export const hasToolsFor = (s: GameState, r: Recipe): boolean => hasTools(s, r.tools);
-export const canCraft = (s: GameState, r: Recipe): boolean => stationOk(s, r) && hasTools(s, r.tools) && canPay(s, r.in);
+/** A unique thing you already hold cannot be made a second time. */
+const uniqueHeld = (s: GameState, r: Recipe): boolean => r.out.some(([o]) => ITEM[o]?.unique && count(s, o) > 0);
+export const canCraft = (s: GameState, r: Recipe): boolean => stationOk(s, r) && hasTools(s, r.tools) && canPay(s, r.in) && !uniqueHeld(s, r);
 export function maxCraft(s: GameState, r: Recipe): number {
   if (!canCraft(s, r)) return 0;
+  if (r.out.some(([o]) => ITEM[o]?.unique)) return 1;
   if (!r.in.length) return 3;
   let m = 20;
   for (const g of r.in) m = Math.min(m, Math.floor((g.id ? count(s, g.id) : countTag(s, g.tag!)) / g.n));
@@ -575,6 +584,8 @@ export function toggleAsh(s: GameState): void {
 export function toggleLamp(s: GameState): void {
   if (s.cabin.windowLamp) { s.cabin.windowLamp = false; delete s.flags['window_lamp_lit']; feed(s, hasUp(s, 'porch_lantern') ? 'You put out the window lamp and take the lantern in from the porch.' : 'You put out the window lamp.', 'q'); return; }
   if (countTag(s, 'lampfuel') + count(s, 'tallow') + count(s, 'candle_stub') < 1) { feed(s, 'Nothing to burn in it: lamp oil, animal fat or candle ends.', 'q'); return; }
+  // candle ends stand on the sill by themselves; oil and fat need a lamp to burn in
+  if (count(s, 'candle_stub') < 1 && !reach(s).some((x) => ITEM[x.id]?.tags?.includes('light') && ITEM[x.id]?.light && x.id !== 'torch')) { feed(s, 'You have oil or fat, but no lamp to burn it in.', 'q'); return; }
   s.cabin.windowLamp = true; s.flags['window_lamp_lit'] = true;
   const where = hasUp(s, 'window_lamp') ? 'You set a lamp on the bracket in the window and light it. It can be seen from the ridge.' : 'You light a lamp on the windowsill. The light falls on the snow and the path outside.';
   feed(s, hasUp(s, 'porch_lantern') ? `${where} You hang a lantern on the porch hook as well.` : where, 'q');
@@ -624,7 +635,11 @@ export function windRadio(s: GameState): void {
 // ----------------------------------------------------------------------- people
 export function giveGift(s: GameState, npc: string, id: string): void {
   if (count(s, id) < 1 || ITEM[id]?.unique) return;
-  const v = giftValue(s, npc, id);
+  // trust from gifts comes once a day per person; a second gift the same day is only thanked
+  const today = dayOf(s);
+  let v = giftValue(s, npc, id);
+  if (v > 0 && s.vars[`gift_day:${npc}`] === today) v = 0;
+  if (v > 0) s.vars[`gift_day:${npc}`] = today;
   remove(s, id, 1);
   bondAdd(s, npc, v);
   const nm = shortOf(s, npc);
@@ -652,7 +667,8 @@ export function barter(s: GameState, npc: string, giveIds: Record<string, number
   for (const [id, n] of Object.entries(giveIds)) if (count(s, id) < n) return false;
   for (const [id, n] of Object.entries(giveIds)) remove(s, id, n);
   for (const [id, n] of Object.entries(takeIds)) { add(s, id, n, { quiet: true }); stockTake(s, npc, id, n); }
-  bondAdd(s, npc, gv - tv >= 3 ? 2 : 1);
+  // a fair deal builds trust once a day; a generous one more than a fair one
+  if (s.vars[`barter_day:${npc}`] !== dayOf(s)) { s.vars[`barter_day:${npc}`] = dayOf(s); bondAdd(s, npc, gv - tv >= 3 ? 2 : 1); }
   feed(s, `You and ${shortOf(s, npc)} shake on it.`, 'q');
   feedGained(s, Object.entries(takeIds));
   return true;

@@ -180,7 +180,7 @@ export function feltTemp(s: GameState): number {
 /** How well the bed holds your own heat: the old bedstead a little, each kind of bedding more. About 0.3 to 1.5. */
 const BEDDING: Record<string, number> = { blanket: 0.35, quilt: 0.6, mattress: 0.3 };
 export function bedWarmth(s: GameState): number {
-  let b = 0.3 + (hasUp(s, 'straw_tick') ? 0.2 : 0) + (hasUp(s, 'bed_frame') ? 0.1 : 0);
+  let b = 0.3 + (hasUp(s, 'straw_tick') ? 0.4 : 0) + (hasUp(s, 'bed_frame') ? 0.1 : 0);
   // bedding in the stores or set out in the room both go on the bed
   for (const [id, v] of Object.entries(BEDDING)) b += Math.min(id === 'blanket' ? 2 : 1, count(s, id) + s.cabin.placed.filter((x) => x === id).length) * v;
   return Math.min(1.5, b);
@@ -393,7 +393,10 @@ function tickBody(s: GameState, f: number, act: Activity): void {
 
   const hurt = s.mode === 'forgiving' ? 0.7 : 1;
   // nothing wearing the body down: it mends itself, best of all asleep
-  if (st.food > 35 && st.water > 35 && st.warmth > 35 && st.rest > 0 && !s.ailments.some((a) => AILMENT[a.id]?.drain?.health)) st.health += 0.3 * f * (act === 'sleep' ? 2 : 1);
+  // an ailment that bleeds health slows the mending in proportion; a bad one (half a point an hour or more) stops it
+  const bleed = s.ailments.reduce((t, a) => t - Math.min(0, AILMENT[a.id]?.drain?.health ?? 0) * (a.treated ? 0.4 : 1), 0);
+  const mend = Math.max(0, 1 - bleed / 0.5);
+  if (st.food > 35 && st.water > 35 && st.warmth > 35 && st.rest > 0 && mend > 0) st.health += 0.3 * f * mend * (act === 'sleep' ? 2 : 1);
   if (st.food <= 0) st.health -= 0.45 * f * hurt;
   if (st.water <= 0) st.health -= 0.8 * f * hurt;
   if (st.warmth <= 0) st.health -= 0.7 * f * hurt;
@@ -439,7 +442,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
 }
 
 // ---------------------------------------------------------------------- lights
-const BURN: Record<string, number> = { candle: 1.6, torch: 1.1, tallow_lamp: 0.5, oil_lamp: 0.25, storm_lamp: 0.2, carbide_lamp: 0.28, blue_lantern: 0.3 };
+const BURN: Record<string, number> = { candle: 1.6, torch: 7, tallow_lamp: 0.5, oil_lamp: 0.25, storm_lamp: 0.2, carbide_lamp: 2, blue_lantern: 0.3 }; // per 10 minutes: a pitch torch lasts two or three hours, a lump of carbide three to five
 /** Lamps left burning in the cabin use themselves up whether or not anyone is home to see them. */
 // ---------------------------------------------------------------------- traces
 /** Leave a trace in the cabin, or clear one. A trace left again is simply fresh again. */
@@ -547,12 +550,13 @@ function hourly(s: GameState): void {
     if (!def) { s.ailments.splice(i, 1); continue; }
     const scale = (a.treated ? 0.4 : 1) * (s.mode === 'forgiving' ? 0.75 : 1);
     for (const [k, d] of Object.entries(def.drain ?? {})) s.stats[k as StatKey] = clamp(s.stats[k as StatKey] + (d as number) * scale);
-    const days = ((s.t - a.since) / DAY) * nurse;
+    // a nurse in the house speeds the mending; she does not make a wound go bad sooner
+    const days = (s.t - a.since) / DAY;
     const need = a.treated ? Math.max(1, (def.days || 3) / 2) : def.days;
-    if (need > 0 && days >= need) {
+    if (need > 0 && days * nurse >= need) {
       s.ailments.splice(i, 1);
       feed(s, `The ${def.name.toLowerCase()} has mended.`, 'good');
-    } else if (!a.treated && def.worsen && def.worsenDays && days >= def.worsenDays) {
+    } else if (!a.treated && def.worsen && def.worsenDays && days >= def.worsenDays && (def.worsenCold === undefined || s.stats.warmth < def.worsenCold)) {
       s.ailments.splice(i, 1);
       addAilment(s, def.worsen);
     }
@@ -598,8 +602,8 @@ function hourly(s: GameState): void {
 }
 
 // ------------------------------------------------------------------------ dawn
-const DAMP: [string, string][] = [['damp_branches', 'branches'], ['damp_log', 'birch_log']];
-const WETTABLE: [string, string][] = [['branches', 'damp_branches'], ['birch_log', 'damp_log'], ['pine_log', 'damp_log']];
+const DAMP: [string, string][] = [['damp_branches', 'branches'], ['damp_log', 'birch_log'], ['damp_pine_log', 'pine_log']];
+const WETTABLE: [string, string][] = [['branches', 'damp_branches'], ['birch_log', 'damp_log'], ['pine_log', 'damp_pine_log']];
 
 function stashCount(s: GameState, id: string): number {
   return s.stash.filter((x) => x.id === id).reduce((a, x) => a + x.n, 0);

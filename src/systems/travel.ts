@@ -2,7 +2,7 @@
 import { LOCATION, LOCATIONS, SCENES } from '../content/index';
 import { emit } from '../engine/bus';
 import { isDark, testAll } from '../engine/cond';
-import { chance, clamp, feed, phaseOf } from '../engine/state';
+import { chance, clamp, feed, phaseOf, seasonOf } from '../engine/state';
 import type { GameState, LocationDef, RouteDef } from '../engine/types';
 import { hasUp } from './cabin';
 import { capacity, clothingWarmth, packWeight } from './inv';
@@ -53,7 +53,7 @@ export function depart(s: GameState, locId: string, routeId: string): void {
     const from = s.where.loc;
     if (from === locId) return;
     const min = crossMinutes(from, locId, r);
-    s.where = { at: 'travel', to: locId, route: routeId, leg: 0, legs: Math.max(1, Math.round(min / 40)), back: false, from, min };
+    s.where = { at: 'travel', to: locId, route: routeId, leg: 0, legs: legsFor(min), back: false, from, min };
     s.scene = null; s.node = null; s.talk = null;
     feed(s, 'Across the forest', 'h');
     const named = (n: string): string => n.replace(/^The /, 'the ');
@@ -62,7 +62,7 @@ export function depart(s: GameState, locId: string, routeId: string): void {
     if (s.companion) feed(s, `${shortOf(s, s.companion)} walks a few paces behind.`, 'q');
     return;
   }
-  const legs = Math.max(1, Math.round(r.min / 40));
+  const legs = legsFor(r.min);
   s.where = { at: 'travel', to: locId, route: routeId, leg: 0, legs, back: false };
   s.scene = null; s.node = null;
   s.cabin.barred = false; delete s.flags['door_barred'];
@@ -78,7 +78,7 @@ export function beginReturn(s: GameState): void {
   const l = LOCATION[s.where.loc];
   const routeId = (s.vars[`route:${l.id}`] !== undefined ? l.routes[s.vars[`route:${l.id}`]]?.id : null) ?? l.routes[0].id;
   const r = l.routes.find((x) => x.id === routeId)!;
-  s.where = { at: 'travel', to: l.id, route: r.id, leg: 0, legs: Math.max(1, Math.round(r.min / 40)), back: true };
+  s.where = { at: 'travel', to: l.id, route: r.id, leg: 0, legs: legsFor(r.min), back: true };
   s.scene = null; s.node = null;
   feed(s, 'You turn for home.', 'q');
 }
@@ -134,6 +134,9 @@ function arrive(s: GameState, l: LocationDef): void {
   s.node = l.start;
 }
 
+/** Legs of about 40 minutes, and never fewer than two, so even a short walk has one point where something can happen on the way. */
+export const legsFor = (min: number): number => Math.max(2, Math.round(min / 40));
+
 /** Walk one leg. May start an encounter; arrives when the last leg is done. */
 export function walkOn(s: GameState): void {
   if (s.where.at !== 'travel' || s.scene) return;
@@ -142,11 +145,12 @@ export function walkOn(s: GameState): void {
   const r = l.routes.find((x) => x.id === w.route) ?? l.routes[0];
   s.vars[`route:${l.id}`] = l.routes.indexOf(r);
   const total = w.min ?? r.min;
-  const per = (total / Math.max(1, Math.round(total / 40))) * travelFactor(s);
+  const per = (total / legsFor(total)) * travelFactor(s);
   if (underTrees(r)) emit({ type: 'sound', id: 'walk' });
   advance(s, per, 'travel');
   if (s.flags['dead'] || s.ended) return;
   w.leg += 1;
+  w.rests = 0;
   if (w.leg >= w.legs) {
     if (w.back && w.from) arrive(s, LOCATION[w.from]);
     else if (w.back) arriveHome(s);
@@ -156,23 +160,34 @@ export function walkOn(s: GameState): void {
   const p = 0.42 + r.risk * 0.08 - (s.mode === 'forgiving' ? 0.04 : 0);
   if (chance(s, p) && trigger(s, 'travel', r.tags ?? ['forest'])) return;
   const left = w.legs - w.leg;
-  feed(s, FILLER[(s.t / 10 + w.leg) % FILLER.length | 0] + (left === 1 ? ' Not far now.' : ''), 'q');
+  const lines = fillerLines(s, r);
+  feed(s, lines[(s.t / 10 + w.leg) % lines.length | 0] + (left === 1 ? ' Not far now.' : ''), 'q');
 }
 
 export function restOnRoad(s: GameState): void {
   if (s.where.at !== 'travel') return;
+  const w = s.where;
+  // a sit against a tree eases the legs; it is no bed, and twice a stretch is all the cold allows
+  if ((w.rests ?? 0) >= 2) { feed(s, 'You have sat long enough. The cold is getting into you; better to walk on.', 'q'); return; }
+  w.rests = (w.rests ?? 0) + 1;
   advance(s, 20, 'idle');
   s.stats.rest = clamp(s.stats.rest + 5);
   feed(s, 'You sit on your heels against a trunk and let your breathing slow.', 'q');
 }
 
-const FILLER = [
-  'The path goes on between the trunks.',
-  'Your boots find the rhythm of it.',
-  'Fir needles, roots, the smell of cold earth.',
-  'Somewhere a woodpecker works, stops, works.',
-  'The trees stand close and say nothing.',
-  'You walk. The forest lets you.',
-  'A jay scolds you from a long way off.',
-  'The ground climbs, then eases.',
-];
+/** A line between legs that fits the way, the hour and the ground underfoot. */
+function fillerLines(s: GameState, r: RouteDef): string[] {
+  const lines = ['Your boots find the rhythm of it.', 'The ground climbs, then eases.'];
+  const night = ['evening', 'night'].includes(phaseOf(s));
+  const snowy = isSnowing(s.weather) || ['firstsnow', 'winter'].includes(seasonOf(s));
+  if (night) lines.push(isDark(s) ? 'You keep your eyes on the ground just ahead of your feet.' : 'Your light swings, and the shadows swing with it.', 'Something small moves off in the dark and goes still.');
+  if (snowy) lines.push('Snow creaks under your boots.', 'Your breath smokes in front of you.');
+  if (underTrees(r)) {
+    lines.push('The path goes on between the trunks.');
+    if (!snowy) lines.push('Fir needles, roots, the smell of cold earth.');
+    if (!night) lines.push('Somewhere a woodpecker works, stops, works.', 'A jay scolds you from a long way off.');
+  } else {
+    lines.push(r.tags?.includes('rail') ? 'Sleeper after sleeper, never quite a stride apart.' : 'The way runs on ahead, open to the sky.');
+  }
+  return lines;
+}

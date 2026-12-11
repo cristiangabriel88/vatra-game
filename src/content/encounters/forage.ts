@@ -1,12 +1,13 @@
 // An hour's foraging in the woods around the cabin: something found, and a small moment.
 import type { Encounter, JournalEntry } from '../../engine/types';
 import {
-  any, cue, dark, flag, give, hasTag, loot, lowMind, noflag, not, note, season, set, snd, st, tense,
+  any, bright, cue, flag, give, has, hasTag, loot, lowMind, noflag, not, note, phase, season, set, snd, st, tense,
   wearTool, wx,
 } from '../../engine/dsl';
 
-const LIT = { if: [hasTag('light')], mul: 2 };
-const BLIND = { if: [dark()], mul: 2 };
+// foraging is a daylight job; only in the half-light of dawn and dusk does a carried light matter
+const LIT = { if: [phase('dawn', 'dusk'), bright(1)], mul: 2 };
+const BLIND = { if: [phase('dawn', 'dusk'), not(bright(1))], mul: 2 };
 
 export const encounters: Encounter[] = [
   // ----------------------------------------------------------------- autumn
@@ -113,7 +114,7 @@ export const encounters: Encounter[] = [
       {
         label: 'Take the comb', risk: 'uncertain', time: 10,
         outcomes: [
-          { w: 75, mods: [{ if: [hasTag('flame')], mul: 2 }, { if: [season('firstsnow')], mul: 1.5 }], text: `You move slowly. They crawl over your sleeves and leave you alone. Honey to the wrists, and a cake of dark wax besides.`, fx: [give('honey'), give('beeswax'), st('mind', 5)] },
+          { w: 75, mods: [{ if: [hasTag('flame')], mul: 2 }, { if: [season('firstsnow')], mul: 1.5 }, { if: [has('beekeeper_veil')], mul: 2 }], text: `You move slowly. They crawl over your sleeves and leave you alone. Honey to the wrists, and a cake of dark wax besides.`, fx: [give('honey'), give('beeswax'), st('mind', 5)] },
           { w: 25, text: `They are not as cold as they looked. You come away with the comb, and with a neck and two hands that will be swollen and hot for a day.`, fx: [give('honey'), give('beeswax'), st('health', -5), st('mind', -3)] },
         ],
       },

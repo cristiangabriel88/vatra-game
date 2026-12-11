@@ -65,10 +65,14 @@ export function feedGained(s: GameState, rows: [string, number][]): void {
   if (what) feed(s, `Gained: ${what}.`, 'good');
 }
 
+/** Unique items that can be made again once the last one is used up or goes cold. */
+export const RENEWABLE = new Set(['ember_pot']);
+
 export function add(s: GameState, id: string, n = 1, opts: { c?: number; quiet?: boolean; to?: 'pack' | 'stash' } = {}): void {
   if (n <= 0) return;
   const d = item(id);
-  if (d.unique && (s.flags[`got:${id}`] || count(s, id) > 0)) return; // a unique thing exists once
+  // a unique thing exists once; a renewable one (the ember pot) once at a time
+  if (d.unique && (count(s, id) > 0 || (s.flags[`got:${id}`] && !RENEWABLE.has(id)))) return;
   if (d.unique) s.flags[`got:${id}`] = true;
   if (id === 'ember_pot') s.vars['ember_made'] = s.t; // its coals keep about a day
   let c = opts.c;

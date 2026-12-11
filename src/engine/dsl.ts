@@ -39,6 +39,8 @@ export const since = (k: string, op: Op, days: number): Cond => ({ t: 'since', k
 export const hour = (from: number, to: number): Cond => ({ t: 'hour', from, to });
 /** On the road: 'out' toward a place, 'home' on the way back, 'any'; optionally only toward these places. */
 export const leg = (dir: 'out' | 'home' | 'any', ...to: string[]): Cond => ({ t: 'leg', dir, to: to.length ? to : undefined });
+/** On the way home with one leg left: close enough to see the window or smell the smoke. */
+export const nearHome = (): Cond => ({ t: 'nearHome' });
 export const defence = (op: Op, n: number): Cond => ({ t: 'defence', op, v: n });
 /** Carrying something with at least this weapon value. */
 export const armed = (n = 1): Cond => ({ t: 'armed', n });
@@ -123,4 +125,5 @@ export const fireAdd = (d: number): Effect => ({ t: 'fire', d });
 export const fireColor = (c: 'blue' | 'green' | 'white' | 'none'): Effect => ({ t: 'firecolor', c });
 export const setWx = (to: Weather): Effect => ({ t: 'weather', to });
 export const goHome = (): Effect => ({ t: 'home' });
+export const shortcut = (): Effect => ({ t: 'shortcut' });
 export const companion = (id: string | null): Effect => ({ t: 'companion', id });

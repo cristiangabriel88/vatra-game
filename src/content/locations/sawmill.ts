@@ -296,7 +296,7 @@ export const location: LocationDef = {
           ],
         },
         {
-          label: 'Knock out the key log and take what rolls', once: true, risk: 'desperate', time: 40,
+          label: 'Knock out the key log and take what rolls', once: true, risk: 'risky', time: 40,
           needs: [hasTag('chop')], hint: 'You would need an axe to free the oak butt.',
           outcomes: [
             {
@@ -308,11 +308,6 @@ export const location: LocationDef = {
               w: 5,
               text: `It goes before you are ready. A butt end catches you across the back and puts you face down in the sawdust, winded, one leg pinned until you dig it out.`,
               fx: [hurt('sprain'), st('health', -16), st('rest', -8), give('oak_log', 2), tense(10), snd('crack')],
-            },
-            {
-              w: 1,
-              text: `The oak butt comes free cleanly. For a moment nothing happens. Then the whole grey hill of logs leans over you, slowly, with a sound like distant applause.`,
-              fx: [die('was buried under the log stack at the sawmill')],
             },
           ],
         },

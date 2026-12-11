@@ -4,7 +4,7 @@ import { LOCATION } from '../src/content/index';
 import { ITEM } from '../src/content/items';
 import { on } from '../src/engine/bus';
 import { atCabin, dayOf, hasFeature, newGame, phaseOf } from '../src/engine/state';
-import type { GameState } from '../src/engine/types';
+import type { GameState, Mode } from '../src/engine/types';
 import * as game from '../src/game';
 import { PART_REPAIRS } from '../src/content/recipes';
 import { canPay, hasTools } from '../src/systems/cabin';
@@ -71,7 +71,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
     if (cook && r() < 0.7) { game.craft(s, cook.id, 1); return; }
     const food = reach(s).filter((x) => (ITEM[x.id].food?.food ?? 0) > 0 && (ITEM[x.id].food?.risk ?? 0) < 0.2).sort((a, b) => ITEM[b.id].food!.food! - ITEM[a.id].food!.food!)[0];
     if (food) { game.eat(s, food.id); return; }
-    if (hasFeature(s, 'outside') && ph !== 'night' && dayOf(s) >= 2) { game.forage(s); return; }
+    if (hasFeature(s, 'outside') && ph !== 'night' && ph !== 'evening' && dayOf(s) >= 2) { game.forage(s); return; }
   }
   // try each medicine until one does something for what ails you (some only treat certain things)
   if (s.ailments.some((a) => !a.treated)) for (const m of reach(s).filter((x) => ITEM[x.id].med)) { const t = s.t; game.useMed(s, m.id); if (s.t !== t) return; }
@@ -89,7 +89,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   if (wood < 70) { game.gatherWood(s, 2); return; }
   if (count(s, 'dirty_water') + count(s, 'clean_water') < 4 && s.flags['found_stream']) { game.fetchWater(s, 'stream'); return; }
   const foodStock = reach(s).reduce((a, x) => a + (ITEM[x.id].food?.food ?? 0) * x.n, 0);
-  if (foodStock < 90 && dayOf(s) >= 2) { game.forage(s); return; }
+  if (foodStock < 90 && dayOf(s) >= 2 && ph !== 'evening') { game.forage(s); return; }
   for (const p of ['roof', 'walls', 'door', 'windows', 'chimney'] as const) {
     if (s.cabin.parts[p] >= 55) continue;
     const i = PART_REPAIRS[p].opts.findIndex((o) => canPay(s, o.in) && hasTools(s, o.tools));
@@ -114,7 +114,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
       }
     }
   }
-  if (r() < 0.5) game.forage(s); else game.wait(s, 60);
+  if (r() < 0.5 && ph !== 'evening') game.forage(s); else game.wait(s, 60);
 }
 import * as invMod from '../src/systems/inv';
 
@@ -123,7 +123,7 @@ interface Result { bot: Bot; seed: number; day: number; dead: boolean; cause: st
 function run(seed: number, bot: Bot, days: number): Result {
   let rs = (seed * 2654435761) >>> 0;
   const r = (): number => ((rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0) / 4294967296);
-  const s = newGame(seed, 'forgiving');
+  const s = newGame(seed, MODE);
   game.begin(s);
   cause = '';
   let err = '', stallN = 0, stall = false, minMind = 100, locSteps = 0;
@@ -149,12 +149,14 @@ function run(seed: number, bot: Bot, days: number): Result {
 }
 
 const runs = Number(process.argv[2] ?? 200), days = Number(process.argv[3] ?? 40);
+// npm run sim -- 200 40 hard
+const MODE = (process.argv[4] ?? 'forgiving') as Mode;
 const bots: Bot[] = ['homebody', 'explorer', 'reckless'];
 const all: Result[] = [];
 const t0 = Date.now();
 for (let i = 0; i < runs; i++) all.push(run(1000 + i * 7919, bots[i % 3], days));
 const avg = (xs: number[]): string => (xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length)).toFixed(1);
-console.log(`${runs} runs of ${days} days in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+console.log(`${runs} runs of ${days} days, ${MODE} mode, in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 for (const b of bots) {
   const rs = all.filter((x) => x.bot === b);
   const dead = rs.filter((x) => x.dead);

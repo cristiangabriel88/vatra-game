@@ -403,7 +403,7 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
     out.push(group('outside', walking([
       { label: countTag(s, 'chop') > 0 ? 'Cut and gather wood' : 'Gather fallen wood', time: 60, fn: () => act(() => game.gatherWood(s, 1)) },
       dayOf(s) >= 2 && !['evening', 'night'].includes(phaseOf(s)) && { label: `Gather wood ${longStint(hourOf(s))}`, time: 180, fn: () => act(() => game.gatherWood(s, 3)) },
-      dayOf(s) >= 2 && { label: 'Forage among the trees', time: 60, fn: () => act(() => game.forage(s)) },
+      dayOf(s) >= 2 && !['evening', 'night'].includes(phaseOf(s)) && { label: 'Forage among the trees', time: 60, fn: () => act(() => game.forage(s)) },
       !!s.flags['found_stream'] && { label: 'Fetch water from the stream', time: 25, ok: game.vesselCap(s) > 0, hint: 'You have nothing to carry water in.', fn: () => act(() => game.fetchWater(s, 'stream')) },
       hasFeature(s, 'well') && { label: 'Draw water from the well', time: 8, fn: () => act(() => game.fetchWater(s, 'well')) },
       cold && hasFeature(s, 'thirst') && { label: 'Bring in snow to melt', time: 10, fn: () => act(() => game.fetchWater(s, 'snow')) },

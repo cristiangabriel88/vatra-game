@@ -130,7 +130,7 @@ function doJob(s: GameState, id: string, n: NpcState, got: [string, number][]): 
       break;
     }
     case 'forage': {
-      const tab = LOOT[seasonOf(s) === 'autumn' || seasonOf(s) === 'thaw' ? 'forage_autumn' : 'forage_winter'];
+      const tab = LOOT[seasonOf(s) === 'autumn' ? 'forage_autumn' : seasonOf(s) === 'thaw' ? 'forage_thaw' : 'forage_winter'];
       for (let i = 0; i < Math.round(2 * best); i++) {
         const row = pickW(s, tab.rows, (r) => r[1]);
         if (row) give(row[0], rint(s, row[2], row[3]));
@@ -200,6 +200,8 @@ export function giftValue(s: GameState, id: string, itemId: string): number {
   const hit = (list?: string[]): boolean => !!list && (list.includes(itemId) || (it.tags ?? []).some((t) => list.includes(t)));
   if (hit(d.dislikes)) return -3;
   if (hit(d.likes)) return Math.min(9, 4 + Math.round(it.v / 4));
+  // water and a handful of forage are not gifts
+  if (it.tags?.includes('water') || it.tags?.includes('forage') || it.v < 2) return 0;
   if (it.food || it.cat === 'medical') return 2;
   return it.v >= 5 ? 1 : 0;
 }

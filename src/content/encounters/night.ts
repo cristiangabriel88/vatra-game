@@ -322,12 +322,13 @@ export const encounters: Encounter[] = [
       {
         label: 'Answer it', risk: 'risky',
         outcomes: [
-          { w: 5,
+          { w: 4,
             text: '"You\'re in here," you say, loudly, to the door. A pause. Then the voice says your own words back, in your own voice, trying the shape of them.',
             fx: [set('answered_voice'), hurt('marked'), st('mind', -8), tense(10), note('night_borrowed'), later('night.voice_returns', 2)] },
-          { w: 3,
+          // a barred door and an unbroken ash line keep your voice on this side of the door
+          { w: 3, mods: [{ if: [flag('ash_line_laid')], mul: 2 }, { if: [flag('door_barred')], mul: 1.5 }],
             text: '"Who\'s there?" Silence. Then a soft creak, as if something leaned its weight on the door to hear you better. It does not ask again tonight.',
-            fx: [set('answered_voice'), hurt('marked'), st('mind', -5), tense(8), note('night_borrowed'), later('night.voice_returns', 3)] },
+            fx: [set('answered_voice'), st('mind', -5), tense(8), note('night_borrowed'), later('night.voice_returns', 3)] },
         ],
       },
       {
@@ -381,7 +382,7 @@ export const encounters: Encounter[] = [
         fx: [st('mind', -4), st('rest', -4), set('know_custom_ash'), note('custom_ash'), later('night.voice_returns', 2)],
       },
       {
-        label: 'Answer again', if: [noflag('ash_line_laid')], risk: 'risky',
+        label: 'Answer again', if: [noflag('ash_line_laid')],
         text: '"Leave me alone." It says it back to you twice, pleased, getting the tiredness right. You have just given it more to work with.',
         fx: [st('mind', -9), tense(6), later('night.voice_returns', 1)],
       },

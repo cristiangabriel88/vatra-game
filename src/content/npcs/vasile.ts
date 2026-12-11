@@ -26,7 +26,7 @@ export const npc: NpcDef = {
     stock: [
       ['needle_pack', 2], ['lamp_wick', 4], ['salt', 3], ['soap', 2], ['matches', 12], ['tobacco', 2],
       ['tuica', 2], ['coffee', 1], ['seeds', 3], ['sewing_kit', 1], ['whetstone', 1], ['candle', 4],
-      ['lamp_oil', 2], ['felt', 4], ['chocolate', 1], ['gramophone_record', 1],
+      ['lamp_oil', 2], ['felt', 4], ['chocolate', 1], ['gramophone_record', 1], ['firesteel', 1], ['canteen', 1],
     ],
     wants: ['luxury', 'jewel', 'clockwork', 'book', 'music'],
     markup: 1.2,

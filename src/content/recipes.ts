@@ -36,7 +36,7 @@ export const RECIPES: Recipe[] = [
   R('pitch', 'Cook pitch', 'fire', 'craft', [i('resin', 2)], [['pitch', 1]], 30, { tools: ['tin'] }),
   R('clay_pot', 'Fire a clay pot', 'fire', 'craft', [i('clay', 2)], [['clay_pot', 1]], 120, { desc: 'Coil it, dry it on the fireplace stone, bury it in the coals.' }),
   R('ember_pot', 'Pack an ember pot', 'fire', 'craft', [i('clay_pot'), i('ash', 2)], [['ember_pot', 1]], 15, { secret: true, desc: 'Ash below, live coals between, ash above. It will keep a day.' }),
-  R('charcoal', 'Burn charcoal', 'fire', 'craft', [t('log', 2)], [['charcoal', 4]], 180),
+  R('charcoal', 'Burn charcoal', 'fire', 'craft', [t('log', 2)], [['charcoal', 2]], 180, { desc: 'Smothered in the coals, two logs come out as a little charcoal: less heat than the wood, but it burns clean and long.' }),
   R('candle', 'Dip candles', 'fire', 'craft', [t('wax', 2), i('cord')], [['candle', 2]], 40, { tools: ['tin'] }),
   R('make_salve', 'Make a healing cream', 'fire', 'craft', [i('tallow'), i('resin')], [['salve', 2]], 30, { secret: true, tools: ['tin'] }),
   R('soap', 'Boil soap', 'fire', 'craft', [i('tallow'), i('ash', 2), t('water')], [['soap', 2]], 90, { tools: ['pot'] }),

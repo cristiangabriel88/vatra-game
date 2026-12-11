@@ -41,8 +41,10 @@ export function lightPower(s: GameState): number {
 /** The best weapon value among the things you can lay hands on. */
 export function armedWith(s: GameState): number {
   let best = 0;
+  const loaded = reach(s).some((st) => ITEM[st.id]?.tags?.includes('ammo') && st.n > 0);
   for (const st of reach(s)) {
-    const w = ITEM[st.id]?.weapon ?? 0;
+    let w = ITEM[st.id]?.weapon ?? 0;
+    if (ITEM[st.id]?.tags?.includes('gun') && !loaded) w = Math.min(w, 2); // an empty rifle is only a club
     if (w > best && (st.c === undefined || st.c > 0)) best = w;
   }
   return best;
@@ -98,9 +100,10 @@ export function test(s: GameState, c: Cond): boolean {
     case 'leg': {
       const w = s.where;
       if (w.at !== 'travel') return false;
-      if (c.dir !== 'any' && (c.dir === 'home') !== w.back) return false;
+      if (c.dir !== 'any' && (c.dir === 'home') !== (w.back && !w.from)) return false;
       return !c.to?.length || c.to.includes(w.to);
     }
+    case 'nearHome': { const w = s.where; return w.at === 'travel' && w.back && !w.from && w.legs - w.leg <= 1; }
     case 'defence': return cmp(defence(s), c.op, c.v);
     case 'armed': return armedWith(s) >= c.n;
     case 'bright': return lightPower(s) >= c.n;

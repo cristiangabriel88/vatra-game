@@ -1,13 +1,13 @@
 // Things met on the way: a leg of a journey between the cabin and somewhere else.
 import type { Encounter, JournalEntry } from '../../engine/types';
 import {
-  afterDark, all, any, armed, canLight, companion, cue, dark, daylight, die, fire, flag, give, goHome, has, hasTag,
-  hurt, inc, leg, loot, lowMind, noflag, note, phase, season, set, snd, st, take, takeTag, tense, time, up, v,
+  afterDark, all, any, armed, canLight, cue, dark, daylight, die, fire, flag, give, has, hasTag,
+  hurt, inc, leg, loot, lowMind, nearHome, noflag, note, phase, season, set, shortcut, snd, st, take, takeTag, tense, time, up, v,
   wearTool, wx,
 } from '../../engine/dsl';
 
-/** Good outcomes are likelier with a carried light; bad ones likelier in the dark. */
-const LIT = { if: [hasTag('light')], mul: 2 };
+/** Good outcomes are likelier with a carried light after dark (it does nothing at noon); bad ones likelier in the dark. */
+const LIT = { if: [afterDark(), hasTag('light')], mul: 2 };
 const BLIND = { if: [dark()], mul: 2 };
 const STAFF = { if: [hasTag('staff')], mul: 1.5 };
 /** In a stand-off, something you can hit with makes the good outcome likelier. */
@@ -193,7 +193,7 @@ export const encounters: Encounter[] = [
 
   // ------------------------------------------------------- traces of people
   {
-    id: 'travel.belongings_trail', trig: 'travel', cat: 'human', beats: ['unease', 'curiosity'], w: 4, cd: 14,
+    id: 'travel.belongings_trail', trig: 'travel', cat: 'human', beats: ['unease', 'curiosity'], w: 4, once: true,
     text: `A glove on the path. Further on, a scarf. A shoe with its laces tied. The other shoe. A wristwatch laid on a flat stone. Then leaf litter, unmarked, in every direction.`,
     choices: [
       { label: 'Gather up what is useful', time: 10, text: `You pick them up in the order they were put down. It feels like undressing someone. The watch has stopped.`, fx: [give('gloves'), give('headscarf'), give('cloth'), st('mind', -3)] },
@@ -242,8 +242,8 @@ export const encounters: Encounter[] = [
       },
       {
         label: 'Follow where the deep notch points', if: [flag('know_hearth_houses'), leg('home')], time: 20,
-        text: `Twenty paces on there is another ringed tree, then another, each deep notch aimed at the next. The path between them is worn smooth. It brings you out above your own clearing, far sooner than the way you came.`,
-        fx: [set('travel_keepers_path'), note('travel_keepers_path'), st('mind', 3), tense(-4), companion(null), goHome()],
+        text: `Twenty paces on there is another ringed tree, then another, each deep notch aimed at the next. The path between them is worn smooth and runs straight over the ridges. It cuts off most of the long way round.`,
+        fx: [set('travel_keepers_path'), note('travel_keepers_path'), st('mind', 3), tense(-4), shortcut()],
       },
       { label: 'Look for others nearby', time: 20, text: `None in sight. But the path here is worn deeper than a path this small should be, as if someone walked it every evening for years.`, fx: [st('mind', -1)] },
       { label: 'Walk on', text: `A mark on a tree. Foresters mark trees. You tell yourself that for some way down the path.` },
@@ -277,7 +277,7 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'travel.rucksack', trig: 'travel', cat: 'human', beats: ['discovery', 'curiosity'], w: 3, cd: 6,
-    when: [noflag('travel_rucksack_done')],
+    when: [daylight(), noflag('travel_rucksack_done')],
     text: `A canvas rucksack is propped against a milestone, buckled shut, dry and clean. It looks as if someone put it down a moment ago.`,
     choices: [
       {
@@ -291,8 +291,9 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'travel.own_prints', trig: 'travel', cat: 'human', beats: ['unease', 'curiosity'], w: 3, cd: 14,
-    when: [wx('rain', 'drizzle', 'mist', 'overcast', 'snow', 'frost', 'mild', 'clear')],
+    when: [daylight(), wx('rain', 'drizzle', 'mist', 'overcast', 'snow', 'mild', 'clear')],
     text: [
+      { if: [wx('snow'), noflag('travel_own_prints')], t: `Boot prints in the new snow, fresh, the edges still sharp. They come towards you and pass you by. You set your foot in one. It fits exactly.` },
       { if: [flag('travel_own_prints')], t: `Boot prints again, fresh, coming towards you and passing by. You do not need to set your foot in one. You already know it will fit.` },
       { t: `Boot prints in the soft ground, fresh, the edges still sharp. They come towards you and pass you by. You set your foot in one. It fits exactly.` },
     ],
@@ -310,7 +311,8 @@ export const encounters: Encounter[] = [
     ],
   },
   {
-    id: 'travel.hunter_cache', trig: 'travel', cat: 'human', beats: ['discovery', 'relief'], w: 3, cd: 16,
+    id: 'travel.hunter_cache', trig: 'travel', cat: 'human', beats: ['discovery', 'relief'], w: 3, once: true,
+    when: [daylight()],
     route: ['forest', 'deep', 'ridge'],
     text: `Three stones stacked where no stones fall. Beneath the bottom one, a biscuit tin wrapped in oilcloth. A hunter's cache, laid in for a bad day.`,
     choices: [
@@ -370,6 +372,7 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'travel.dead_man', trig: 'travel', cat: 'human', beats: ['discovery', 'unease'], w: 2, once: true,
+    when: [daylight()],
     route: ['forest', 'deep', 'ridge'],
     text: `A man sits against an oak with his legs out straight and his hat in his lap. He has been dead for weeks. A folded paper shows in his breast pocket.`,
     choices: [
@@ -405,7 +408,7 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'travel.troita', trig: 'travel', cat: 'human', beats: ['curiosity', 'comfort'], w: 4, cd: 10,
-    route: ['road', 'village', 'forest'], when: [season('firstsnow', 'winter')],
+    route: ['road', 'village', 'forest'], when: [season('firstsnow', 'winter'), wx('frost', 'clear', 'still')],
     text: `A wooden troiță at the fork, its little shingled roof white with frost. In the jar at the foot of the cross: marigolds. Fresh. The stems are still wet.`,
     onEnter: [note('travel_troita')],
     choices: [
@@ -658,6 +661,7 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'travel.deer_crossing', trig: 'travel', cat: 'quiet', beats: ['comfort'], w: 7, cd: 5,
+    when: [daylight()],
     text: `Five roe deer cross the path ahead, one after another, unhurried. The last, a doe, stops and looks straight at you. Her ears turn. Then she steps into the hazel and is gone.`,
     choices: [
       { label: 'Stand still until they have gone', text: `You stay where you are long after the last twig has stopped moving. Only deer, crossing a path. It does you good to see.`, fx: [st('mind', 6), tense(-4)] },
@@ -666,7 +670,7 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'travel.first_snow', trig: 'travel', cat: 'quiet', beats: ['comfort'], w: 6, once: true,
-    when: [season('firstsnow'), wx('snow', 'overcast', 'still', 'frost')], onEnter: [snd('silence')],
+    when: [season('firstsnow'), wx('snow')], onEnter: [snd('silence')],
     text: `It begins quietly. One flake on your sleeve, six-pointed, perfect. Then the air between the firs is full of them, falling straight down without a sound.`,
     choices: [
       { label: 'Stand in it', time: 10, text: `The path whitens as you watch. Every branch takes its share. It is a quiet you could live in.`, fx: [st('mind', 9), st('warmth', -3), tense(-8)] },
@@ -716,7 +720,7 @@ export const encounters: Encounter[] = [
     id: 'travel.lake_dusk', trig: 'travel', cat: 'quiet', beats: ['comfort', 'relief'], w: 6, cd: 7,
     route: ['water', 'marsh'], kind: 'water', when: [phase('dusk', 'afternoon'), wx('clear', 'mild', 'still', 'frost', 'overcast')],
     text: [
-      { if: [phase('dusk')], t: `A small mountain lake you did not know was here, ringed by firs. Not a ripple. The whole sky lies in it, going from gold to green.` },
+      { if: [phase('dusk'), wx('clear', 'mild', 'still', 'frost')], t: `A small mountain lake you did not know was here, ringed by firs. Not a ripple. The whole sky lies in it, going from gold to green.` },
       { t: `A small mountain lake you did not know was here, ringed by firs. Not a ripple. The sky and the trees lie upside down in it.` },
     ],
     choices: [
@@ -736,6 +740,7 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'travel.fox_path', trig: 'travel', cat: 'quiet', beats: ['comfort', 'curiosity'], w: 5, cd: 6,
+    when: [daylight()],
     text: `A fox trots towards you down the middle of the path with a vole in its mouth. It sees you, stops, and steps aside into the ferns.`,
     choices: [
       { label: 'Step aside too, and let it by', text: `You stand off the path. After a moment it comes out, passes you at three metres without a glance, and trots on.`, fx: [st('mind', 6), tense(-3)] },
@@ -783,7 +788,7 @@ export const encounters: Encounter[] = [
   {
     id: 'travel.own_window', trig: 'travel', cat: 'quiet', beats: ['relief', 'comfort'], w: 9, cd: 2,
     // only a lamp on the bracket (or the porch lantern) shows through the trees, as on arrival
-    when: [leg('home'), flag('window_lamp_lit'), any(up('window_lamp'), up('porch_lantern')), phase('dusk', 'evening', 'night')],
+    when: [nearHome(), flag('window_lamp_lit'), any(up('window_lamp'), up('porch_lantern')), phase('dusk', 'evening', 'night')],
     onEnter: [cue('lightfar')],
     text: [
       { if: [lowMind()], t: `A light between the trunks. You stop dead. Then you understand: it is yours. The lamp you lit with your own hands, still burning where you left it.` },
@@ -797,7 +802,7 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'travel.smoke_home', trig: 'travel', cat: 'quiet', beats: ['relief', 'comfort'], w: 6, cd: 3,
-    when: [leg('home'), phase('dusk', 'evening'), fire('>', 12)],
+    when: [nearHome(), phase('dusk', 'evening'), fire('>', 12)],
     text: `You smell it before you see anything. Woodsmoke, lying low along the path in the cold air. Your own fire, still in.`,
     choices: [
       { label: 'Breathe it in', text: `It smells of a warm room and a door that shuts behind you. Your legs find a little more strength than they had a minute ago.`, fx: [st('mind', 7), st('rest', 2), tense(-6)] },

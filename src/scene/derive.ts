@@ -41,7 +41,7 @@ export const stageOf = (n: number): number => (n <= 0 ? 0 : n <= 2 ? 1 : n <= 5 
 
 const PAPER = new Set(['newspaper', 'cardboard']);
 const COAL = new Set(['charcoal', 'coal', 'fuel_brick']);
-const LOGS = new Set(['rotten_wood', 'damp_log']);
+const LOGS = new Set(['rotten_wood', 'damp_log', 'damp_pine_log']);
 export function classOf(id: string): ObjClass | null {
   const d = ITEM[id];
   if (!d?.fuel) return null;

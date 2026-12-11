@@ -1,11 +1,11 @@
 import type { JournalEntry, LocationDef } from '../../engine/types';
 import {
-  any, dark, flag, give, has, hasTag, hurt, inc, loot, noflag, not, note, phase, set, since, snd,
+  all, any, dark, flag, give, has, hasTag, hurt, inc, loot, noflag, not, note, phase, season, set, since, snd,
   st, stamp, take, takeTag, tense, unset, v, wearTool, wx, afterDark, daylight, lowMind,
 } from '../../engine/dsl';
 
-/** The pool is skinned with ice. */
-const ICE = wx('frost', 'snow', 'blizzard');
+/** The pool is skinned with ice: all through winter, and in the first-snow weeks on a frosty or snowy day. */
+const ICE = any(season('winter'), all(season('firstsnow'), wx('frost', 'snow', 'blizzard')));
 const CAN_CARRY_WATER = any(hasTag('container'), hasTag('flask'));
 /** The set trap has soaked at least one night. */
 const TRAP_READY = since('weir_trap', '>=', 1);

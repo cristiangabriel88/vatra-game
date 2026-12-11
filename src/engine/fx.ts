@@ -160,6 +160,11 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
       case 'firecolor': s.fire.color = e.c; s.fire.colorUntil = s.t + 60; break;
       case 'weather': setWeather(s, e.to); break;
       case 'home': s.where = { at: 'cabin' }; s.node = null; emit({ type: 'home' }); break;
+      case 'shortcut': {
+        const w = s.where;
+        if (w.at === 'travel' && w.back && !w.from && w.legs - w.leg > 1) w.legs = w.leg + 1;
+        break;
+      }
       case 'companion': s.companion = e.id; break;
     }
   }

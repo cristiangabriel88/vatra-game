@@ -52,6 +52,7 @@ export type Cond =
   | { t: 'since'; k: string; op: Op; days: number } // days since the day stored in var k (never stamped = very long ago)
   | { t: 'hour'; from: number; to: number } // clock hour in [from, to), wrapping past midnight when from > to
   | { t: 'leg'; dir: 'out' | 'home' | 'any'; to?: string[] } // on the road: going out, coming home, toward a place
+  | { t: 'nearHome' }                       // on the last stretch of the walk home
   | { t: 'defence'; op: Op; v: number }     // how well the cabin is defended (systems/cabin defence)
   | { t: 'bright'; n: number }              // carrying a working light of at least this power (candle 1, torch or oil lamp 2, storm or carbide lamp 3)
   | { t: 'armed'; n: number }               // carrying something with at least this weapon value
@@ -112,6 +113,7 @@ export type Effect =
   | { t: 'firecolor'; c: 'blue' | 'green' | 'white' | 'none' }
   | { t: 'weather'; to: Weather }
   | { t: 'home' }                                 // return to the cabin immediately
+  | { t: 'shortcut' }                             // on the way home: only one leg of the walk is left
   | { t: 'companion'; id: string | null };
 
 // -------------------------------------------------------------------- scenes
@@ -307,6 +309,8 @@ export interface Ailment {
   /** Becomes this if untreated for `worsenDays`. */
   worsen?: string;
   worsenDays?: number;
+  /** Only worsens while warmth is below this (a chill turns to fever if you stay cold). */
+  worsenCold?: number;
   /** Travel time multiplier, e.g. 1.3 for a sprained ankle. */
   slow?: number;
 }
@@ -422,7 +426,7 @@ export interface NpcState {
 export type Where =
   | { at: 'cabin' }
   /** from/min: a cross-country walk set out from another place (not the cabin), and its total minutes. */
-  | { at: 'travel'; to: string; route: string; leg: number; legs: number; back: boolean; from?: string; min?: number }
+  | { at: 'travel'; to: string; route: string; leg: number; legs: number; back: boolean; from?: string; min?: number; rests?: number }
   | { at: 'loc'; loc: string };
 
 export interface GameState {

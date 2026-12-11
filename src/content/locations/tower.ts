@@ -275,6 +275,7 @@ export const location: LocationDef = {
       id: 'tower.window',
       title: 'The view',
       text: [
+        { if: [phase('evening', 'night'), v('hearths', '>=', 1)], t: 'Dark, from here to the pass, except for small red points where hearths you relit are still burning. You count {w:hearths}. Between them, no lamp and no window.' },
         { if: [phase('evening', 'night')], t: 'Dark, from here to the pass. No lamp, no window, no ember. You have never seen a valley with nothing lit in it. The map on the table is easier to look at.' },
         { if: [wx('fog', 'mist', 'blizzard', 'downpour')], t: 'White on every side. You cannot see the ground under the tower, let alone the valley. Only the map on the table shows what is out there.' },
         { t: 'The whole of Valea Tăcută lies under you: fir, beech, the bright thread of the river, a notch of railway. The map is pinned flat under the sighting arm to check against.' },
@@ -340,7 +341,10 @@ export const location: LocationDef = {
         },
         {
           label: 'Watch the valley darken', if: [phase('dusk', 'evening')], time: 20,
-          text: 'No windows come on. Then, across the valley, high on the far slope where the map shows only contour lines, one light. It is steady. It is yellow. It is not a star.',
+          text: [
+            { if: [v('hearths', '>=', 1)], t: 'The relit hearths show one by one, small and red. No windows come on. Then, across the valley, high on the far slope where the map shows only contour lines, one light. It is steady. It is yellow. It is not a star.' },
+            { t: 'No windows come on. Then, across the valley, high on the far slope where the map shows only contour lines, one light. It is steady. It is yellow. It is not a star.' },
+          ],
           fx: [cue('lightfar'), set('tower_saw_light'), tense(6), note('tower_light')],
         },
         {

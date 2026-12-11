@@ -515,7 +515,7 @@ export const encounters: Encounter[] = [
           fx: [hurt('sprain'), st('health', -8), tense(4)] },
       ] },
       { label: 'Keep the fire and bear it', risk: 'risky', time: 120, outcomes: [
-        { w: 5, text: 'For two hours you sit low, under the smoke, eyes running. Then the draw improves a little on its own. You smell like a ham.', fx: [st('mind', -3), st('rest', -6)] },
+        { w: 5, mods: [{ if: [up('chimney_cowl')], mul: 1.5 }], text: 'For two hours you sit low, under the smoke, eyes running. Then the draw improves a little on its own. You smell like a ham.', fx: [st('mind', -3), st('rest', -6)] },
         { w: 5, text: 'For two hours you sit low, under the smoke. By the end every breath has an edge on it, and a cough has settled low in your chest.', fx: [hurt('lungs'), st('health', -5), st('rest', -8)] },
       ] },
       { label: 'Rake the fire out and sleep cold',
@@ -608,7 +608,7 @@ export const encounters: Encounter[] = [
     text: 'A knot of pine bursts in the grate. A coal the size of a walnut lands on the floorboards a yard out, and the wood beneath it begins to darken.',
     onEnter: [snd('crack'), mark('burn')],
     choices: [
-      { label: 'Flick it back with the shovel', if: [any(hasTag('dig'), has('pan'))],
+      { label: 'Flick it back into the fireplace', if: [any(hasTag('dig'), has('pan'))],
         text: 'One scoop and a flick. A black ring is burned into the board for good. You leave the tool leaning by the fireplace after that.',
         fx: [st('mind', 1)] },
       { label: 'Stamp it out', risk: 'uncertain', outcomes: [

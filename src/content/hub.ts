@@ -43,6 +43,8 @@ export const HUB: Scene = {
         { if: [phase('night', 'evening')], t: 'Your own face in the glass, lit from below by the fire, and behind it the black firs. The clearing is very small. A woodshed hunches against the side of the cabin.' },
         { if: [wx('fog', 'mist')], t: 'Fog. The woodshed is a darker shape in the grey. The first row of trees comes and goes.' },
         { if: [wx('snow', 'blizzard')], t: 'Snow is falling straight down. It has already covered the path to the woodshed.' },
+        { if: [phase('dawn'), flag('found_workbench')], t: 'Grey light is coming up between the trunks. The woodshed leans against the cabin, and on the far wall the lean-to stands open over the workbench.' },
+        { if: [flag('found_workbench')], t: 'A clearing ringed with firs. The woodshed leans to one side, and on the far wall the lean-to stands open over the workbench. A path goes in between the trees, and you cannot see where it comes out.' },
         { if: [phase('dawn'), fire('>', 0)], t: 'Grey light on the trunks. The smoke from your chimney lies flat over the clearing, past the woodshed roof. Against the far wall a lean-to sits under a tarp.' },
         { if: [phase('dawn')], t: 'Grey light is coming up between the trunks. The clearing is empty except for the woodshed at the side of the cabin, and a lean-to on the other side with a tarp tied over it.' },
         { t: 'A clearing ringed with firs. The woodshed leans to one side, and on the far wall a lean-to hides under a tarp. A path goes in between the trees, and you cannot see where it comes out.' },
@@ -66,8 +68,8 @@ export const HUB: Scene = {
     },
     {
       label: 'Lift the tarp in the lean-to', once: true, if: [feature('outside'), day('>=', 2), phase('dawn', 'morning', 'afternoon')], time: 20,
-      text: 'Under the tarp: a workbench, sound under the dust. A hammer, a jar of bent nails, and three boards put by for some job that was never started. With a little work you could make things here.',
-      fx: [set('found_workbench'), give('hammer'), give('nails', 10), give('board', 3), unlock('cabin'), unlock('build')],
+      text: 'You untie the tarp and fold it. Under it: a workbench, sound under the dust. A hammer, a jar of bent nails, and three boards put by for some job that was never started.',
+      fx: [set('found_workbench'), give('tarp'), give('hammer'), give('nails', 10), give('board', 3), unlock('cabin'), unlock('build')],
     },
     {
       label: 'Follow the path', once: true, if: [feature('outside'), hasTag('vessel'), day('>=', 2), phase('dawn', 'morning', 'afternoon')], time: 25,

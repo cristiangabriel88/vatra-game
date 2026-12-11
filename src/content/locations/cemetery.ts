@@ -1,7 +1,7 @@
 import type { JournalEntry, LocationDef } from '../../engine/types';
 import {
   afterDark, any, bright, canLight, cue, dark, daylight, discover, flag, give, has, hasTag, hurt, inc, loot, lowMind,
-  noflag, not, note, season, set, snd, st, take, takeTag, tense, v, wearTool, wx,
+  noflag, not, note, season, set, since, snd, st, stamp, take, takeTag, tense, v, wearTool, wx,
 } from '../../engine/dsl';
 
 const SNOWED = wx('frost', 'snow', 'blizzard');
@@ -139,17 +139,18 @@ export const location: LocationDef = {
           fx: [note('cemetery_twelfth')],
         },
         {
-          label: 'Walk the row in the dark', if: [afterDark()], risk: 'risky', time: 10,
+          // whoever keeps the custom renews the salt about once a week
+          label: 'Walk the row in the dark', if: [afterDark(), since('cemetery_salt_walk', '>=', 7)], risk: 'risky', time: 10,
           outcomes: [
             {
               w: 55, mods: [{ if: [hasTag('light')], mul: 1.6 }, { if: [hasTag('salt')], mul: 1.3 }],
               text: 'Salt. A pinch of coarse salt on each mound, dry and clean. Somebody still keeps the custom for neighbours they cannot see. You take from one heap only, and say thank you.',
-              fx: [give('salt'), tense(4)],
+              fx: [give('salt'), tense(4), stamp('cemetery_salt_walk')],
             },
             {
               w: 45, mods: [{ if: [not(bright(2))], mul: 1.4 }],
               text: 'As you bend to the sixth mound, a voice behind you says a name, quietly, the way you wake a child. It may be yours. You walk to the gate without turning and without running.',
-              fx: [snd('voice'), cue('figure'), st('mind', -10), tense(12)],
+              fx: [snd('voice'), cue('figure'), st('mind', -10), tense(12), stamp('cemetery_salt_walk')],
             },
           ],
         },

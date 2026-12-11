@@ -13,12 +13,12 @@ import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
 import { add, bestTool, lightSource, type Light, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
 import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
 import { enterScene, onSceneClosed, trigger } from './systems/scenes';
-import { addAilment, advance, bedWarmth, cureAilment, isSnowing, isWet, mendMarks, setMark } from './systems/world';
+import { type Activity, addAilment, advance, bedWarmth, cureAilment, isSnowing, isWet, mendMarks, setMark } from './systems/world';
 import { MARKS } from './content/marks';
 
-const outdoors = (s: GameState, minutes: number): void => {
+const outdoors = (s: GameState, minutes: number, act: Activity = 'work'): void => {
   s.flags['outdoors'] = true;
-  advance(s, minutes, 'work');
+  advance(s, minutes, act);
   delete s.flags['outdoors'];
   if (atCabin(s) && (isWet(s.weather) || isSnowing(s.weather))) setMark(s, 'mud'); // you bring the weather in on your boots
 };
@@ -231,9 +231,16 @@ export function unplaceItem(s: GameState, i: number): void {
 /** Night visits come only between 23:00 and 05:00. */
 export const isNightHour = (t: number): boolean => { const h = (t % DAY) / 60; return h >= 23 || h < 5; };
 
+/** Lying down in the evening or the night, you sleep through to dawn (06:00). By day it is a nap, as long as the tiredness asks for. */
+function sleepLength(s: GameState): number {
+  const h = hourOf(s);
+  if (h >= 19 || h < 5) return (DAY + 360 - (s.t % DAY)) % DAY;
+  return Math.min(300, Math.max(60, Math.round((100 - s.stats.rest) / 1.6) * 10 / 1.2));
+}
+
 export function sleep(s: GameState, minutes?: number): void {
   if (!atCabin(s) || s.scene || s.talk) return;
-  let want = minutes ?? (s.sleepDebt > 0 ? s.sleepDebt : Math.min(540, Math.max(120, Math.round(((100 - s.stats.rest) / 1.5) * 10 / 10) * 10 / 1.2)));
+  let want = minutes ?? (s.sleepDebt > 0 ? s.sleepDebt : sleepLength(s));
   want = Math.max(60, Math.round(want / 10) * 10);
   s.sleepDebt = 0;
   delete s.vars['sleep_on'];
@@ -344,7 +351,7 @@ export function gatherWood(s: GameState, hours = 1): void {
   const total = new Map<string, number>();
   let done = 0;
   for (let h = 0; h < hours && !s.flags['dead']; h++) {
-    outdoors(s, 60);
+    outdoors(s, 60, 'heavy');
     const wet = isWet(s.weather) || s.weather === 'mist' || s.weather === 'fog' || isSnowing(s.weather);
     const got: [string, number][] = [[wet ? 'damp_branches' : 'branches', rint(s, 3, 5)], ['twigs', rint(s, 2, 4)]];
     if (chance(s, 0.4)) got.push([['pinecone', 'bark', 'birch_bark', 'moss', 'resin'][rint(s, 0, 4)], rint(s, 1, 3)]);
@@ -460,7 +467,7 @@ export function build(s: GameState, id: string): void {
   const u = UPGRADE[id];
   if (!u || s.cabin.upgrades.includes(id) || !canBuild(s, u) || !atCabin(s)) return;
   pay(s, u.cost);
-  if (u.area === 'yard' || u.area === 'defence') outdoors(s, u.time); else advance(s, u.time, 'work');
+  if (u.area === 'yard' || u.area === 'defence') outdoors(s, u.time, 'heavy'); else advance(s, u.time, 'work');
   for (const t of u.tools ?? []) wearTag(s, t, 3);
   s.cabin.upgrades.push(id);
   feed(s, u.built ?? `${u.name}: done.`, 'good');
@@ -473,7 +480,7 @@ export function repairPart(s: GameState, part: Part, opt: number): void {
   const o = PART_REPAIRS[part]?.opts[opt];
   if (!o || !canPay(s, o.in) || !hasTools(s, o.tools)) return;
   pay(s, o.in);
-  if (part === 'roof' || part === 'chimney') outdoors(s, o.time); else advance(s, o.time, 'work');
+  if (part === 'roof' || part === 'chimney') outdoors(s, o.time, 'heavy'); else advance(s, o.time, 'work');
   for (const t of o.tools ?? []) wearTag(s, t, 2);
   s.cabin.parts[part] = clamp(s.cabin.parts[part] + o.gain);
   mendMarks(s, part);

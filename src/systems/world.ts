@@ -10,7 +10,8 @@ import { bonus, comfort, hasUp, partsAvg } from './cabin';
 import { add, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
 import { npcDawn } from './npc';
 
-export type Activity = 'idle' | 'work' | 'sleep' | 'travel';
+/** `heavy` is hard labour outdoors: felling and hauling wood. */
+export type Activity = 'idle' | 'work' | 'heavy' | 'sleep' | 'travel';
 
 // --------------------------------------------------------------------- weather
 const TABLE: Record<Season, Partial<Record<Weather, number>>> = {
@@ -212,7 +213,7 @@ export function warmthStep(s: GameState, act: Activity): number {
     return -Math.min((chill(felt) * hard) / (1 + 3 * bed), w - keep);
   }
   // embers, a dead hearth, or out in the weather: warmth runs out steadily; work makes some of it back
-  return -chill(felt) * hard * (act === 'work' ? 0.45 : act === 'travel' ? 0.65 : 1);
+  return -chill(felt) * hard * (act === 'heavy' ? 0.4 : act === 'work' ? 0.45 : act === 'travel' ? 0.65 : 1);
 }
 
 // ------------------------------------------------------------------------ fire
@@ -271,10 +272,13 @@ const WARN: [StatKey, number, string][] = [
   ['health', 30, 'You are in a bad way. One more hard thing could finish you.'],
 ];
 
+/** Rest spent in ten waking minutes: about 3.3 an hour sitting in, 4.8 at chores, 5.7 on the road, 8.4 hauling wood. */
+const RESTCOST: Record<Activity, number> = { idle: 0.55, work: 0.8, travel: 0.95, heavy: 1.4, sleep: 0 };
+
 function tickBody(s: GameState, f: number, act: Activity): void {
   const st = s.stats;
   const hard = s.mode === 'forgiving' ? 0.85 : 1.12;
-  const effort = act === 'work' || act === 'travel' ? 1.3 : act === 'sleep' ? 0.6 : 1;
+  const effort = act === 'heavy' ? 1.5 : act === 'work' || act === 'travel' ? 1.3 : act === 'sleep' ? 0.6 : 1;
   st.food -= 0.4 * f * hard * effort;
   st.water -= 0.48 * f * hard * effort;
   if (act === 'sleep') {
@@ -282,9 +286,12 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     if (hasUp(s, 'bed_frame')) q += 0.15;
     if (hasUp(s, 'straw_tick')) q += 0.15;
     q += st.warmth > 40 ? 0.1 : -0.25;
-    st.rest += 1.75 * f * q * (s.vars['rest_rate'] ?? 100) / 100;
+    st.rest += 2 * f * q * (s.vars['rest_rate'] ?? 100) / 100;
   } else {
-    st.rest -= 0.6 * f * (act === 'work' ? 1.4 : act === 'travel' ? 1.3 : 1) * (s.mode === 'forgiving' ? 0.9 : 1);
+    // a waking day: rested at dawn, worn out by 22:00 to midnight on an ordinary mix of chores and walking, sooner after hard labour
+    const h = hourOf(s);
+    const late = h >= 21 ? 0.6 : h < 5 ? 0.9 : 0; // the night itself weighs on you once you should be asleep
+    st.rest -= f * (RESTCOST[act] + late) * (s.mode === 'forgiving' ? 0.9 : 1);
   }
 
   st.warmth += warmthStep(s, act) * f;

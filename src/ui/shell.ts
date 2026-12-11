@@ -119,8 +119,17 @@ function reveal(p: HTMLElement, text: string, t: number, step: number): number {
   }
   return t;
 }
-/** Show at once everything still surfacing. */
-function settle(box: HTMLElement): void { for (const p of Array.from(box.children)) p.classList.add('done'); }
+/** The text of each paragraph that was filled word by word, so it can be laid down as plain text once it has surfaced. */
+const source = new WeakMap<Element, string>();
+/** Show at once everything still surfacing. A paragraph done surfacing goes back to plain text: hundreds of word spans
+ *  left in the feed would make every later line slower to lay out. */
+function settle(box: HTMLElement): void {
+  for (const p of Array.from(box.children)) {
+    p.classList.add('done');
+    const text = source.get(p);
+    if (text !== undefined) { p.replaceChildren(...rich(text)); source.delete(p); }
+  }
+}
 
 function renderFeed(): void {
   const s = G.s;
@@ -141,7 +150,7 @@ function renderFeed(): void {
     const past = rebuild && i < s.feed.length - 4;
     if (past || !motion) { p.append(...rich(e.s)); p.classList.add('done'); if (past) p.classList.add('old'); }
     else if (e.k === 'h' || e.k === 'you') { p.append(...rich(e.s)); p.style.animationDelay = `${Math.round(t)}ms`; t += e.k === 'you' ? 240 : 420; }
-    else t = reveal(p, e.s, t, step) + GAP;
+    else { t = reveal(p, e.s, t, step) + GAP; source.set(p, e.s); }
     box.append(p);
   });
   // what has already happened steps back: the batch before dims a little, anything older further

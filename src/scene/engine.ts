@@ -11,6 +11,7 @@ import { cl, hash, makeSurf, vn, type Surf } from './materials';
 import { deriveOut, INDOOR, makeOSurf, outFrame, outSignature, paintFx, paintOut, viewOf, type OSurf, type OutModel, type OutPainted } from './outdoor';
 import { legacyFrame, legacyInit, legacyView, sceneUpdate as legacyUpdate } from './renderer';
 import { cabinGeo, paintCabin, type Geo, type Hot, type Painted } from './scenes/cabin';
+import type { PaintJob } from './paint.worker';
 
 let cv: HTMLCanvasElement;
 let comp: Compositor | null = null;
@@ -20,23 +21,24 @@ let model: CabinModel | null = null, notches = 0, mind = 100, isCabin = false;
 let surf: Surf | null = null, painted: Painted | null = null, geo: Geo | null = null, sig = '';
 /** Out of doors, or the yard seen through the cabin window: its model, its painting, and the layers laid over it. */
 let mode: 'cabin' | 'out' | 'legacy' = 'legacy';
-let om: OutModel | null = null, osurf: OSurf | null = null, opaint: OutPainted | null = null, osig = '';
+let om: OutModel | null = null, osurf: OSurf | null = null, opaint: OutPainted | null = null, osig = '', osize = '';
 let fxCv: HTMLCanvasElement | null = null, fxKey = '', glassCv: HTMLCanvasElement | null = null, glassOn = false, lit: HTMLCanvasElement | null = null;
 let k = 0, hot = 0, snap = true, burst = 0, lastLogs = 0;
 let hover: Hot | null = null;
 const sparks: { x: number; y: number; vx: number; vy: number; life: number; s: number }[] = [];
 const drops: { y: number; v: number; splash: number }[] = [];
-let dripClock = 0;
+let dripClock = 0, glassClock = 0;
 
 /** Hooks for the development inspector. Nothing in the game itself sets these. */
-export const sceneDebug: { transform: ((s: GameState) => GameState) | null; view: number; effects: boolean; ms: number; fps: number; paintMs: number; instant: boolean } =
-  { transform: null, view: 0, effects: true, ms: 0, fps: 0, paintMs: 0, instant: false };
+export const sceneDebug: { transform: ((s: GameState) => GameState) | null; view: number; effects: boolean; ms: number; fps: number; paintMs: number; uploadMs: number; instant: boolean } =
+  { transform: null, view: 0, effects: true, ms: 0, fps: 0, paintMs: 0, uploadMs: 0, instant: false };
 
 export function initScene(canvas: HTMLCanvasElement): void {
   cv = canvas;
   legacyInit();
   comp = Compositor.create(cv);
   if (!comp) flat = cv.getContext('2d');
+  else initPainter();
   // match the screen pixel for pixel where the browser tells us the exact size: a canvas stretched by a fraction of a pixel turns film grain into a visible lattice
   const fit = (exact?: ResizeObserverSize): void => {
     const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -104,6 +106,55 @@ const PAL: Record<string, [number, number, number][]> = {
 };
 const GLOW: Record<string, [number, number, number]> = { none: [1.0, 0.6, 0.31], blue: [0.35, 0.5, 1.0], green: [0.4, 1.0, 0.5], white: [0.9, 0.9, 1.0] };
 
+// ---- the painter: a worker paints, the page keeps drawing the last picture until the new one is ready
+type Kind = PaintJob['kind'];
+interface Done { kind: Kind; key: string; ms: number; bm: ImageBitmap[]; geo?: Geo; painted?: Painted | OutPainted; error?: string }
+let painter: Worker | null = null;
+const jobs: Record<Kind, { busy: boolean; want: string; have: string; job: PaintJob | null }> = {
+  cabin: { busy: false, want: '', have: '', job: null }, out: { busy: false, want: '', have: '', job: null },
+};
+function initPainter(): void {
+  if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') return;
+  try {
+    painter = new Worker(new URL('./paint.worker.ts', import.meta.url), { type: 'module' });
+    painter.onmessage = (e: MessageEvent<Done>) => paintDone(e.data);
+    painter.onerror = (e) => dropPainter(e.message);
+  } catch (err) { dropPainter(String(err)); }
+}
+/** Painting in the worker failed: paint on the page from now on, as before. */
+function dropPainter(why: string): void {
+  console.warn('scene: painting on the page instead of in a worker:', why);
+  painter?.terminate(); painter = null;
+  for (const j of Object.values(jobs)) { j.busy = false; j.want = ''; j.have = ''; j.job = null; }
+  sig = ''; osig = '';
+}
+/** Ask for a painting. Only the newest wish is kept: while one is being painted the next waits, and any in between are skipped. */
+function ask(job: PaintJob): void {
+  const j = jobs[job.kind];
+  if (j.want === job.key && (j.busy || j.have === job.key)) return;
+  j.want = job.key; j.job = job;
+  if (!j.busy) { j.busy = true; painter!.postMessage(job); }
+}
+function paintDone(r: Done): void {
+  const j = jobs[r.kind];
+  j.busy = false;
+  if (r.error) { dropPainter(r.error); return; }
+  j.have = r.key;
+  sceneDebug.paintMs = r.ms;
+  const u0 = performance.now();
+  if (r.kind === 'cabin') {
+    geo = r.geo!; painted = r.painted as Painted; sig = r.key;
+    comp?.upload('col', r.bm[0]); comp?.upload('rel', r.bm[1]); comp?.upload('shd', r.bm[2]);
+  } else {
+    opaint = r.painted as OutPainted; osig = r.key; osize = r.key.slice(0, r.key.indexOf('|')); fxKey = '';
+    comp?.upload('ocol', r.bm[0]); comp?.upload('orel', r.bm[1]); comp?.upload('oshd', r.bm[2]); comp?.upload('oext', r.bm[3]);
+  }
+  for (const b of r.bm) b.close();
+  sceneDebug.uploadMs = performance.now() - u0;
+  // the world moved on while this was being painted: paint the newest state next
+  if (j.want !== r.key && j.job) { j.busy = true; painter?.postMessage(j.job); }
+}
+
 function loop(ts: number): void {
   raf = requestAnimationFrame(loop);
   if (!legacyView()) return;
@@ -116,16 +167,21 @@ function loop(ts: number): void {
   sceneDebug.ms += (ms - sceneDebug.ms) * 0.05; sceneDebug.fps += (1 / dt - sceneDebug.fps) * 0.05;
 }
 
-/** Paint the outdoor scene at this size when it has changed, and send it to the card. */
-function outPaint(m: OutModel, w: number, h: number): OutPainted {
-  if (!osurf || osurf.w !== w || osurf.h !== h) { osurf = makeOSurf(w, h); osig = ''; }
+/** Paint the outdoor scene at this size when it has changed, and send it to the card. Null while no painting of this size is ready yet. */
+function outPaint(m: OutModel, w: number, h: number): OutPainted | null {
   const want = `${w}x${h}|${outSignature(m)}`;
-  if (want !== osig || !opaint) {
-    const p0 = performance.now();
-    opaint = paintOut(osurf, m); osig = want; fxKey = '';
-    if (comp) { comp.upload('ocol', osurf.c.canvas); comp.upload('orel', osurf.r.canvas); comp.upload('oshd', osurf.s.canvas); comp.upload('oext', osurf.x.canvas); }
-    sceneDebug.paintMs = performance.now() - p0;
+  if (painter) {
+    if (want !== osig || !opaint) ask({ kind: 'out', key: want, w, h, model: m });
+  } else {
+    if (!osurf || osurf.w !== w || osurf.h !== h) { osurf = makeOSurf(w, h); osig = ''; }
+    if (want !== osig || !opaint) {
+      const p0 = performance.now();
+      opaint = paintOut(osurf, m); osig = want; osize = `${w}x${h}`; fxKey = '';
+      if (comp) { comp.upload('ocol', osurf.c.canvas); comp.upload('orel', osurf.r.canvas); comp.upload('oshd', osurf.s.canvas); comp.upload('oext', osurf.x.canvas); }
+      sceneDebug.paintMs = performance.now() - p0;
+    }
   }
+  if (!opaint || osize !== `${w}x${h}`) return null;
   // the cue layer: painted when a figure or the stag appears, cleared when they go
   const list = C.list.filter((c) => c.id === 'figure' || c.id === 'stag');
   const key = `${list.map((c) => c.id + c.t0).join(',')}|${osig}`;
@@ -149,9 +205,13 @@ function frame(now: number, dt: number): void {
     return;
   }
   const m = model;
-  if (!surf || surf.w !== W || surf.h !== H) { surf = makeSurf(W, H); sig = ''; }
   const want = `${W}x${H}|${notches}|${signature(m)}`;
-  if (want !== sig || !geo || !painted) {
+  if (painter) {
+    if (want !== sig || !geo || !painted) ask({ kind: 'cabin', key: want, w: W, h: H, model: m, notches });
+    // until the room at this size is painted, the picture already on screen stays
+    if (!geo || !painted || geo.W !== W || geo.H !== H) return;
+  } else if (!surf || surf.w !== W || surf.h !== H) { surf = makeSurf(W, H); sig = ''; }
+  if (!painter && surf && (want !== sig || !geo || !painted)) {
     const p0 = performance.now();
     geo = cabinGeo(W, H);
     painted = paintCabin(surf, geo, m, notches);
@@ -159,6 +219,7 @@ function frame(now: number, dt: number): void {
     if (comp) { comp.upload('col', surf.c.canvas); comp.upload('rel', surf.r.canvas); comp.upload('shd', surf.s.canvas); }
     sceneDebug.paintMs = performance.now() - p0;
   }
+  if (!geo || !painted) return;
   const g = geo, f = m.fire;
 
   // the flame follows the fire's real heat, but never jumps: it grows and sinks over seconds
@@ -221,8 +282,9 @@ function frame(now: number, dt: number): void {
   const ww = Math.max(8, Math.round(g.win.w)), wh = Math.max(8, Math.round(g.win.h));
   const roomLit = cl(k * 0.9 + hot * 0.1 + lampGlow * 0.4);
   let winOut: OutFrame | undefined;
-  if (om) {
-    const pt = outPaint(om, ww, wh), r = outFrame(om, pt, ww, wh, now, motion, { room: roomLit * 0.7 });
+  const wpt = om ? outPaint(om, ww, wh) : null;
+  if (om && wpt) {
+    const r = outFrame(om, wpt, ww, wh, now, motion, { room: roomLit * 0.7 });
     winOut = r.frame;
     for (const d of r.dots) dots.push({ ...d, x: d.x + g.win.x, y: d.y + g.win.y });
   }
@@ -231,7 +293,9 @@ function frame(now: number, dt: number): void {
   if (glassCv.width !== ww || glassCv.height !== wh) { glassCv.width = ww; glassCv.height = wh; glassOn = true; }
   const rainK = v.wx === 'drizzle' ? 0.3 : v.wx === 'rain' ? 0.65 : v.wx === 'downpour' || v.wx === 'storm' ? 1 : 0;
   const frost = v.wx === 'frost', snowing = v.wx === 'snow' || v.wx === 'blizzard';
-  if (rainK || frost || snowing) { paintGlass(glassCv, u, { rain: rainK, frost, snow: snowing, day: v.day, lit: roomLit }, now, dt, motion && fx); comp?.upload('glass', glassCv); glassOn = true; }
+  // water on glass moves slowly: thirty paintings a second are plenty, and halve the cost on a slow machine
+  glassClock += dt;
+  if (rainK || frost || snowing) { if (glassClock >= 1 / 31 || !glassOn) { paintGlass(glassCv, u, { rain: rainK, frost, snow: snowing, day: v.day, lit: roomLit }, now, Math.min(0.1, glassClock), motion && fx); comp?.upload('glass', glassCv); glassOn = true; glassClock = 0; } }
   else if (glassOn) { glassCv.getContext('2d')!.clearRect(0, 0, ww, wh); comp?.upload('glass', glassCv); glassOn = false; }
 
   // sparks: a few always when there is flame, a rush of them when the fire is fed
@@ -282,7 +346,10 @@ function frame(now: number, dt: number): void {
 
 /** A place out of doors: the painting, lit by the sky of this hour and this weather. */
 function drawOut(m: OutModel, now: number, t: number): void {
-  const pt = outPaint(m, W, H), r = outFrame(m, pt, W, H, now, motion);
+  const pt = outPaint(m, W, H);
+  // until this place is painted at this size, the picture already on screen stays
+  if (!pt) return;
+  const r = outFrame(m, pt, W, H, now, motion);
   const sh = Math.max(cuePhase('shake'), cuePhase('knock'));
   let shake: [number, number] = [0, 0];
   if (sh >= 0 && motion) { const amp = cuePhase('shake') >= 0 ? 6 * (1 - sh) : (Math.sin(sh * Math.PI * 6) > 0.6 ? 3 : 0); shake = [(Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp]; }

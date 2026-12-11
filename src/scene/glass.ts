@@ -4,6 +4,8 @@ import { hash, vn } from './materials';
 
 interface Drop { x: number; y: number; r: number; run: boolean; s: number; v: number; trail: number[] }
 const drops: Drop[] = [];
+/** How many steps of fade a trail is drawn in. */
+const BANDS = 4;
 
 export interface GlassState {
   /** How hard it rains against the window, 0..1. */
@@ -48,12 +50,19 @@ export function paintGlass(cv: HTMLCanvasElement, u: number, st: GlassState, now
     }
     const X = (x: number): number => x * w, Y = (y: number): number => y * h, rad = (r: number): number => Math.max(0.8, r * u * 0.62);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // each trail thins and fades towards its old end: drawn as a few joined runs, one per band of fade, not a stroke per step
     for (const d of drops) {
       const n = d.trail.length / 2;
-      for (let p = 0; p < n; p++) {
-        const nx = p + 1 < n ? d.trail[p * 2 + 2] : d.x, ny = p + 1 < n ? d.trail[p * 2 + 3] : Math.min(d.y, 1.05);
-        ctx.strokeStyle = `rgba(190,208,218,${(0.05 + 0.2 * (p + 1) / n) * catchLight})`; ctx.lineWidth = rad(d.r) * (0.5 + 0.7 * (p + 1) / n);
-        ctx.beginPath(); ctx.moveTo(X(d.trail[p * 2]), Y(d.trail[p * 2 + 1])); ctx.lineTo(X(nx), Y(ny)); ctx.stroke();
+      if (!n) continue;
+      const pt = (p: number): [number, number] => (p < n ? [X(d.trail[p * 2]), Y(d.trail[p * 2 + 1])] : [X(d.x), Y(Math.min(d.y, 1.05))]);
+      for (let b = 0; b < BANDS; b++) {
+        const p0 = Math.floor((b * n) / BANDS), p1 = Math.floor(((b + 1) * n) / BANDS);
+        if (p1 <= p0) continue;
+        const k = (p1 + 0.5) / n;
+        ctx.strokeStyle = `rgba(190,208,218,${(0.05 + 0.2 * k) * catchLight})`; ctx.lineWidth = rad(d.r) * (0.5 + 0.7 * k);
+        ctx.beginPath(); ctx.moveTo(...pt(p0));
+        for (let p = p0 + 1; p <= p1; p++) ctx.lineTo(...pt(p));
+        ctx.stroke();
       }
     }
     ctx.lineCap = 'butt';

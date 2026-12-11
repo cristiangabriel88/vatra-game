@@ -10,7 +10,7 @@ import { carriedLight } from '../systems/inv';
 import { ITEM } from '../content/items';
 import { C, cueT, env } from './cues';
 import type { Dot, Light, OutFrame } from './gl';
-import { bounds, cl, fill, glowStops, groove, hash, oval, poly, ramp, rect, shape, tint, vn, W as gray, type Ctx, type Fill, type Mat, type PathFn, type Surf } from './materials';
+import { bounds, cl, makeCtx, fill, glowStops, groove, hash, oval, poly, ramp, rect, shape, tint, vn, W as gray, type Ctx, type Fill, type Mat, type PathFn, type Surf } from './materials';
 
 type RGB = [number, number, number];
 /** Kinds drawn as rooms or under the ground, not by this painter. */
@@ -87,7 +87,7 @@ export const outSignature = (m: OutModel): string =>
 /** The outdoor painting: colour and relief as indoors; `s` holds sway, water and depth; `x` facing the sky, glow and wet. */
 export interface OSurf extends Surf { x: Ctx }
 export function makeOSurf(w: number, h: number): OSurf {
-  const mk = (): Ctx => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv.getContext('2d')!; };
+  const mk = (): Ctx => makeCtx(w, h);
   return { c: mk(), r: mk(), s: mk(), x: mk(), w, h };
 }
 /** What a painting leaves for the light pass: where things glow, smoke, stand. */

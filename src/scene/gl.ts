@@ -419,7 +419,7 @@ export class Compositor {
   }
 
   /** Send a painted canvas to the card. `col` keeps its alpha: transparent means "window here". */
-  upload(slot: Slot, src: HTMLCanvasElement): void {
+  upload(slot: Slot, src: TexImageSource): void {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.tex[slot]);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);

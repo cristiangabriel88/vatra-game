@@ -10,9 +10,17 @@ export type Ctx = CanvasRenderingContext2D;
 /** A colour canvas and its relief twin, plus the fire-shadow mask. */
 export interface Surf { c: Ctx; r: Ctx; s: Ctx; w: number; h: number }
 
+/** A blank canvas: a page canvas on the main thread, an OffscreenCanvas in the painting worker. Both draw the same. */
+export function makeCanvas(w: number, h: number): HTMLCanvasElement {
+  if (typeof document === 'undefined') return new OffscreenCanvas(w, h) as unknown as HTMLCanvasElement;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv;
+}
+/** In the worker the canvas is kept in ordinary memory: a GPU canvas there would queue thousands of small
+ *  drawing commands on the same graphics process that draws the page, and the page would stall behind them. */
+export const makeCtx = (w: number, h: number): Ctx => makeCanvas(w, h).getContext('2d', { willReadFrequently: typeof document === 'undefined' })!;
+
 export function makeSurf(w: number, h: number): Surf {
-  const mk = (): Ctx => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv.getContext('2d')!; };
-  return { c: mk(), r: mk(), s: mk(), w, h };
+  return { c: makeCtx(w, h), r: makeCtx(w, h), s: makeCtx(w, h), w, h };
 }
 
 // ------------------------------------------------------------------ tiles
@@ -28,8 +36,8 @@ function tnoise(x: number, y: number, fx: number, fy: number, seed: number): num
 }
 void lattice;
 function tile(fn: (x: number, y: number) => number): HTMLCanvasElement {
-  const cv = document.createElement('canvas'); cv.width = cv.height = N;
-  const g = cv.getContext('2d')!, im = g.createImageData(N, N);
+  const cv = makeCanvas(N, N);
+  const g = cv.getContext('2d', { willReadFrequently: typeof document === 'undefined' })!, im = g.createImageData(N, N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const v = cl(fn(x, y)) * 255, i = (y * N + x) * 4;
     im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255;
@@ -95,8 +103,8 @@ function mip(img: HTMLCanvasElement, lx: number, ly: number): HTMLCanvasElement 
   const key = lx * 8 + ly, have = set.get(key);
   if (have) return have;
   const from = lx >= ly ? mip(img, lx - 1, ly) : mip(img, lx, ly - 1);
-  const cv = document.createElement('canvas'); cv.width = N >> lx; cv.height = N >> ly;
-  const c = cv.getContext('2d')!; c.imageSmoothingQuality = 'high'; c.drawImage(from, 0, 0, cv.width, cv.height);
+  const cv = makeCanvas(N >> lx, N >> ly);
+  const c = cv.getContext('2d', { willReadFrequently: typeof document === 'undefined' })!; c.imageSmoothingQuality = 'high'; c.drawImage(from, 0, 0, cv.width, cv.height);
   set.set(key, cv);
   return cv;
 }

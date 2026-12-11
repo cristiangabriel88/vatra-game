@@ -427,5 +427,7 @@ function menu(s: GameState): (HTMLElement | null)[] {
 export function applySettings(): void {
   const st = G.settings;
   document.documentElement.style.setProperty('--scale', String(st.textSize));
-  document.body.classList.toggle('reduce', !st.motion || matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // Only the in-game setting decides. The OS reduce-motion flag is ignored on purpose:
+  // Windows turns it on whenever "Animation effects" is off, which froze the scene there.
+  document.body.classList.toggle('reduce', !st.motion);
 }

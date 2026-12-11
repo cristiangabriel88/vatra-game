@@ -7,7 +7,7 @@ import { isGuest, residentsOf, resolveText, test } from '../engine/cond';
 import { chance, clamp, dayOf, feed, pickW, rint, seasonOf } from '../engine/state';
 import type { GameState, Job, NpcState, Stack } from '../engine/types';
 import { hasUp } from './cabin';
-import { add, countTag, remove } from './inv';
+import { add, countTag, feedGained, remove } from './inv';
 import { mendMarks } from './world';
 
 export function npcOf(s: GameState, id: string): NpcState {
@@ -117,10 +117,10 @@ const JOB_LINE: Record<Job, string> = {
   garden: 'worked the beds', fish: 'went down to the stream', trap: 'walked the snare line',
 };
 
-function doJob(s: GameState, id: string, n: NpcState): string | null {
+function doJob(s: GameState, id: string, n: NpcState, got: [string, number][]): string | null {
   const best = NPC[id]?.best === n.job ? 1.5 : 1;
   const k = (a: number, b: number): number => Math.max(1, Math.round(rint(s, a, b) * best));
-  const give = (item: string, q: number): void => add(s, item, q, { quiet: true, to: 'stash' });
+  const give = (item: string, q: number): void => { add(s, item, q, { quiet: true, to: 'stash' }); got.push([item, q]); };
   switch (n.job) {
     case 'wood': {
       const wet = ['rain', 'downpour', 'storm', 'drizzle'].includes(s.weather);
@@ -163,6 +163,7 @@ export function npcDawn(s: GameState): void {
   if (!home.length) return;
   const cook = home.some((id) => s.npcs[id].job === 'cook');
   const lines: string[] = [];
+  const brought: [string, number][] = [];
   for (const id of home) {
     const n = s.npcs[id];
     if (s.companion === id && s.where.at !== 'cabin') continue;
@@ -177,7 +178,7 @@ export function npcDawn(s: GameState): void {
       n.hungry = 0;
       bondAdd(s, id, s.fire.heat >= 13 ? 0.6 : 0.2);
     }
-    const did = doJob(s, id, n);
+    const did = doJob(s, id, n, brought);
     if (did) lines.push(`${shortOf(s, id)} ${did}.`);
     // leaving
     const def = NPC[id];
@@ -188,6 +189,7 @@ export function npcDawn(s: GameState): void {
     }
   }
   if (s.where.at === 'cabin' && lines.length) feed(s, lines.join(' '), 'q');
+  if (s.where.at === 'cabin') feedGained(s, brought);
 }
 
 // ---- gifts

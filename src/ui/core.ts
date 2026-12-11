@@ -129,7 +129,7 @@ export function showTitle(): void {
       if (G.settings.audio) hooks.audioOn(); else hooks.audioOff();
       listen.firstChild!.textContent = G.settings.audio ? 'Sound is on' : 'Sound is off';
     },
-  }, G.settings.audio ? 'Sound is on' : 'Sound is off', h('small', null, 'Rain, fire and the old house. Best with headphones.'));
+  }, G.settings.audio ? 'Sound is on' : 'Sound is off', h('small', null, 'Best with headphones.'));
   const manual = (['slot1', 'slot2', 'slot3'] as store.SlotId[]).map((id) => store.info(id)).filter(Boolean) as store.SlotInfo[];
   modal(
     h('h1', null, 'VATRA'),
@@ -170,7 +170,7 @@ export function showDeath(): void {
         for (const k of ['food', 'water', 'warmth', 'rest'] as const) st[k] = Math.max(st[k], floor);
         st.health = Math.max(st.health, s.mode === 'forgiving' ? 60 : 35);
         st.mind = Math.max(st.mind, 30);
-        if (r.fire.heat < 8) r.fire.heat = 8;
+        if (r.fire.heat < 8) { r.fire.heat = 8; r.fire.coals = Math.max(r.fire.coals, 40); }
         // you wake in your own bed, whatever the morning's save was in the middle of
         if (r.where.at !== 'cabin') { r.where = { at: 'cabin' }; r.node = null; r.companion = null; }
         r.scene = null; r.talk = null; r.trade = null; r.queue = [];

@@ -1,5 +1,6 @@
 // Local persistence: autosave, dawn checkpoint, manual slots, export/import, versioned migration.
 import { HUB } from '../content/hub';
+import { isPocket, ITEM } from '../content/items';
 import { NPC, SCENES } from '../content/index';
 import ONCE_V1 from './once-v1.json';
 import { SAVE_VERSION } from './state';
@@ -66,7 +67,20 @@ export function migrate(raw: any): GameState | null {
   s.recipes ??= []; s.discovered ??= []; s.visited ??= {}; s.seen ??= {}; s.feed ??= []; s.endings ??= [];
   s.ailments ??= []; s.talk ??= null; s.trade ??= null; s.scene ??= null; s.node ??= null; s.companion ??= null;
   s.cabin.lights ??= {}; s.cabin.marks ??= [];
+  // the coal bed came later: older saves get one to match how the fire stood
+  s.fire.coals ??= s.fire.heat <= 0 ? 0 : s.fire.heat < 13 ? s.fire.heat * 5 : 60;
   s.sleepDebt ??= 0; s.deaths ??= 0; s.ended ??= null; s.lastDay ??= 1; s.heard ??= {};
+  // once: keys, knives, the watch and such, found before they went straight into the pack, come off the shelf and onto you
+  if (!s.flags['pocketed']) {
+    s.flags['pocketed'] = true;
+    for (let i = s.stash.length - 1; i >= 0; i--) {
+      const st = s.stash[i], d = ITEM[st.id];
+      if (!d || !isPocket(d)) continue;
+      s.stash.splice(i, 1);
+      const same = s.pack.find((x: { id: string; c?: number }) => x.id === st.id && x.c === st.c);
+      if (same) same.n += st.n; else s.pack.push(st);
+    }
+  }
   return s as GameState;
 }
 

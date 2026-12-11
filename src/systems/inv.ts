@@ -1,6 +1,6 @@
-import { ITEM, item } from '../content/items';
+import { isPocket, ITEM, item } from '../content/items';
 import { emit } from '../engine/bus';
-import { atCabin, hourOf, rnd } from '../engine/state';
+import { atCabin, feed, hourOf, rnd } from '../engine/state';
 import type { GameState, ItemDef, Slot, Stack } from '../engine/types';
 
 /** Everything the player can reach right now: the pack, plus the cabin's stores when at home. */
@@ -53,6 +53,18 @@ function addTo(list: Stack[], d: ItemDef, n: number, c?: number): void {
 }
 
 /** Give items. At the cabin they go to the stores; away from it, into the pack. */
+/** "Damp branches ×5, Dry twigs ×2": the same item named once, counts summed. */
+export const listItems = (rows: [string, number][]): string => {
+  const sum = new Map<string, number>();
+  for (const [id, n] of rows) if (n > 0) sum.set(id, (sum.get(id) ?? 0) + n);
+  return [...sum].map(([id, n]) => (n > 1 ? `${ITEM[id]?.name ?? id} ×${n}` : ITEM[id]?.name ?? id)).join(', ');
+};
+/** The one way a thing coming into your hands is written: a green line of its own. */
+export function feedGained(s: GameState, rows: [string, number][]): void {
+  const what = listItems(rows);
+  if (what) feed(s, `Gained: ${what}.`, 'good');
+}
+
 export function add(s: GameState, id: string, n = 1, opts: { c?: number; quiet?: boolean; to?: 'pack' | 'stash' } = {}): void {
   if (n <= 0) return;
   const d = item(id);
@@ -64,7 +76,7 @@ export function add(s: GameState, id: string, n = 1, opts: { c?: number; quiet?:
   const wearSlot = d.wear?.slot;
   const autoWear = wearSlot && wearSlot !== 'hand' && !s.equip[wearSlot];
   const lightSlot = d.light && !s.equip.light;
-  const to = opts.to ?? (autoWear || lightSlot || !atCabin(s) ? 'pack' : 'stash');
+  const to = opts.to ?? (autoWear || lightSlot || isPocket(d) || !atCabin(s) ? 'pack' : 'stash');
   addTo(to === 'pack' ? s.pack : s.stash, d, n, c);
   if (autoWear && wearSlot) s.equip[wearSlot] = id;
   if (lightSlot) s.equip.light = id;

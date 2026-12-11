@@ -11,6 +11,7 @@ import { canPay, hasTools } from '../src/systems/cabin';
 import { count, reach } from '../src/systems/inv';
 import { choicesOf, choose, closeTalk, enterScene } from '../src/systems/scenes';
 import { beginReturn, depart, knownLocations, routesOf, walkOn } from '../src/systems/travel';
+import { fireMinutes } from '../src/systems/world';
 
 type Bot = 'homebody' | 'explorer' | 'reckless';
 let cause = '';
@@ -37,12 +38,24 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   if (hub.length && r() < 0.6) { choose(s, 'hub', hub[0].i); return; }
   const fuels = game.fuelsHere(s);
   const ph = phaseOf(s);
-  if (s.fire.heat < 28 && s.fire.fuel.length < 2) {
-    const dry = fuels.filter((f) => !ITEM[f.id].tags?.includes('damp') && !ITEM[f.id].tags?.includes('book'));
-    const pickF = (s.fire.heat < 13 ? dry.find((f) => ITEM[f.id].fuel?.tinder) : null) ?? dry.sort((a, b) => ITEM[b.id].fuel!.burn - ITEM[a.id].fuel!.burn)[0] ?? fuels[0];
+  // build the fire as a person would: tinder on embers, kindling on a small flame, logs once it is going,
+  // and enough on it to see out the next hour's work
+  const want = (): boolean => s.fire.fuel.length < 4 && (s.fire.heat < 30 || fireMinutes(s) < 30);
+  if (want()) {
     const before = s.fire.fuel.length;
-    if (pickF) { game.stoke(s, pickF.id); if (s.fire.fuel.length > before) return; }
-    if (hasFeature(s, 'outside') && ph !== 'night') { game.gatherWood(s, 1); return; }
+    for (let k = 0; k < 3 && want(); k++) {
+      const dry = game.fuelsHere(s).filter((f) => !ITEM[f.id].tags?.includes('damp') && !ITEM[f.id].tags?.includes('book'));
+      const longest = (xs: typeof dry) => xs.sort((a, b) => ITEM[b.id].fuel!.burn - ITEM[a.id].fuel!.burn)[0];
+      const tinder = dry.filter((f) => ITEM[f.id].fuel!.tinder), mid = dry.filter((f) => !ITEM[f.id].fuel!.tinder && ITEM[f.id].fuel!.catch < 10), big = dry.filter((f) => ITEM[f.id].fuel!.catch >= 10);
+      const flame = s.fire.fuel.some((p) => (p.lit ?? 1) >= 1);
+      const pickF = (!flame ? longest(tinder) : s.fire.heat < 30 ? longest(mid) ?? longest(tinder) : longest(big) ?? longest(mid)) ?? longest(dry) ?? game.fuelsHere(s)[0];
+      const n0 = s.fire.fuel.length;
+      if (!pickF) break;
+      game.stoke(s, pickF.id);
+      if (s.fire.fuel.length === n0) break;
+    }
+    if (s.fire.fuel.length > before) return;
+    if (s.fire.heat < 13 && hasFeature(s, 'outside') && ph !== 'night') { game.gatherWood(s, 1); return; }
   }
   if (st.water < 45) {
     const drink = reach(s).filter((x) => (ITEM[x.id].food?.water ?? 0) > 0 && !(ITEM[x.id].food?.risk)).sort((a, b) => ITEM[b.id].food!.water! - ITEM[a.id].food!.water!)[0];
@@ -63,14 +76,17 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   // try each medicine until one does something for what ails you (some only treat certain things)
   if (s.ailments.some((a) => !a.treated)) for (const m of reach(s).filter((x) => ITEM[x.id].med)) { const t = s.t; game.useMed(s, m.id); if (s.t !== t) return; }
   if ((ph === 'night' || (ph === 'evening' && st.rest < 60) || st.rest < 22) && hasFeature(s, 'sleep')) {
+    // logs on for the night, then bank it
+    if (s.fire.heat >= 30 && !s.fire.banked) for (let k = 0; k < 2; k++) { const log = fuels.filter((f) => ITEM[f.id].fuel!.catch >= 10 && !ITEM[f.id].tags?.includes('damp')).sort((a, b) => ITEM[b.id].fuel!.burn - ITEM[a.id].fuel!.burn)[0]; if (log && count(s, log.id) > 0) game.stoke(s, log.id); }
     if (s.fire.heat >= 13 && !s.fire.banked && s.fire.fuel.length) game.bank(s);
     if (!s.cabin.barred && dayOf(s) >= 2) game.toggleBar(s);
     game.sleep(s);
     return;
   }
   if (!hasFeature(s, 'outside') || ph === 'night') { game.wait(s, 60); return; }
-  const wood = fuels.reduce((a, f) => a + f.n, 0);
-  if (wood < 14) { game.gatherWood(s, 2); return; }
+  // a woodpile of a couple of days' burning: an open fireplace eats thirty kilos a day in winter
+  const wood = fuels.reduce((a, f) => a + ITEM[f.id].w * f.n, 0);
+  if (wood < 70) { game.gatherWood(s, 2); return; }
   if (count(s, 'dirty_water') + count(s, 'clean_water') < 4 && s.flags['found_stream']) { game.fetchWater(s, 'stream'); return; }
   const foodStock = reach(s).reduce((a, x) => a + (ITEM[x.id].food?.food ?? 0) * x.n, 0);
   if (foodStock < 90 && dayOf(s) >= 2) { game.forage(s); return; }
@@ -89,6 +105,10 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
       const routes = routesOf(s, l);
       if (routes.length) {
         for (const x of [...s.stash]) if (ITEM[x.id].food && (ITEM[x.id].food!.food ?? 0) > 10 && count(s, x.id) > 0 && s.pack.length < 14) { /* carry some food */ const i = s.stash.indexOf(x); if (i >= 0) { const { move } = invMod; move(s, 'stash', i, Math.min(2, x.n)); } break; }
+        // a log on and the fire covered with ash, as the window tells you, so there is something to come back to
+        const log = game.fuelsHere(s).filter((f) => ITEM[f.id].fuel!.catch >= 10 && !ITEM[f.id].tags?.includes('damp'))[0];
+        if (log && s.fire.heat >= 30) game.stoke(s, log.id);
+        if (s.fire.heat >= 13 && !s.fire.banked) game.bank(s);
         depart(s, l.id, routes[Math.floor(r() * routes.length)].id);
         return;
       }

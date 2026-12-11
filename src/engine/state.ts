@@ -78,7 +78,7 @@ export function newGame(seed: number, mode: Mode): GameState {
     weatherUntil: 21 * 60 + 40 + 300,
     stats: { food: 52, water: 60, warmth: 34, rest: 42, mind: 58, health: 82 },
     ailments: [],
-    fire: { heat: 5, fuel: [], banked: false, soot: 30, ash: 3, color: 'none', colorUntil: 0 },
+    fire: { heat: 5, fuel: [], coals: 25, banked: false, soot: 30, ash: 3, color: 'none', colorUntil: 0 },
     cabin: {
       parts: { roof: 52, walls: 70, door: 72, windows: 58, chimney: 62 },
       upgrades: [], placed: [], ashLine: false, windowLamp: false, barred: false, lights: {}, marks: [],
@@ -86,7 +86,7 @@ export function newGame(seed: number, mode: Mode): GameState {
     stash: [{ id: 'twigs', n: 3 }, { id: 'branches', n: 3 }, { id: 'newspaper', n: 2 }],
     pack: [{ id: 'thin_coat', n: 1, c: 70 }, { id: 'old_boots', n: 1, c: 55 }],
     equip: { body: 'thin_coat', feet: 'old_boots' },
-    flags: {},
+    flags: { pocketed: true }, // new games never need the old-save move of keys and knives into the pack
     vars: {},
     heard: {},
     features: [],

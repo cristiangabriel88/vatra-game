@@ -3,7 +3,7 @@ import { AILMENT } from '../content/ailments';
 import { LOCATION, NPC } from '../content/index';
 import { ITEM } from '../content/items';
 import { apply } from '../engine/fx';
-import { clockText, dayOf, feed, hasFeature, phaseOf, seasonOf } from '../engine/state';
+import { clockText, dayOf, feed, hasFeature, hourOf, phaseOf, seasonOf } from '../engine/state';
 import type { GameState, Recipe, StatKey } from '../engine/types';
 import * as game from '../game';
 import { classOf } from '../scene/derive';
@@ -11,7 +11,7 @@ import { count, countTag, move, reach } from '../systems/inv';
 import { beginTalk, isHere, nameOf, shortOf } from '../systems/npc';
 import { choicesOf, choose, isRepeat, closeTalk, talkId } from '../systems/scenes';
 import { beginReturn, restOnRoad, turnBack, walkOn } from '../systems/travel';
-import { fireMinutes, isSnowing } from '../systems/world';
+import { fireMinutes, grateWords, isSnowing } from '../systems/world';
 
 /** The backward watch counts the fire down: rounded the way you would read it off a dial. */
 const watchLeft = (m: number): string => (m < 50 ? `${Math.max(5, Math.round(m / 5) * 5)} min` : `${Math.round(m / 30) / 2} h`);
@@ -19,9 +19,19 @@ import { $, G, act, h, onRender, render, stir, type SheetId } from './core';
 
 // A click anywhere but the eat and drink list puts the chosen item back
 document.addEventListener('click', (e) => {
-  if (!picked || (e.target as Element | null)?.closest?.('[data-eat]')) return;
+  if (!picked || (e.target as Element | null)?.closest?.('[data-eat], #eat-pop')) return;
   picked = null;
   setTimeout(render, 0);
+}, true);
+
+// A click beside an open sheet closes it, and does nothing else
+document.addEventListener('click', (e) => {
+  if (!G.sheet) return;
+  const t = e.target as Element | null;
+  if (!t?.closest || t.closest('#sheet, #nav, #modal, #toast, #dev')) return;
+  e.stopPropagation();
+  e.preventDefault();
+  openSheet(null);
 }, true);
 
 export function buildShell(root: HTMLElement): void {
@@ -40,6 +50,7 @@ export function buildShell(root: HTMLElement): void {
   );
   document.body.append(
     h('div', { id: 'sheet' }, h('header', null, h('h2'), h('button', { class: 'x', onclick: () => openSheet(null) }, 'close')), h('div', { class: 'body' })),
+    h('div', { id: 'eat-pop' }),
     h('div', { id: 'toast' }),
     h('div', { id: 'modal' }),
     h('div', { id: 'dev' }),
@@ -48,6 +59,9 @@ export function buildShell(root: HTMLElement): void {
   onRender(renderFeed);
   onRender(renderStatus);
   onRender(renderSide);
+  onRender(renderEatPop);
+  $('side').addEventListener('scroll', placeEatPop);
+  window.addEventListener('resize', placeEatPop);
 }
 
 export function openSheet(id: SheetId | null): void {
@@ -76,7 +90,7 @@ const NAV: [SheetId, string, (s: GameState) => boolean][] = [
 
 export function placeName(s: GameState): string {
   if (s.where.at === 'cabin') return s.flags['stoked'] ? 'the cabin' : '';
-  if (s.where.at === 'travel') return s.where.back ? 'the way home' : `on the way to ${LOCATION[s.where.to]?.name ?? 'somewhere'}`;
+  if (s.where.at === 'travel') return s.where.back ? (s.where.from ? `back to ${LOCATION[s.where.from]?.name ?? 'somewhere'}` : 'the way home') : `on the way to ${LOCATION[s.where.to]?.name ?? 'somewhere'}`;
   return LOCATION[s.where.loc]?.name ?? '';
 }
 
@@ -96,7 +110,7 @@ function renderTop(): void {
 const drawn = new WeakSet<object>();
 let batch = 0;
 /** Pace of the story: a word surfaces every WORD ms, a batch never takes longer than MAX ms in all, and a pause of GAP ms falls between paragraphs. */
-const WORD = 52, MAX = 5200, GAP = 260;
+const WORD = 34, MAX = 3400, GAP = 180;
 
 /** Content marks words for italics with `*asterisks*`. */
 function rich(text: string): (string | HTMLElement)[] {
@@ -261,6 +275,26 @@ function startTalk(s: GameState, id: string): void {
 /** Whatever can be eaten or drunk within reach: the pack, and the room as well at home. Smokes have a group of their own. */
 /** The item chosen in the eat and drink list, waiting to be eaten or cooked. */
 let picked: string | null = null;
+/** What can be done with the picked item, shown in a small box laid over the panel beside it. */
+let pickRows: Btn[] = [];
+function renderEatPop(): void {
+  const pop = $('eat-pop');
+  if (!picked || !pickRows.length) { pop.classList.remove('on'); pop.replaceChildren(); return; }
+  pop.replaceChildren(h('h4', null, ITEM[picked].name.toLowerCase()), ...pickRows.map(btn));
+  pop.classList.add('on');
+  placeEatPop();
+}
+/** Keeps the box under its chip, or above it when there is no room below. */
+function placeEatPop(): void {
+  const pop = $('eat-pop'), chip = document.querySelector<HTMLElement>('#side [data-pick]');
+  if (!pop.classList.contains('on')) return;
+  if (!chip) { pop.classList.remove('on'); return; }
+  const r = chip.getBoundingClientRect(), w = pop.offsetWidth, ht = pop.offsetHeight, m = 6;
+  const left = Math.max(m, Math.min(window.innerWidth - w - m, r.left));
+  const below = r.bottom + 4, above = r.top - ht - 4;
+  pop.style.left = `${left}px`;
+  pop.style.top = `${below + ht + m <= window.innerHeight || above < m ? below : above}px`;
+}
 /** Cooking recipes that start from this item. Water in a recipe is not a reason to offer it. */
 const cooksFrom = (s: GameState, id: string): Recipe[] =>
   game.recipesKnown(s).filter((r) => r.kind === 'cook' && r.in.some((g) => g.id === id || (g.tag && g.tag !== 'water' && ITEM[id].tags?.includes(g.tag)) || (g.tag === 'water' && ITEM[id].tags?.includes('water') && game.canCraft(s, r))));
@@ -276,7 +310,7 @@ function eatGroups(s: GameState, extra: Opt[] = []): (HTMLElement | null)[] {
     else if (s.where.at === 'cabin' && cooksFrom(s, st.id).length) foods.set(st.id, (foods.get(st.id) ?? 0) + st.n);
   }
   if (picked && !foods.has(picked)) picked = null;
-  const chip = ([id, n]: [string, number]): Opt => ({
+  const chip = ([id, n]: [string, number]): Btn => ({
     label: `${ITEM[id].name.toLowerCase()} ×${n}`, tip: ITEM[id].desc,
     echo: s.where.at === 'cabin' && cooksFrom(s, id).length ? false : ITEM[id].food ? takeLabel(id) : false,
     fn: () => {
@@ -284,7 +318,7 @@ function eatGroups(s: GameState, extra: Opt[] = []): (HTMLElement | null)[] {
       else act(() => game.eat(s, id));
     },
   });
-  const rows: Opt[] = [];
+  const rows: Btn[] = [];
   if (picked) {
     const id = picked;
     if (ITEM[id].food) rows.push({ label: `${game.verbOf(id) === 'drink' ? 'Drink' : 'Eat'} ${ITEM[id].food!.unit ?? `the ${ITEM[id].name.toLowerCase()}`}`, fn: () => { picked = null; act(() => game.eat(s, id)); } });
@@ -294,8 +328,13 @@ function eatGroups(s: GameState, extra: Opt[] = []): (HTMLElement | null)[] {
         fn: () => { picked = null; act(() => game.craft(s, r.id, r.out[0][0] === 'hot_water' ? Math.max(1, game.maxCraft(s, r)) : 1)); } });
     }
   }
-  const eatBox = group('eat and drink', [...extra, ...rows], [...foods].slice(0, 16).map(chip));
+  pickRows = rows;
+  const eatBox = group('eat and drink', extra, [...foods].slice(0, 16).map(chip));
   eatBox?.setAttribute('data-eat', '1');
+  // the picked chip is marked, so the box of choices can be laid beside it
+  const shown = [...foods].slice(0, 16).findIndex(([id]) => id === picked);
+  const chipEl = shown >= 0 ? eatBox?.querySelectorAll<HTMLElement>('.inline .act')[shown] : null;
+  if (chipEl) { chipEl.classList.add('on'); chipEl.dataset.pick = '1'; }
   return [
     eatBox,
     smokes.size ? group('smoke', [...smokes].map(chip)) : null,
@@ -308,8 +347,22 @@ const takeLabel = (id: string): string => {
   return `${v[0].toUpperCase()}${v.slice(1)} ${d.food?.unit ?? `the ${d.name.toLowerCase()}`}`;
 };
 
+/** Three hours of work, named for the part of the day they take up (offered only from dawn to dusk, 05:00 to 19:00). */
+function longStint(h: number): string {
+  if (h < 10) return 'through the morning';
+  if (h < 13) return 'through the middle of the day';
+  if (h < 16) return 'through the afternoon';
+  return 'through the evening';
+}
+
 /** Things done by getting up and crossing the room: the boards may creak underfoot. */
 const walking = (opts: Opt[], chance = 0.45): Opt[] => opts.map((b) => b && { ...b, step: chance });
+
+/** What the grate holds, for the fire's heading: how many pieces are burning and how many are still catching. */
+function grateSay(s: GameState): string {
+  const g = grateWords(s);
+  return `${g.burning ? ` · ${g.burning} burning` : ''}${g.catching ? ` · ${g.catching} catching` : ''}`;
+}
 
 function cabinGroups(s: GameState): (HTMLElement | null)[] {
   if (!s.flags['stoked']) {
@@ -330,11 +383,11 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
     fi.ash >= 1 && hasFeature(s, 'room') && { label: 'Rake out and sift the ash', time: 10, fn: () => act(() => game.siftAsh(s)) },
     countTag(s, 'brush') > 0 && fi.soot > 35 && { label: 'Sweep the chimney', time: 40, fn: () => act(() => game.sweepFlue(s)) },
   ]);
-  const fuelChips = walking([...fuels].map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, echo: `Put ${ITEM[id].name.toLowerCase()} on the fire`, tip: ITEM[id].desc, fn: () => act(() => game.stoke(s, id)) })), 0.3);
+  const fuelChips = walking([...fuels].map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, echo: `Put ${ITEM[id].name.toLowerCase()} on the fire`, tip: `${ITEM[id].desc} ${game.fuelNote(id)}`, fn: () => act(() => game.stoke(s, id)) })), 0.3);
   put('fire', ...fireRows, ...fuelChips);
   for (const [id] of fuels) { const cls = classOf(id); if (cls && s.stash.some((x) => x.id === id)) put(`pile:${cls}`, { label: `Put ${ITEM[id].name.toLowerCase()} on the fire`, step: 0.3, fn: () => act(() => game.stoke(s, id)) }); }
   out.push(group('the fire', fireRows, fuelChips,
-  `${game.fireWord(s)}${fi.fuel.length ? ` · ${fi.fuel.length} burning` : ''}${fi.fuel.length && count(s, 'backward_watch') > 0 ? ` · by the watch, ${watchLeft(fireMinutes(s))} left` : ''}`));
+  `${game.fireWord(s)}${grateSay(s)}${fi.fuel.length && count(s, 'backward_watch') > 0 ? ` · by the watch, ${watchLeft(fireMinutes(s))} left` : ''}`));
 
   // body
   out.push(...eatGroups(s));
@@ -349,7 +402,7 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
     const cold = seasonOf(s) === 'firstsnow' || seasonOf(s) === 'winter' || isSnowing(s.weather);
     out.push(group('outside', walking([
       { label: countTag(s, 'chop') > 0 ? 'Cut and gather wood' : 'Gather fallen wood', time: 60, fn: () => act(() => game.gatherWood(s, 1)) },
-      dayOf(s) >= 2 && { label: 'Gather wood through the morning', time: 180, fn: () => act(() => game.gatherWood(s, 3)) },
+      dayOf(s) >= 2 && !['evening', 'night'].includes(phaseOf(s)) && { label: `Gather wood ${longStint(hourOf(s))}`, time: 180, fn: () => act(() => game.gatherWood(s, 3)) },
       dayOf(s) >= 2 && { label: 'Forage among the trees', time: 60, fn: () => act(() => game.forage(s)) },
       !!s.flags['found_stream'] && { label: 'Fetch water from the stream', time: 25, ok: game.vesselCap(s) > 0, hint: 'You have nothing to carry water in.', fn: () => act(() => game.fetchWater(s, 'stream')) },
       hasFeature(s, 'well') && { label: 'Draw water from the well', time: 8, fn: () => act(() => game.fetchWater(s, 'well')) },
@@ -413,6 +466,7 @@ function renderSide(): void {
   const kids: (HTMLElement | null)[] = [];
   const comp = s.companion;
   spots.clear();
+  pickRows = [];
   if (s.scene && s.scene !== 'hub') {
     const talking = s.scene.startsWith('talk:') && s.talk;
     kids.push(sceneGroup(s, s.scene, talking ? nameOf(s, s.talk!).toLowerCase() : ''));
@@ -426,7 +480,7 @@ function renderSide(): void {
   } else if (s.where.at === 'cabin') kids.push(...cabinGroups(s));
   else if (s.where.at === 'travel') {
     const w = s.where;
-    kids.push(h('p', { class: 'note' }, `${w.back ? 'Homeward' : LOCATION[w.to]?.name}: ${w.legs - w.leg} ${w.legs - w.leg === 1 ? 'stretch' : 'stretches'} to go.`));
+    kids.push(h('p', { class: 'note' }, `${w.back ? (w.from ? `Back to ${LOCATION[w.from]?.name}` : 'Homeward') : LOCATION[w.to]?.name}: ${w.legs - w.leg} ${w.legs - w.leg === 1 ? 'stretch' : 'stretches'} to go.`));
     kids.push(group('the road', [
       { label: 'Walk on', fn: () => act(() => walkOn(s)) },
       { label: 'Rest against a tree', time: 20, fn: () => act(() => restOnRoad(s)) },

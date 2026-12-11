@@ -5,9 +5,9 @@ import { ITEM } from '../content/items';
 import { emit } from '../engine/bus';
 import { isDark, residentsOf } from '../engine/cond';
 import { atCabin, chance, clamp, DAY, dayOf, feed, hourOf, phaseOf, pickW, rint, rnd, seasonOf } from '../engine/state';
-import type { GameState, Part, Season, StatKey, Weather } from '../engine/types';
+import type { GameState, ItemDef, Part, Season, StatKey, Weather } from '../engine/types';
 import { bonus, comfort, hasUp, partsAvg } from './cabin';
-import { add, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
+import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
 import { npcDawn } from './npc';
 
 /** `heavy` is hard labour outdoors: felling and hauling wood. */
@@ -217,48 +217,143 @@ export function warmthStep(s: GameState, act: Activity): number {
 }
 
 // ------------------------------------------------------------------------ fire
-/** Minutes of burning left in the grate, at the present rate. */
-export function fireMinutes(s: GameState): number {
-  const rate = (s.fire.banked ? 0.35 : 1) * (hasUp(s, 'fire_irons') ? 0.88 : 1);
-  return s.fire.fuel.reduce((a, x) => a + x.left, 0) / rate;
+// Everything in the grate burns at once, as in a real fireplace. The heat is what the burning pieces give together,
+// plus the glow of the coal bed under them. Tinder catches at once and is gone in minutes; a log needs a working fire
+// under it before it catches, and then burns for hours. A lone log only smoulders: wood burns best in company.
+// Burnt wood leaves coals, which glow on long after the flames are gone, and far longer banked under ash.
+type Piece = GameState['fire']['fuel'][number];
+type FuelDef = NonNullable<ItemDef['fuel']>;
+const SOME_WOOD: FuelDef = { kw: 4, burn: 30, catch: 5, coal: 10 };
+export const fuelOf = (id: string): FuelDef => ITEM[id]?.fuel ?? SOME_WOOD;
+/** How far a piece has caught, 0..1. Pieces from older saves have no mark and are alight. */
+export const litOf = (p: Piece): number => p.lit ?? 1;
+/** Kilograms a fireplace grate holds. */
+export const GRATE_KG = 9;
+/** Kilograms of fuel in the grate not yet burnt. */
+export function grateLoad(s: GameState): number {
+  return s.fire.fuel.reduce((a, p) => a + (ITEM[p.id]?.w ?? 1) * (p.left / Math.max(1, p.total)), 0);
 }
+/** Heat the coal bed gives on its own, in kW. */
+const coalKw = (coals: number): number => Math.min(2.5, coals / 50);
+/** How fast the pieces burn: banked under ash they creep; the fire irons keep the wood stacked tight. */
+const burnRate = (s: GameState): number => (s.fire.banked ? 0.35 : 1) * (hasUp(s, 'fire_irons') ? 0.88 : 1);
+/** kW of everything alight, and a little from what is still catching. */
+function flameKw(fi: GameState['fire']): number {
+  let kw = 0;
+  for (const p of fi.fuel) { const l = litOf(p); kw += fuelOf(p.id).kw * (l >= 1 ? 1 : 0.25 * l); }
+  return kw;
+}
+/** A single piece alight on its own, with little coal under it, smoulders: less heat, slower burning. */
+function loneFactor(fi: GameState['fire']): number {
+  const alight = fi.fuel.filter((p) => litOf(p) >= 1);
+  if (alight.length !== 1 || fuelOf(alight[0].id).tinder) return 1;
+  return 0.75 + 0.25 * Math.min(1, fi.coals / 120);
+}
+
+/** Minutes of burning left in the grate: the pieces burn together, so it is the last of them to finish. */
+export function fireMinutes(s: GameState): number {
+  const rate = burnRate(s);
+  let most = 0;
+  for (const p of s.fire.fuel) most = Math.max(most, (1 - litOf(p)) * fuelOf(p.id).catch * 1.5 + p.left / rate);
+  return most;
+}
+
+/** What is in the grate, in words: what burns, what is still catching. */
+export function grateWords(s: GameState): { burning: number; catching: number } {
+  let burning = 0, catching = 0;
+  for (const p of s.fire.fuel) if (litOf(p) >= 1) burning++; else catching++;
+  return { burning, catching };
+}
+
+/** Change the fire from outside the grate: a log someone else laid on it, water, a draught. */
+export function nudgeFire(s: GameState, d: number): void {
+  const fi = s.fire;
+  if (d > 0) {
+    // the encounters that feed the fire take a log or a handful of wood from you: that much wood goes in, alight
+    const id = d >= 15 ? 'birch_log' : 'branches', m = Math.min(fuelOf(id).burn, d * 4);
+    fi.fuel.push({ id, left: m, total: m, lit: 1 });
+    fi.coals = Math.max(fi.coals, 30);
+    fi.heat = clamp(Math.max(fi.heat, 13) + d);
+    fi.banked = false;
+    return;
+  }
+  fi.heat = clamp(fi.heat + d);
+  fi.coals *= Math.max(0, 1 + d / 60);
+  if (fi.heat <= 0) {
+    // drowned or stamped out: nothing glows, and what was in the grate has to catch all over again
+    fi.coals = 0; fi.banked = false;
+    fi.fuel = fi.fuel.filter((p) => !fuelOf(p.id).tinder);
+    for (const p of fi.fuel) p.lit = 0;
+  }
+}
+
 function tickFire(s: GameState, f: number): void {
   const fi = s.fire;
   if (fi.color !== 'none' && s.t > fi.colorUntil) fi.color = 'none';
+  const n = Math.max(1, Math.round(10 * f)), dt = (10 * f) / n;
+  const cowl = hasUp(s, 'chimney_cowl') ? 0.6 : 1;
+  const draw = 0.75 + 0.25 * (s.cabin.parts.chimney / 100) - (fi.soot > 70 ? (fi.soot - 70) / 100 : 0);
+  const wasAlight = fi.fuel.some((p) => litOf(p) >= 1), wasWarm = fi.heat > 0;
+  for (let i = 0; i < n; i++) {
+    const rate = burnRate(s), lone = loneFactor(fi), kwNow = flameKw(fi);
+    // what is not yet alight catches from the heat around it: fast on a blaze, slowly on bare coals, not at all in a cold grate
+    let ign = Math.max(0.05, Math.min(2, (kwNow + coalKw(fi.coals)) / 4)) * (hasUp(s, 'fire_irons') ? 1.2 : 1) * (fi.banked ? 0.4 : 1);
+    if (kwNow <= 0 && fi.coals < 1 && fi.heat < 1) ign = 0;
+    let smoke = 0;
+    for (const p of fi.fuel) {
+      const d = fuelOf(p.id), l = litOf(p);
+      if (l < 1) {
+        p.lit = Math.min(1, l + (dt * ign) / Math.max(0.5, d.catch));
+        if (ign > 0) smoke += (d.smoke ?? 0.3) * 0.004 * dt; // wood that has not caught yet steams and smokes
+        continue;
+      }
+      const used = Math.min(p.left, dt * rate * (lone < 1 ? 0.85 : 1));
+      p.left -= used;
+      const part = used / Math.max(1, p.total);
+      fi.coals += d.coal * part;
+      const kg = (ITEM[p.id]?.w ?? 1) * part;
+      fi.ash += kg * (d.glow ? 0.6 : 0.25);
+      // soot comes from the wood burnt, by the kilo: resinous, damp and rotten wood foul the flue fastest
+      smoke += (d.smoke ?? 0.3) * kg * 0.4;
+    }
+    fi.soot = Math.min(100, fi.soot + smoke * cowl);
+    fi.fuel = fi.fuel.filter((p) => p.left > 0);
+    // the coal bed burns down on its own: slowly under ash, more slowly still on good hearth stones
+    const tau = (fi.banked ? 300 : 120) * (hasUp(s, 'hearth_stones') ? 1.4 : 1);
+    fi.coals = Math.min(300, fi.coals * Math.exp(-dt / tau));
+    if (fi.coals < 0.5) fi.coals = 0;
+    // the fire's heat follows what is burning: it flares up in a minute or two and sinks more slowly
+    const alight = fi.fuel.some((p) => litOf(p) >= 1);
+    let target: number;
+    if (alight) {
+      const kw = flameKw(fi) * lone * draw * (fi.banked ? 0.35 : 1) + coalKw(fi.coals) * (fi.banked ? 0.5 : 1);
+      target = Math.max(13, 100 * (1 - Math.exp(-kw / 6)));
+      if (fi.banked) target = Math.min(target, 30);
+    } else {
+      target = Math.min(12, fi.coals / 5);
+    }
+    fi.heat += Math.max(-1.5 * dt, Math.min(3 * dt, target - fi.heat));
+    if (alight && fi.heat < 13) fi.heat = 13;
+  }
+  fi.heat = clamp(fi.heat);
+  const alight = fi.fuel.some((p) => litOf(p) >= 1);
+  // the ember-moths crowd the side of their jar that faces a fire with less than an hour left in it
   if (fi.fuel.length) {
-    const cur = fi.fuel[0];
-    const d = ITEM[cur.id]?.fuel ?? { heat: 40, burn: 30 };
-    let rate = fi.banked ? 0.35 : 1;
-    if (hasUp(s, 'fire_irons')) rate *= 0.88;
-    cur.left -= 10 * f * rate;
-    const draw = 0.75 + 0.25 * (s.cabin.parts.chimney / 100) - (fi.soot > 70 ? (fi.soot - 70) / 100 : 0);
-    let target = d.heat * draw;
-    if (fi.banked) target = Math.min(target, 30);
-    const step = 7 * f;
-    fi.heat += Math.max(-step, Math.min(step, target - fi.heat));
-    fi.soot = Math.min(100, fi.soot + (d.smoke ?? 0.3) * 0.1 * f * (hasUp(s, 'chimney_cowl') ? 0.6 : 1));
-    fi.ash += 0.03 * f;
-    // the ember-moths crowd the side of their jar that faces a fire with less than an hour left in it
     const left = fireMinutes(s);
     if (left < 60 && !s.flags['moth_warned'] && atCabin(s) && (s.stash.some((x) => x.id === 'moth_jar') || s.pack.some((x) => x.id === 'moth_jar') || s.cabin.placed.includes('moth_jar'))) {
       s.flags['moth_warned'] = true;
       feed(s, 'The moths in the jar have all crowded to the side facing the fireplace. The fire has less than an hour left in it.', 'q');
     }
     if (left >= 90) delete s.flags['moth_warned'];
-    if (cur.left <= 0) {
-      fi.fuel.shift();
-      if (!fi.fuel.length && atCabin(s)) feed(s, 'The last of the wood settles into coals.', 'q');
-    }
-  } else if (fi.heat > 12) {
-    fi.heat = Math.max(12, fi.heat - 5 * f);
-  } else if (fi.heat > 0) {
-    fi.heat -= (fi.banked ? 0.05 : 0.11) * f * (hasUp(s, 'hearth_stones') ? 0.7 : 1);
-    if (fi.heat <= 0) {
-      fi.heat = 0;
-      fi.banked = false;
-      s.flags['fire_died'] = true;
-      if (atCabin(s)) feed(s, 'The fire has gone out. The room is getting cold.', 'bad');
-    }
+  }
+  if (wasAlight && !alight && atCabin(s)) {
+    feed(s, fi.fuel.length ? 'The flames die back. What is left in the grate has not caught; it only steams on the coals.' : 'The last of the wood settles into coals.', 'q');
+  }
+  if (wasWarm && !alight && fi.coals <= 0 && fi.heat < 0.5) {
+    fi.heat = 0;
+    fi.banked = false;
+    s.flags['fire_died'] = true;
+    if (atCabin(s)) feed(s, 'The fire has gone out. The room is getting cold.', 'bad');
   }
 }
 
@@ -592,14 +687,20 @@ function dawn(s: GameState): void {
   }
 
   // small production
-  if (hasUp(s, 'snare_line') && chance(s, 0.38)) { add(s, 'raw_meat', 1, { quiet: true, to: 'stash' }); if (chance(s, 0.4)) add(s, 'hide', 1, { quiet: true, to: 'stash' }); if (home) feed(s, 'A hare in the snare line, stiff with cold.', 'good'); }
-  if (hasUp(s, 'fish_weir') && seasonOf(s) !== 'winter' && chance(s, 0.45)) { add(s, 'raw_fish', 1, { quiet: true, to: 'stash' }); if (home) feed(s, 'A trout turning in the trap.', 'good'); }
+  if (hasUp(s, 'snare_line') && chance(s, 0.38)) {
+    const got: [string, number][] = [['raw_meat', 1]];
+    if (chance(s, 0.4)) got.push(['hide', 1]);
+    for (const [id, n] of got) add(s, id, n, { quiet: true, to: 'stash' });
+    if (home) { feed(s, 'A hare in the snare line, stiff with cold.', 'q'); feedGained(s, got); }
+  }
+  if (hasUp(s, 'fish_weir') && seasonOf(s) !== 'winter' && chance(s, 0.45)) { add(s, 'raw_fish', 1, { quiet: true, to: 'stash' }); if (home) { feed(s, 'A trout turning in the trap.', 'q'); feedGained(s, [['raw_fish', 1]]); } }
   if (hasUp(s, 'garden_beds') && (seasonOf(s) === 'autumn' || seasonOf(s) === 'thaw' || hasUp(s, 'cold_frame')) && day % 3 === 0) {
     const crop = ['potato', 'carrot', 'onion', 'beet', 'cabbage', 'nettle'][rint(s, 0, 5)];
-    add(s, crop, rint(s, 1, 3), { quiet: true, to: 'stash' });
-    if (home) feed(s, `The garden gives a little: ${ITEM[crop].name.toLowerCase()}.`, 'good');
+    const n = rint(s, 1, 3);
+    add(s, crop, n, { quiet: true, to: 'stash' });
+    if (home) { feed(s, 'The garden gives a little.', 'q'); feedGained(s, [[crop, n]]); }
   }
-  if (hasUp(s, 'herb_beam') && day % 4 === 0) add(s, 'herbs', 1, { quiet: true, to: 'stash' });
+  if (hasUp(s, 'herb_beam') && day % 4 === 0) { add(s, 'herbs', 1, { quiet: true, to: 'stash' }); if (home) feedGained(s, [['herbs', 1]]); }
 
   // slow decay
   s.cabin.parts.roof = clamp(s.cabin.parts.roof - 0.4);

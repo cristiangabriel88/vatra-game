@@ -26,6 +26,22 @@ export function travelFactor(s: GameState): number {
   return m;
 }
 export const routeMinutes = (s: GameState, r: RouteDef): number => Math.round((r.min * travelFactor(s)) / 5) * 5;
+
+/** The cabin on the forester's map (0..100 map units). */
+export const HOME = { x: 48, y: 56 };
+/** Where a place truly is: the walk goes there, whatever the ink says. */
+const placeOf = (l: LocationDef): { x: number; y: number } => l.real ?? l.ink;
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot((a.x - b.x) * 1.25, a.y - b.y);
+/** Straight across the forest from one place to another, scaled from the destination's route by distance.
+ *  Never shorter than 20 minutes, never longer than going round by the cabin. */
+export function crossMinutes(fromId: string, toId: string, r: RouteDef): number {
+  const a = LOCATION[fromId], b = LOCATION[toId];
+  const viaHome = (a.routes[0]?.min ?? r.min) + r.min;
+  const m = r.min * dist(placeOf(a), placeOf(b)) / Math.max(1, dist(HOME, placeOf(b)));
+  return Math.round(clamp(m, 20, viaHome));
+}
+export const crossRouteMinutes = (s: GameState, fromId: string, toId: string, r: RouteDef): number =>
+  Math.round((crossMinutes(fromId, toId, r) * travelFactor(s)) / 5) * 5;
 /** Under the trees: everything but open roads and the rail line. Untagged routes are forest paths. */
 export const underTrees = (r: RouteDef): boolean => !r.tags?.length || r.tags.some((t) => t !== 'road' && t !== 'rail');
 
@@ -33,6 +49,19 @@ export function depart(s: GameState, locId: string, routeId: string): void {
   const l = LOCATION[locId];
   const r = l?.routes.find((x) => x.id === routeId);
   if (!l || !r) return;
+  if (s.where.at === 'loc') {
+    const from = s.where.loc;
+    if (from === locId) return;
+    const min = crossMinutes(from, locId, r);
+    s.where = { at: 'travel', to: locId, route: routeId, leg: 0, legs: Math.max(1, Math.round(min / 40)), back: false, from, min };
+    s.scene = null; s.node = null; s.talk = null;
+    feed(s, 'Across the forest', 'h');
+    const named = (n: string): string => n.replace(/^The /, 'the ');
+    feed(s, `You leave ${named(LOCATION[from].name)} behind and strike out across the forest for ${named(l.name)}, keeping off the paths.`);
+    emit({ type: 'sound', id: 'walk' });
+    if (s.companion) feed(s, `${shortOf(s, s.companion)} walks a few paces behind.`, 'q');
+    return;
+  }
   const legs = Math.max(1, Math.round(r.min / 40));
   s.where = { at: 'travel', to: locId, route: routeId, leg: 0, legs, back: false };
   s.scene = null; s.node = null;
@@ -58,6 +87,13 @@ export function beginReturn(s: GameState): void {
 export function turnBack(s: GameState): void {
   if (s.where.at !== 'travel' || s.where.back) return;
   const w = s.where;
+  if (w.leg === 0 && w.from) {
+    const l = LOCATION[w.from];
+    s.where = { at: 'loc', loc: l.id };
+    feed(s, 'You think better of it and stay where you are.', 'q');
+    enterScene(s, l.start); s.node = l.start;
+    return;
+  }
   if (w.leg === 0) { s.where = { at: 'cabin' }; feed(s, 'You think better of it and go back in.', 'q'); emit({ type: 'home' }); return; }
   s.where = { ...w, back: true, legs: w.leg, leg: 0 };
   feed(s, 'You turn back the way you came.', 'q');
@@ -105,13 +141,16 @@ export function walkOn(s: GameState): void {
   const l = LOCATION[w.to];
   const r = l.routes.find((x) => x.id === w.route) ?? l.routes[0];
   s.vars[`route:${l.id}`] = l.routes.indexOf(r);
-  const per = (r.min / Math.max(1, Math.round(r.min / 40))) * travelFactor(s);
+  const total = w.min ?? r.min;
+  const per = (total / Math.max(1, Math.round(total / 40))) * travelFactor(s);
   if (underTrees(r)) emit({ type: 'sound', id: 'walk' });
   advance(s, per, 'travel');
   if (s.flags['dead'] || s.ended) return;
   w.leg += 1;
   if (w.leg >= w.legs) {
-    if (w.back) arriveHome(s); else arrive(s, l);
+    if (w.back && w.from) arrive(s, LOCATION[w.from]);
+    else if (w.back) arriveHome(s);
+    else arrive(s, l);
     return;
   }
   const p = 0.42 + r.risk * 0.08 - (s.mode === 'forgiving' ? 0.04 : 0);

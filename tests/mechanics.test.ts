@@ -1,6 +1,6 @@
 // The engine's rules for conversations, guests, sleep and timing, and the items' verbs.
 import { describe, expect, it } from 'vitest';
-import { ENCOUNTER, ENCOUNTERS, NPC, NPCS, SCENES } from '../src/content/index';
+import { ENCOUNTER, ENCOUNTERS, LOCATIONS, NPC, NPCS, SCENES } from '../src/content/index';
 import { ITEM } from '../src/content/items';
 import { isGuest, test as cond } from '../src/engine/cond';
 import { armed, flag, hour, leg, said, since, worn } from '../src/engine/dsl';
@@ -14,6 +14,7 @@ import { add, count } from '../src/systems/inv';
 import { beginTalk, isHere, npcOf } from '../src/systems/npc';
 import { choicesOf, choose, defenceFactor, trigger } from '../src/systems/scenes';
 import { advance } from '../src/systems/world';
+import * as travel from '../src/systems/travel';
 
 const fresh = (seed = 7): GameState => { const s = newGame(seed, 'forgiving'); game.begin(s); s.flags['stoked'] = true; return s; };
 const fed = (s: GameState): void => { for (const k of ['food', 'water', 'warmth', 'health', 'mind'] as const) s.stats[k] = 95; };
@@ -250,7 +251,7 @@ describe('sleep and the hours of the night', () => {
       expect(hourOf(s)).toBeCloseTo(6, 5);
       expect(s.sleepDebt).toBe(0);
       expect(s.stats.rest).toBeGreaterThan(60);
-      expect(s.feed.some((f) => /^You wake/.test(f.s))).toBe(true);
+      expect(s.vars['wake_line']).toBeDefined(); // the waking line was given
       return;
     }
     throw new Error('no seed woke');
@@ -434,5 +435,43 @@ describe('water, boiling and recovery', () => {
     const s = fresh(); fed(s); s.stats.health = 50; s.ailments.length = 0;
     advance(s, 60);
     expect(s.stats.health).toBeGreaterThan(50.9);
+  });
+});
+
+describe('travel between places', () => {
+  const walk = (s: GameState): void => {
+    for (let i = 0; i < 40 && s.where.at === 'travel'; i++) { s.scene = null; s.talk = null; travel.walkOn(s); }
+  };
+  const fedUp = (s: GameState): void => { s.stats.food = 100; s.stats.water = 100; s.stats.health = 100; s.stats.rest = 100; s.stats.warmth = 100; };
+  it('sets out from one place straight across to another', () => {
+    const [a, b] = [LOCATIONS[0], LOCATIONS[1]];
+    const s = fresh(); fedUp(s);
+    travel.depart(s, a.id, a.routes[0].id); walk(s);
+    expect(s.where).toEqual({ at: 'loc', loc: a.id });
+    const via = a.routes[0].min + b.routes[0].min;
+    const min = travel.crossMinutes(a.id, b.id, b.routes[0]);
+    expect(min).toBeGreaterThanOrEqual(20);
+    expect(min).toBeLessThanOrEqual(via);
+    s.scene = s.node; fedUp(s);
+    travel.depart(s, b.id, b.routes[0].id);
+    expect(s.where).toMatchObject({ at: 'travel', to: b.id, from: a.id, min });
+    walk(s);
+    expect(s.where).toEqual({ at: 'loc', loc: b.id });
+  });
+  it('turning back on a cross walk goes back to where it started', () => {
+    const [a, b] = [LOCATIONS[0], LOCATIONS[1]];
+    const s = fresh(); fedUp(s);
+    s.where = { at: 'loc', loc: a.id };
+    travel.depart(s, b.id, b.routes[0].id);
+    travel.turnBack(s);
+    expect(s.where).toEqual({ at: 'loc', loc: a.id });
+    s.where = { at: 'loc', loc: a.id };
+    travel.depart(s, b.id, b.routes[0].id);
+    const w = s.where as GameState['where'];
+    if (w.at === 'travel') w.legs = 3;
+    s.scene = null; travel.walkOn(s); s.scene = null;
+    travel.turnBack(s);
+    walk(s);
+    expect(s.where).toEqual({ at: 'loc', loc: a.id });
   });
 });

@@ -118,14 +118,15 @@ export function deriveCabin(s: GameState): CabinModel {
     if (living || guest) people.push({ id, job: n.status === 'home' ? n.job : null, guest });
   }
 
-  const burning = f.fuel[0] ? ITEM[f.fuel[0].id]?.fuel : undefined;
+  // the smokiest and sparkiest of what is in the grate sets the look of it: damp wood steams even before it catches
+  const inGrate = f.fuel.map((p) => ITEM[p.id]?.fuel).filter((x) => !!x);
   return {
     home: true,
     fire: {
       heat: f.heat, banked: f.banked,
       tint: f.color !== 'none' && s.t < f.colorUntil ? f.color : 'none',
       logs: f.fuel.length, ash: f.ash, soot: f.soot,
-      smoke: burning?.smoke ?? 0.3, spark: burning?.spark ?? 0,
+      smoke: Math.max(0.3, ...inGrate.map((x) => x.smoke ?? 0.3)), spark: Math.max(0, ...inGrate.map((x) => x.spark ?? 0)),
     },
     piles: ORDER.map((c) => piles.get(c)).filter((p): p is Pile => !!p),
     rack, lamps,

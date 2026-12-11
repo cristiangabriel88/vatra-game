@@ -26,7 +26,8 @@ function transform(s: GameState): GameState {
   c.where = whereOf(o.place); c.scene = null;
   c.t = ((o.winter ? 30 : 3) * 24 + o.hour) * 60; c.weather = o.wx; c.stats.mind = o.mind;
   c.fire.heat = o.heat; c.fire.banked = o.banked; c.fire.soot = o.soot; c.fire.ash = o.ashes;
-  c.fire.fuel = o.heat >= 13 ? Array.from({ length: 1 + Math.floor(o.heat / 34) }, () => ({ id: 'birch_log', left: 60, total: 110 })) : [];
+  c.fire.fuel = o.heat >= 13 ? Array.from({ length: 1 + Math.floor(o.heat / 34) }, () => ({ id: 'birch_log', left: 60, total: 90, lit: 1 })) : [];
+  c.fire.coals = o.heat <= 0 ? 0 : o.heat < 13 ? o.heat * 5 : 80;
   c.cabin.barred = o.barred; c.cabin.ashLine = o.ash; c.cabin.windowLamp = o.sillLamp;
   c.cabin.parts = { ...c.cabin.parts, windows: o.windows, door: o.door, roof: o.roof, walls: o.walls, chimney: o.chimney };
   c.cabin.upgrades = [...o.ups]; c.cabin.marks = o.marks.map((id) => ({ id, day: 1 }));

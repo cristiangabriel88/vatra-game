@@ -223,7 +223,10 @@ export interface ItemDef {
   dur?: boolean;
   /** Item tag of the material that repairs it. */
   repair?: string;
-  fuel?: { heat: number; burn: number; smoke?: number; spark?: number; tinder?: boolean };
+  /** How it burns in an open fireplace. kw: heat given while it is properly alight. burn: minutes it burns once
+   *  alight, on a fire of its own size. catch: minutes it takes to catch on a working fire (far longer on bare coals).
+   *  coal: minutes of glowing coal bed it leaves behind. glow: burns as coals, without a flame (charcoal, coal). */
+  fuel?: { kw: number; burn: number; catch: number; coal: number; smoke?: number; spark?: number; tinder?: boolean; glow?: boolean };
   food?: {
     food?: number; water?: number; mind?: number; warmth?: number; rest?: number; health?: number;
     /** How it is taken: default 'drink' for the drink category, else 'eat'. Smoking needs a flame. */
@@ -395,7 +398,11 @@ export interface Stack { id: string; n: number; c?: number; age?: number }
 export interface FireState {
   /** 0 dead, 1..12 embers, 13+ flame. */
   heat: number;
-  fuel: { id: string; left: number; total: number }[];
+  /** Everything in the grate, burning together. left/total: minutes of burning. lit: 0..1, how far it has caught
+   *  (missing means alight, as in older saves). */
+  fuel: { id: string; left: number; total: number; lit?: number }[];
+  /** The bed of live coals, in minutes it would glow on its own in an open grate. */
+  coals: number;
   banked: boolean;
   soot: number;
   ash: number;
@@ -414,7 +421,8 @@ export interface NpcState {
 
 export type Where =
   | { at: 'cabin' }
-  | { at: 'travel'; to: string; route: string; leg: number; legs: number; back: boolean }
+  /** from/min: a cross-country walk set out from another place (not the cabin), and its total minutes. */
+  | { at: 'travel'; to: string; route: string; leg: number; legs: number; back: boolean; from?: string; min?: number }
   | { at: 'loc'; loc: string };
 
 export interface GameState {

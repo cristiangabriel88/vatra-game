@@ -3,9 +3,9 @@ import { JOURNAL, LOCATION } from '../content/index';
 import { ITEM } from '../content/items';
 import { LOOT } from '../content/loot';
 import { UPGRADE } from '../content/upgrades';
-import { add, remove, removeTag, wearTag } from '../systems/inv';
+import { add, feedGained, listItems, remove, removeTag, wearTag } from '../systems/inv';
 import { beginTalk, bondAdd, remember, restock, setNpc } from '../systems/npc';
-import { addAilment, advance, cureAilment, forecast, planNext, setMark, setWeather } from '../systems/world';
+import { addAilment, advance, cureAilment, forecast, nudgeFire, planNext, setMark, setWeather } from '../systems/world';
 import { emit } from './bus';
 import { clamp, dayOf, feed, hourOf, pickW, rint } from './state';
 import type { Effect, Feature, GameState } from './types';
@@ -47,8 +47,6 @@ export function rollLoot(s: GameState, table: string, rolls?: number): [string, 
   return out;
 }
 
-const listItems = (rows: [string, number][]): string =>
-  rows.map(([id, n]) => (n > 1 ? `${ITEM[id]?.name ?? id} ×${n}` : ITEM[id]?.name ?? id)).join(', ');
 
 export function apply(s: GameState, fx: Effect[] | undefined): void {
   if (!fx) return;
@@ -158,13 +156,13 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
         if (UPGRADE[e.id] && !s.cabin.upgrades.includes(e.id)) { s.cabin.upgrades.push(e.id); apply(s, UPGRADE[e.id].fx); }
         break;
       case 'place': if (!s.cabin.placed.includes(e.id)) s.cabin.placed.push(e.id); break;
-      case 'fire': s.fire.heat = clamp(s.fire.heat + e.d); break;
+      case 'fire': nudgeFire(s, e.d); break;
       case 'firecolor': s.fire.color = e.c; s.fire.colorUntil = s.t + 60; break;
       case 'weather': setWeather(s, e.to); break;
       case 'home': s.where = { at: 'cabin' }; s.node = null; emit({ type: 'home' }); break;
       case 'companion': s.companion = e.id; break;
     }
   }
-  if (gained.length) feed(s, `Gained: ${listItems(gained)}.`, 'good');
+  feedGained(s, gained);
   if (lost.length) feed(s, `Lost: ${listItems(lost)}.`, 'q');
 }

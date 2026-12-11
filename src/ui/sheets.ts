@@ -13,7 +13,7 @@ import * as inv from '../systems/inv';
 import { isGuest } from '../engine/cond';
 import { beginTalk, buyPrice, isHere, nameOf, npcOf, sellPrice, shortOf, stockOf } from '../systems/npc';
 import { defenceFactor, talkId } from '../systems/scenes';
-import { depart, knownLocations, routeMinutes, routesOf } from '../systems/travel';
+import { HOME, crossRouteMinutes, depart, knownLocations, routeMinutes, routesOf } from '../systems/travel';
 import { $, G, act, h, hooks, onRender, render, showTitle, stir, toast } from './core';
 import { openSheet } from './shell';
 
@@ -90,7 +90,7 @@ function pack(s: GameState): (HTMLElement | null)[] {
     if (d.wear?.warm) meta.push(`warmth ${d.wear.warm}`);
     if (d.wear?.rain) meta.push('keeps rain off');
     if (d.wear?.carry) meta.push(`carries ${d.wear.carry} kg more`);
-    if (d.fuel) meta.push(`burns ${d.fuel.burn >= 60 ? `${Math.round(d.fuel.burn / 6) / 10} h` : `${d.fuel.burn} min`}`);
+    if (d.fuel) meta.push(`burns ${game.burnTime(d.fuel.burn)}`, d.fuel.tinder ? 'catches at once' : d.fuel.catch >= 30 ? 'needs a hot fire' : d.fuel.catch >= 10 ? 'slow to catch' : 'catches quickly');
     if (d.light) meta.push('gives light');
     if (d.comfort) meta.push('a comfort to have about');
     const m = d.dur && d.repair ? game.mendCost(s, st) : null;
@@ -183,7 +183,6 @@ function cabin(s: GameState): (HTMLElement | null)[] {
 
 // ------------------------------------------------------------------------ map
 let mapSel: string | null = null;
-const HOME = { x: 48, y: 56 };
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag: string, attrs: Record<string, string | number>, text = ''): SVGElement => {
   const el = document.createElementNS(NS, tag);
@@ -217,6 +216,11 @@ function map(s: GameState): (HTMLElement | null)[] {
     const mx = (hx + p.x) / 2 + (p.y - hy) * 0.12, my = (hy + p.y) / 2 - (p.x - hx) * 0.12;
     svg.append(sv('path', { d: `M${hx} ${hy}Q${mx} ${my} ${p.x} ${p.y}`, fill: 'none', stroke: s.visited[l.id] ? '#8a7a55' : '#5a5038', 'stroke-width': 0.3, 'stroke-dasharray': s.visited[l.id] ? '1.4 0.8' : '0.5 1.2' }));
   }
+  // from a place, the way across to the one picked out
+  if (s.where.at === 'loc' && mapSel && mapSel !== s.where.loc && known.some((k) => k.id === mapSel)) {
+    const a = pos(s, s.where.loc), c = pos(s, mapSel);
+    svg.append(sv('path', { d: `M${a.x} ${a.y}L${c.x} ${c.y}`, fill: 'none', stroke: '#d9903d', 'stroke-width': 0.3, 'stroke-dasharray': '0.6 1', opacity: 0.8 }));
+  }
   // fog
   const defs = sv('defs', {});
   const mask = sv('mask', { id: 'fog' });
@@ -247,13 +251,20 @@ function map(s: GameState): (HTMLElement | null)[] {
   const l = mapSel ? LOCATION[mapSel] : null;
   if (l && known.includes(l)) {
     const home2 = s.where.at === 'cabin' && !s.scene;
-    const routes = routesOf(s, l);
+    // from another place: straight across the forest, between its events
+    const here = s.where.at === 'loc' ? s.where.loc : null;
+    const away = !!here && here !== l.id && s.scene === s.node && !s.talk;
+    const canGo = home2 || away;
+    const why = here === l.id ? 'You are here.' : here ? 'Only between events.' : 'Only from your own door.';
+    const routes = here && here !== l.id ? routesOf(s, l).slice(0, 1) : routesOf(s, l);
     out.push(h('div', { class: 'detail' }, h('h3', null, l.name), h('p', null, l.blurb),
       h('div', { class: 'meta' }, s.visited[l.id] ? `you have been here ${s.visited[l.id] === 1 ? 'once' : `${s.visited[l.id]} times`}` : 'you have not been here'),
       ...routes.map((rt) => h('div', { class: 'recipe' },
-        h('div', null, rt.name, h('span', { class: 'n', style: 'color:var(--dim);font-size:.85em' }, `  about ${Math.round(routeMinutes(s, rt) / 6) / 10} h each way · ${RISK[rt.risk]}`)),
-        h('div', { class: 'btns' }, b('Set out', () => { G.sheet = null; act(() => depart(s, l.id, rt.id)); }, home2, home2 ? '' : 'Only from your own door.')),
-        h('div', { class: 'need' }, rt.desc)))));
+        h('div', null, here && here !== l.id ? 'Across the forest' : rt.name, h('span', { class: 'n', style: 'color:var(--dim);font-size:.85em' }, here && here !== l.id
+          ? `  about ${Math.round(crossRouteMinutes(s, here, l.id, rt) / 6) / 10} h from ${LOCATION[here].name} · ${RISK[rt.risk]}`
+          : `  about ${Math.round(routeMinutes(s, rt) / 6) / 10} h each way · ${RISK[rt.risk]}`)),
+        h('div', { class: 'btns' }, b('Set out', () => { G.sheet = null; act(() => depart(s, l.id, rt.id)); }, canGo, canGo ? '' : why)),
+        h('div', { class: 'need' }, here && here !== l.id ? 'Off the paths, straight through the trees by the map and the light.' : rt.desc)))));
     const w = inv.packWeight(s), cap = inv.capacity(s);
     const light = inv.carriedLight(s);
     out.push(h('p', { class: 'note', style: 'margin-top:12px' }, `You would carry ${kg(w)} of ${kg(cap)}. ${light ? `Your light: ${ITEM[light.id].name.toLowerCase()}.` : 'You carry no light.'} ${s.fire.heat >= 13 ? (s.fire.banked ? 'The fire is covered with ash and burning low.' : 'The fire is burning; cover it with ash if you will be gone long.') : 'The fireplace is cold.'}`));

@@ -43,6 +43,37 @@ describe('fire', () => {
     expect(s.fire.fuel.length).toBe(0);
     expect(s.fire.heat).toBeLessThan(13);
   });
+  it('tinder is gone in minutes, logs burn for hours, and everything in the grate burns at once', () => {
+    const s = fresh();
+    add(s, 'oak_log', 2, { quiet: true }); add(s, 'branches', 3, { quiet: true });
+    game.stoke(s, 'twigs');
+    advance(s, 8);
+    expect(s.fire.fuel.length).toBe(0);
+    game.stoke(s, 'twigs'); game.stoke(s, 'branches'); game.stoke(s, 'branches');
+    expect(s.fire.fuel.filter((p) => (p.lit ?? 1) >= 1).length).toBe(1);
+    advance(s, 10);
+    // the branches caught from the twigs and burn together
+    expect(s.fire.fuel.filter((p) => p.id === 'branches' && (p.lit ?? 1) >= 1).length).toBe(2);
+    game.stoke(s, 'oak_log'); game.stoke(s, 'oak_log');
+    advance(s, 60);
+    expect(s.fire.heat).toBeGreaterThanOrEqual(55);
+    advance(s, 120);
+    expect(s.fire.heat).toBeGreaterThanOrEqual(13);
+    advance(s, 120);
+    expect(s.fire.fuel.length).toBe(0);
+  });
+  it('a log on bare coals is slow to catch; on a working fire it catches quickly', () => {
+    const cold = fresh(), warm = fresh();
+    for (const s of [cold, warm]) add(s, 'birch_log', 1, { quiet: true });
+    add(warm, 'branches', 2, { quiet: true });
+    cold.flags['stoked'] = true; // past the first feeding, which always takes
+    game.stoke(cold, 'birch_log');
+    game.stoke(warm, 'twigs'); game.stoke(warm, 'branches'); game.stoke(warm, 'branches'); advance(warm, 8); game.stoke(warm, 'birch_log');
+    advance(cold, 20); advance(warm, 20);
+    const birch = (s: typeof cold) => s.fire.fuel.find((p) => p.id === 'birch_log')!;
+    expect(birch(warm).lit ?? 1).toBe(1);
+    expect(birch(cold).lit ?? 1).toBeLessThan(1);
+  });
   it('a banked fire outlasts an open one', () => {
     const a = fresh(), b = fresh();
     for (const s of [a, b]) { add(s, 'birch_log', 2, { quiet: true }); game.stoke(s, 'twigs'); game.stoke(s, 'birch_log'); advance(s, 20); }
@@ -365,7 +396,7 @@ describe('warmth', () => {
 
   it('climbs by a burning fire, but a low one cannot make you warm', () => {
     const s = fresh();
-    s.fire.heat = 60; s.fire.fuel = [{ id: 'oak_log', left: 999, total: 999 }]; s.stats.warmth = 30;
+    s.fire.heat = 60; s.fire.coals = 80; s.fire.fuel = [{ id: 'oak_log', left: 999, total: 999 }, { id: 'oak_log', left: 999, total: 999 }]; s.stats.warmth = 30;
     advance(s, 60);
     expect(s.stats.warmth).toBeGreaterThan(36);
     const low = fresh();

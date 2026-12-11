@@ -8,27 +8,27 @@ const U = (id: string, name: string, w: number, v: number, desc: string, x: X = 
 
 export const ITEMS: ItemDef[] = [
   // ------------------------------------------------------------------ fuel
-  I('twigs', 'Dry twigs', 'fuel', 0.2, 0, 'A fistful of snapping-dry twigs. Catches from an ember.', { tags: ['tinder', 'wood'], fuel: { heat: 35, burn: 15, tinder: true } }),
-  I('branches', 'Branches', 'fuel', 0.8, 1, 'Wrist-thick fallen wood, dry enough to burn clean.', { tags: ['wood', 'stick'], fuel: { heat: 50, burn: 40 } }),
-  I('damp_branches', 'Damp branches', 'fuel', 1.0, 0, 'Dark with rain. They hiss and smoke in the grate until they dry.', { tags: ['wood', 'damp'], fuel: { heat: 26, burn: 45, smoke: 3 } }),
-  I('birch_log', 'Birch log', 'fuel', 1.6, 2, 'White bark curling like paper. Burns bright and clean.', { tags: ['log', 'wood'], fuel: { heat: 70, burn: 110 } }),
-  I('oak_log', 'Oak log', 'fuel', 2.4, 3, 'Dense and slow. One oak log burns most of the night.', { tags: ['log', 'wood'], fuel: { heat: 74, burn: 210 } }),
-  I('pine_log', 'Pine log', 'fuel', 1.5, 2, 'Resinous and loud. It spits sparks onto the boards.', { tags: ['log', 'wood'], fuel: { heat: 80, burn: 80, spark: 2, smoke: 1 } }),
-  I('damp_log', 'Damp log', 'fuel', 2.0, 1, 'Heavy with water. It will burn in the end, slowly, with a lot of smoke and hissing.', { tags: ['wood', 'damp'], fuel: { heat: 34, burn: 120, smoke: 3 } }),
-  I('rotten_wood', 'Rotten wood', 'fuel', 0.9, 0, 'Soft, pale, crumbling. More smoke than warmth.', { tags: ['wood'], fuel: { heat: 28, burn: 50, smoke: 2 } }),
-  I('charcoal', 'Charcoal', 'fuel', 0.5, 3, 'Black, light, ringing faintly when knocked together.', { tags: ['charcoal'], fuel: { heat: 85, burn: 150 } }),
-  I('coal', 'Coal', 'fuel', 1.2, 5, 'Greasy black lumps from the railway bunker. Fierce, dirty heat.', { fuel: { heat: 95, burn: 260, smoke: 2 } }),
-  I('newspaper', 'Old newspaper', 'fuel', 0.1, 0, 'Scînteia, yellowed. The date has been torn away from every page.', { tags: ['tinder', 'paper'], fuel: { heat: 40, burn: 5, tinder: true } }),
-  I('cardboard', 'Cardboard', 'fuel', 0.2, 0, 'Flattened boxes. Burns fast and leaves a lace of ash.', { tags: ['tinder'], fuel: { heat: 40, burn: 8, tinder: true } }),
-  I('furniture_scrap', 'Broken furniture', 'fuel', 1.4, 1, 'Chair legs, a drawer front. Varnish blisters and stinks as it goes.', { tags: ['wood'], fuel: { heat: 65, burn: 70, smoke: 1 } }),
-  I('crate_wood', 'Crate slats', 'fuel', 0.8, 1, 'Thin stencilled slats. Good kindling, but they burn fast.', { tags: ['wood'], fuel: { heat: 60, burn: 45 } }),
-  I('fuel_brick', 'Pressed fuel brick', 'fuel', 1.0, 6, 'Sawdust pressed hard as stone. Burns for hours without a sound.', { fuel: { heat: 78, burn: 240 } }),
-  I('pinecone', 'Pinecones', 'fuel', 0.1, 0, 'Open, dry cones. They pop like distant shots.', { tags: ['tinder'], fuel: { heat: 45, burn: 12, tinder: true, spark: 1 } }),
-  I('birch_bark', 'Birch bark', 'fuel', 0.05, 1, 'Peels of white bark, oily to the touch. Lights even when wet.', { tags: ['tinder', 'bark'], fuel: { heat: 40, burn: 6, tinder: true } }),
-  I('dry_grass', 'Dry grass', 'fuel', 0.05, 0, 'A twist of dry grass from last summer.', { tags: ['tinder', 'fibre'], fuel: { heat: 30, burn: 3, tinder: true } }),
+  I('twigs', 'Dry twigs', 'fuel', 0.2, 0, 'A fistful of snapping-dry twigs. Catches from an ember.', { tags: ['tinder', 'wood'], fuel: { kw: 9, burn: 5, catch: 0, coal: 2, tinder: true } }),
+  I('branches', 'Branches', 'fuel', 0.8, 1, 'Wrist-thick fallen wood, dry enough to burn clean.', { tags: ['wood', 'stick'], fuel: { kw: 5.5, burn: 35, catch: 5, coal: 20 } }),
+  I('damp_branches', 'Damp branches', 'fuel', 1.0, 0, 'Dark with rain. They hiss and smoke in the grate until they dry.', { tags: ['wood', 'damp'], fuel: { kw: 3, burn: 45, catch: 25, coal: 12, smoke: 3 } }),
+  I('birch_log', 'Birch log', 'fuel', 1.6, 2, 'White bark curling like paper. Burns bright and clean.', { tags: ['log', 'wood'], fuel: { kw: 4.5, burn: 90, catch: 12, coal: 45 } }),
+  I('oak_log', 'Oak log', 'fuel', 2.4, 3, 'Dense and slow to catch. Once it is going, one oak log burns three hours and leaves a deep bed of coals.', { tags: ['log', 'wood'], fuel: { kw: 3.4, burn: 180, catch: 20, coal: 100 } }),
+  I('pine_log', 'Pine log', 'fuel', 1.5, 2, 'Resinous and loud. It spits sparks onto the boards.', { tags: ['log', 'wood'], fuel: { kw: 6, burn: 60, catch: 8, coal: 25, spark: 2, smoke: 1 } }),
+  I('damp_log', 'Damp log', 'fuel', 2.0, 1, 'Heavy with water. It will burn in the end, slowly, with a lot of smoke and hissing.', { tags: ['wood', 'damp'], fuel: { kw: 2, burn: 150, catch: 60, coal: 40, smoke: 3 } }),
+  I('rotten_wood', 'Rotten wood', 'fuel', 0.9, 0, 'Soft, pale, crumbling. More smoke than warmth.', { tags: ['wood'], fuel: { kw: 3, burn: 30, catch: 6, coal: 8, smoke: 2 } }),
+  I('charcoal', 'Charcoal', 'fuel', 0.5, 3, 'Black, light, ringing faintly when knocked together.', { tags: ['charcoal'], fuel: { kw: 2.2, burn: 120, catch: 15, coal: 0, glow: true } }),
+  I('coal', 'Coal', 'fuel', 1.2, 5, 'Greasy black lumps from the railway bunker. Fierce, dirty heat.', { fuel: { kw: 3, burn: 180, catch: 30, coal: 30, smoke: 2, glow: true } }),
+  I('newspaper', 'Old newspaper', 'fuel', 0.1, 0, 'Scînteia, yellowed. The date has been torn away from every page.', { tags: ['tinder', 'paper'], fuel: { kw: 10, burn: 2, catch: 0, coal: 0, tinder: true } }),
+  I('cardboard', 'Cardboard', 'fuel', 0.2, 0, 'Flattened boxes. Gone in five minutes, leaving a lace of ash.', { tags: ['tinder'], fuel: { kw: 9, burn: 5, catch: 0, coal: 1, tinder: true } }),
+  I('furniture_scrap', 'Broken furniture', 'fuel', 1.4, 1, 'Chair legs, a drawer front. Varnish blisters and stinks as it goes.', { tags: ['wood'], fuel: { kw: 6.5, burn: 50, catch: 6, coal: 25, smoke: 1 } }),
+  I('crate_wood', 'Crate slats', 'fuel', 0.8, 1, 'Thin stencilled slats. Good kindling, but they burn fast.', { tags: ['wood'], fuel: { kw: 8, burn: 20, catch: 3, coal: 10 } }),
+  I('fuel_brick', 'Pressed fuel brick', 'fuel', 1.0, 6, 'Sawdust pressed hard as stone. Slow to catch, then it burns two and a half hours without a sound.', { fuel: { kw: 2.4, burn: 150, catch: 15, coal: 50 } }),
+  I('pinecone', 'Pinecones', 'fuel', 0.1, 0, 'Open, dry cones. They pop like distant shots.', { tags: ['tinder'], fuel: { kw: 3.5, burn: 8, catch: 0, coal: 3, tinder: true, spark: 1 } }),
+  I('birch_bark', 'Birch bark', 'fuel', 0.05, 1, 'Peels of white bark, oily to the touch. Lights even when wet.', { tags: ['tinder', 'bark'], fuel: { kw: 6, burn: 3, catch: 0, coal: 0, tinder: true } }),
+  I('dry_grass', 'Dry grass', 'fuel', 0.05, 0, 'A twist of dry grass from last summer.', { tags: ['tinder', 'fibre'], fuel: { kw: 10, burn: 1, catch: 0, coal: 0, tinder: true } }),
 
   // --------------------------------------------------------------- natural
-  I('bark', 'Bark', 'natural', 0.2, 0, 'Slabs of fir bark. Roofing, tanning, fuel at a pinch.', { tags: ['bark'], fuel: { heat: 35, burn: 20, smoke: 1 } }),
+  I('bark', 'Bark', 'natural', 0.2, 0, 'Slabs of fir bark. Roofing, tanning, fuel at a pinch.', { tags: ['bark'], fuel: { kw: 3, burn: 15, catch: 3, coal: 5, smoke: 1 } }),
   I('moss', 'Moss', 'natural', 0.1, 0, 'Springy and cold. Chinks gaps; dresses wounds if clean.', { tags: ['padding'] }),
   I('resin', 'Pine resin', 'natural', 0.1, 1, 'Amber beads scraped from a cut in the bark.', { tags: ['adhesive'] }),
   I('pitch', 'Pitch', 'natural', 0.2, 3, 'Resin cooked black and tacky. Seals what it touches.', { tags: ['adhesive', 'waterproofing'] }),
@@ -374,3 +374,10 @@ export const item = (id: string): ItemDef => {
   if (!d) throw new Error(`Unknown item: ${id}`);
   return d;
 };
+
+/** Small, light things that live on you once found: keys, a watch, a knife, something to light a fire with, papers.
+ *  They go straight into the pack wherever you are, never onto the cabin shelf. */
+const POCKET_TAGS = ['key', 'keyfrag', 'watch', 'compass', 'blade', 'firestarter', 'lens', 'sew', 'jewel', 'lure', 'pass'];
+const POCKET_IDS = new Set(['flint', 'id_card', 'passenger_ticket', 'map_forester', 'surveyor_map', 'timetable', 'tuning_fork', 'your_photograph', 'knocker_coin']);
+export const isPocket = (d: ItemDef): boolean =>
+  d.w <= 0.3 && (POCKET_IDS.has(d.id) || !!d.tags?.some((t) => POCKET_TAGS.includes(t)));

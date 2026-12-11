@@ -102,6 +102,23 @@ const AFTER: Record<Weather, string> = {
   clear: 'it will clear', mild: 'it will turn mild', overcast: 'it will cloud over', drizzle: 'a fine rain', rain: 'rain', downpour: 'heavy rain', storm: 'a storm',
   mist: 'mist', fog: 'fog', wind: 'wind', gale: 'a gale', frost: 'frost', snow: 'snow', blizzard: 'a blizzard', still: 'a dead calm',
 };
+const WET_RANK: Partial<Record<Weather, number>> = { drizzle: 1, rain: 2, downpour: 3, storm: 4 };
+const SNOW_RANK: Partial<Record<Weather, number>> = { snow: 1, blizzard: 2 };
+/** The sign for a change that starts from weather already falling: never "rain is coming" while it rains. Null when the ordinary sign reads true. */
+function signFrom(cur: Weather, next: Weather, dark: boolean): string | null {
+  const fall = WET_RANK[cur] ? 'rain' : SNOW_RANK[cur] ? 'snow' : '';
+  if (!fall) return null;
+  const rank = fall === 'rain' ? WET_RANK : SNOW_RANK;
+  const c = rank[cur]!, n = rank[next];
+  if (n !== undefined) {
+    if (n > c) return fall === 'rain'
+      ? (next === 'storm' ? (dark ? 'Far off over the ridge, the sky flickers. The rain will turn to a storm' : 'The air is heavy and the cloud over the ridge is piling up. The rain will turn to a storm') : (dark ? 'The wind is gusting and the rain is getting heavier. It will come down harder' : 'The cloud over the ridge is blackening. The rain will come down harder'))
+      : (dark ? 'The wind is rising and the snow is getting finer and drier. It will turn to a blizzard' : 'The cloud to the north is a solid grey wall. The snow will turn to a blizzard');
+    return fall === 'rain' ? 'The rain is thinning. It will ease to ' + (next === 'drizzle' ? 'a fine rain' : 'steady rain') : 'The snow is thinning. It will ease to light snow';
+  }
+  const after = AFTER[next];
+  return `The ${fall} is thinning at the edges. ${after.startsWith('it will') ? after[0].toUpperCase() + after.slice(1) : `${after[0].toUpperCase()}${after.slice(1)} will follow`}`;
+}
 /** What you can read in the sky from the window: the next change and roughly when; with Petra's weather signs, the one after too. */
 export function forecast(s: GameState): string {
   planWeather(s);
@@ -109,7 +126,7 @@ export function forecast(s: GameState): string {
   const left = s.weatherUntil - s.t;
   const dark = ['evening', 'night'].includes(phaseOf(s));
   const when = left <= 60 ? 'soon' : left <= 180 ? 'within a few hours' : 'later on';
-  let line = `${(dark ? SIGN_DARK : SIGN_DAY)[n1]}, ${when}.`;
+  let line = `${signFrom(s.weather, n1, dark) ?? (dark ? SIGN_DARK : SIGN_DAY)[n1]}, ${when}.`;
   if (s.flags['petra_weather_signs'] && n2) line += ` By Petra's signs, after that comes ${AFTER[n2]}.`;
   return line;
 }
@@ -199,6 +216,11 @@ export function warmthStep(s: GameState, act: Activity): number {
 }
 
 // ------------------------------------------------------------------------ fire
+/** Minutes of burning left in the grate, at the present rate. */
+export function fireMinutes(s: GameState): number {
+  const rate = (s.fire.banked ? 0.35 : 1) * (hasUp(s, 'fire_irons') ? 0.88 : 1);
+  return s.fire.fuel.reduce((a, x) => a + x.left, 0) / rate;
+}
 function tickFire(s: GameState, f: number): void {
   const fi = s.fire;
   if (fi.color !== 'none' && s.t > fi.colorUntil) fi.color = 'none';
@@ -215,6 +237,13 @@ function tickFire(s: GameState, f: number): void {
     fi.heat += Math.max(-step, Math.min(step, target - fi.heat));
     fi.soot = Math.min(100, fi.soot + (d.smoke ?? 0.3) * 0.1 * f * (hasUp(s, 'chimney_cowl') ? 0.6 : 1));
     fi.ash += 0.03 * f;
+    // the ember-moths crowd the side of their jar that faces a fire with less than an hour left in it
+    const left = fireMinutes(s);
+    if (left < 60 && !s.flags['moth_warned'] && atCabin(s) && (s.stash.some((x) => x.id === 'moth_jar') || s.pack.some((x) => x.id === 'moth_jar') || s.cabin.placed.includes('moth_jar'))) {
+      s.flags['moth_warned'] = true;
+      feed(s, 'The moths in the jar have all crowded to the side facing the fireplace. The fire has less than an hour left in it.', 'q');
+    }
+    if (left >= 90) delete s.flags['moth_warned'];
     if (cur.left <= 0) {
       fi.fuel.shift();
       if (!fi.fuel.length && atCabin(s)) feed(s, 'The last of the wood settles into coals.', 'q');
@@ -227,7 +256,7 @@ function tickFire(s: GameState, f: number): void {
       fi.heat = 0;
       fi.banked = false;
       s.flags['fire_died'] = true;
-      if (atCabin(s)) feed(s, 'The fire is dead. The cold comes in like water under a door.', 'bad');
+      if (atCabin(s)) feed(s, 'The fire has gone out. The room is getting cold.', 'bad');
     }
   }
 }
@@ -261,7 +290,8 @@ function tickBody(s: GameState, f: number, act: Activity): void {
   st.warmth += warmthStep(s, act) * f;
 
   const hurt = s.mode === 'forgiving' ? 0.7 : 1;
-  if (st.food > 35 && st.water > 35 && st.warmth > 35) st.health += 0.1 * f * (act === 'sleep' ? 2 : 1);
+  // nothing wearing the body down: it mends itself, best of all asleep
+  if (st.food > 35 && st.water > 35 && st.warmth > 35 && st.rest > 0 && !s.ailments.some((a) => AILMENT[a.id]?.drain?.health)) st.health += 0.3 * f * (act === 'sleep' ? 2 : 1);
   if (st.food <= 0) st.health -= 0.45 * f * hurt;
   if (st.water <= 0) st.health -= 0.8 * f * hurt;
   if (st.warmth <= 0) st.health -= 0.7 * f * hurt;
@@ -295,7 +325,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     st.mind = 18;
     st.health = clamp(st.health - 6);
     s.flags['mind_broke'] = true;
-    feed(s, 'Something in you lets go for a while. When you come back you are standing at the door with your hand on the latch, and you do not know for how long.', 'bad');
+    feed(s, 'You lose track of yourself for a while. When you come to, you are standing at the door with your hand on the latch, and you do not know for how long.', 'bad');
     emit({ type: 'cue', id: 'shadow' });
   }
 
@@ -387,6 +417,25 @@ export function travelSlow(s: GameState): number {
   return m;
 }
 
+/** Hot water and tea stand about an hour, then go cold. */
+function coolDown(s: GameState): void {
+  const since = s.vars['hot_since'];
+  if (since === undefined || s.t - since < 60) return;
+  delete s.vars['hot_since'];
+  let any = false;
+  for (const list of [s.pack, s.stash]) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const to = ITEM[list[i].id]?.food?.cools;
+      if (!to) continue;
+      any = true;
+      const ex = list.find((x, j) => j !== i && x.id === to);
+      if (ex) { ex.n += list[i].n; list.splice(i, 1); }
+      else { list[i].id = to; if (ITEM[to].food?.spoil !== undefined) list[i].age = 0; else delete list[i].age; }
+    }
+  }
+  if (any) feed(s, 'What you heated has gone cold.', 'q');
+}
+
 function hourly(s: GameState): void {
   // ailments
   const nurse = s.npcs['ilinca']?.status === 'home' ? 1.5 : 1;
@@ -406,6 +455,7 @@ function hourly(s: GameState): void {
       addAilment(s, def.worsen);
     }
   }
+  coolDown(s);
   // cold sickness
   if (s.stats.warmth < 12 && chance(s, s.mode === 'forgiving' ? 0.06 : 0.11)) addAilment(s, outsideTemp(s) < -6 && !s.equip.hands && !atCabin(s) ? 'frostnip' : 'chill');
   // storms wear the cabin
@@ -428,6 +478,14 @@ function hourly(s: GameState): void {
   if (Math.floor(hourOf(s)) === 18 && hasUp(s, 'ash_box') && !s.cabin.ashLine && (atCabin(s) || residentsOf(s).length > 0) && stashTake(s, 'ash', 1)) {
     s.cabin.ashLine = true; s.flags['ash_line_laid'] = true;
     if (atCabin(s)) feed(s, 'You take a handful of ash from the box by the door and lay a fresh line across the doorstep.', 'q');
+  }
+  // an ember pot keeps its coals about a day
+  if ((s.pack.some((x) => x.id === 'ember_pot') || s.stash.some((x) => x.id === 'ember_pot')) && s.t - (s.vars['ember_made'] ?? s.t) > DAY) {
+    for (const list of [s.pack, s.stash]) { const i = list.findIndex((x) => x.id === 'ember_pot'); if (i >= 0) list.splice(i, 1); }
+    delete s.flags['got:ember_pot'];
+    add(s, 'clay_pot', 1, { quiet: true });
+    fixEquip(s);
+    feed(s, 'The ember pot has gone cold. The coals inside are grey ash. It is only a clay pot now.', 'bad');
   }
   // smoke-back from a foul flue
   if (atCabin(s) && s.fire.soot > 88 && s.fire.heat > 30 && chance(s, 0.25)) {
@@ -513,7 +571,7 @@ function dawn(s: GameState): void {
   }
   // rain barrels and snow
   const barrels = bonus(s, 'water');
-  if (barrels > 0 && (rain >= 2 || (s.vars['snow_hours'] ?? 0) >= 3)) add(s, 'dirty_water', Math.min(6, barrels + Math.floor(rain / 3)), { quiet: true, to: 'stash' });
+  if (barrels > 0 && (rain >= 2 || (s.vars['snow_hours'] ?? 0) >= 3)) add(s, rain >= 2 ? 'rain_water' : 'dirty_water', Math.min(6, barrels + Math.floor(rain / 3)), { quiet: true, to: 'stash' });
   s.vars['rain_hours'] = 0;
   s.vars['snow_hours'] = 0;
 
@@ -542,6 +600,7 @@ function dawn(s: GameState): void {
   s.fire.ash = Math.min(40, s.fire.ash);
 
   for (const k of Object.keys(s.flags)) if (k.endsWith('_today')) delete s.flags[k];
+  delete s.flags['bell_rung_dusk'];
   npcDawn(s);
   emit({ type: 'dawn' });
 }

@@ -1,6 +1,6 @@
 import { ITEM } from '../content/items';
 import { beds, defence } from '../systems/cabin';
-import { bestTool, carriedLight, countTag, count, reach } from '../systems/inv';
+import { bestTool, carriedLight, countTag, count, lightSource, reach } from '../systems/inv';
 import { atCabin, dayOf, hasFeature, hourOf, phaseOf, seasonOf } from './state';
 import type { Cond, GameState, Op, Text } from './types';
 
@@ -27,6 +27,16 @@ export function placeOf(s: GameState): string {
 /** A person staying at the cabin without living there: met, with a stay that has not run out. */
 export const isGuest = (s: GameState, id: string): boolean =>
   s.npcs[id]?.status === 'met' && (s.vars[`stay:${id}`] ?? 0) >= dayOf(s);
+
+/** The strongest working light you carry (0 for none). */
+export function lightPower(s: GameState): number {
+  let best = 0;
+  for (const st of s.pack) {
+    const p = ITEM[st.id]?.light?.power ?? 0;
+    if (p > best && (st.c === undefined || st.c > 0)) best = p;
+  }
+  return best;
+}
 
 /** The best weapon value among the things you can lay hands on. */
 export function armedWith(s: GameState): number {
@@ -93,10 +103,13 @@ export function test(s: GameState, c: Cond): boolean {
     }
     case 'defence': return cmp(defence(s), c.op, c.v);
     case 'armed': return armedWith(s) >= c.n;
+    case 'bright': return lightPower(s) >= c.n;
     case 'worn': { const t = bestTool(s, c.tag); return !!t && (t.c ?? 100) < 90; }
     case 'room': return residentsOf(s).length < beds(s);
     case 'placed': return s.cabin.placed.includes(c.id);
     case 'unsure': return s.journal.some((j) => j.unsure);
+    case 'canLight': return lightSource(s) !== null;
+    case 'sparky': return s.fire.fuel.some((x) => (ITEM[x.id]?.fuel?.spark ?? 0) > 0);
     case 'not': return !test(s, c.c);
     case 'any': return c.cs.some((x) => test(s, x));
     case 'all': return c.cs.every((x) => test(s, x));

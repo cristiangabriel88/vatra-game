@@ -1,13 +1,17 @@
 import type { JournalEntry, LocationDef } from '../../engine/types';
 import {
-  afterDark, any, cue, die, flag, give, has, hasTag, hurt, loot, noflag, not, note, set, snd, st, stat,
-  take, tense, v, wx,
+  afterDark, any, bright, canLight, cue, die, flag, give, has, hasTag, hurt, loot, noflag, not, note, set, snd, st,
+  stat, take, tense, v, wx,
 } from '../../engine/dsl';
+
+/** Dim light (a candle or worse) raises the odds of a bad turn underground; a strong lamp lowers them. */
+const DIM = { if: [not(bright(2))], mul: 1.6 };
+const STRONG = { if: [bright(3)], mul: 0.6 };
 
 export const location: LocationDef = {
   id: 'mine',
   name: 'The Flooded Mine',
-  blurb: 'A coal mine under the west ridge, its wheel stopped and its lower levels given to black water.',
+  blurb: 'A coal mine under the west ridge, its wheel stopped and its lower levels under black water.',
   kind: 'mine',
   ink: { x: 16, y: 80 },
   routes: [
@@ -24,8 +28,8 @@ export const location: LocationDef = {
       title: 'The mine tower',
       text: [
         { if: [wx('fog', 'mist')], t: 'The mine tower comes out of the mist a girder at a time, and the wheel last. Below it: a winding house, a brick lamp room, and the black mouth of the adit with rails running in.' },
-        { if: [afterDark()], t: 'The mine tower is a darker shape on the dark, its wheel a ring with no stars in it. Winding house, lamp room, adit. Nothing here is lit, and nothing here has been for some time.' },
-        { t: 'The mine tower stands over the firs like a gallows built for something large. Its wheel does not turn. Below it: a winding house, a brick lamp room, and the black mouth of the adit with rails running in.' },
+        { if: [afterDark()], t: 'The mine tower is a black frame against a dark sky. Below it, the winding house, the lamp room and the adit. Nothing here is lit, and nothing has been for a long time.' },
+        { t: 'A steel tower stands over the firs with a great wheel at the top. The wheel does not turn. Below it: a winding house, a brick lamp room, and the black mouth of the adit with rails running in.' },
       ],
       choices: [
         { label: 'The winding house', goto: 'mine.winding' },
@@ -44,8 +48,8 @@ export const location: LocationDef = {
         {
           label: 'Stand under the wheel', once: true, time: 5,
           text: [
-            { if: [wx('wind', 'gale')], t: 'The wind goes through the lattice and the whole frame hums, low, like a finger on a glass. The winding rope hangs dead straight into the shaft. It alone does not move.' },
-            { t: 'The winding rope hangs dead straight from the wheel into the shaft cover. You put your palm on it. It is taut. Something is still on the other end, or it has never been let off.' },
+            { if: [wx('wind', 'gale')], t: 'The wind goes through the lattice and the whole frame hums, low, like a wet finger round a glass. The winding rope hangs dead straight into the shaft. It is the only thing that does not move.' },
+            { t: 'The winding rope hangs dead straight from the wheel into the shaft cover. You put your palm on it. It is taut. Something is still on the other end, or it was never let off.' },
           ],
           fx: [tense(4)],
         },
@@ -72,12 +76,12 @@ export const location: LocationDef = {
           outcomes: [
             {
               w: 3, mods: [{ if: [stat('rest', '>=', 50)], mul: 2 }],
-              text: 'The lever gives a hand\'s width. Far below, the cage shifts, and the rope takes up one long low note that needs a full minute to fade. You set the lever back very gently.',
+              text: 'The lever gives a hand\'s width. Far below, the cage shifts, and the rope takes up one long low note that takes a full minute to fade. You set the lever back very gently.',
               fx: [snd('creak'), st('mind', -3), tense(6)],
             },
             {
               w: 1,
-              text: 'The lever gives, then kicks back like a mule. It takes your arm up with it, further than an arm goes.',
+              text: 'The lever gives, then kicks back hard. It wrenches your arm up and back, further than an arm should go.',
               fx: [hurt('shoulder'), st('health', -6)],
             },
           ],
@@ -89,18 +93,18 @@ export const location: LocationDef = {
       id: 'mine.lamproom',
       title: 'The lamp room',
       text: [
-        { if: [flag('mine_took_lamp')], t: 'Racks of lamps, a filling bench, a board of numbered hooks. Every hook holds its brass tag, as before. The tag on hook 17 is dark, and beaded, and has begun to drip.' },
+        { if: [flag('mine_took_lamp')], t: 'Racks of lamps, a filling bench, a board of numbered hooks. Every hook holds its brass tag, as before. The tag on hook 17 is dark and beaded, and it drips.' },
         { t: 'Racks of lamps, a filling bench, a board of numbered hooks. Every hook holds its brass tag. Either nobody was underground that night, or everybody came up.' },
       ],
       choices: [
         {
           label: 'Count the tags', once: true, time: 10,
-          text: 'Sixty-four hooks, sixty-four tags. You count again from the far end, the way a lampman would at shift\'s end. Sixty-four. Nobody is owed to the hill.',
+          text: 'Sixty-four hooks, sixty-four tags. You count again from the far end, as a lampman does at the end of a shift. Sixty-four. By this board, nobody is still down there.',
           fx: [note('mine_tags'), st('mind', -2)],
         },
         {
           label: 'Go along the lamp racks', once: true, time: 15,
-          text: 'Most are seized or cracked. One carbide lamp unscrews sweetly, its reflector still bright, its jet clear when you blow through it. Stamped on the base: 31.',
+          text: 'Most are seized or cracked. One carbide lamp unscrews easily, its reflector still bright, its jet clear when you blow through it. Stamped on the base: 31.',
           fx: [give('carbide_lamp')],
         },
         {
@@ -110,7 +114,7 @@ export const location: LocationDef = {
         },
         {
           label: 'The signal lamp on the windowsill', once: true, time: 5,
-          text: 'A shaft signal lamp, its lenses knocked out. One shard of the cobalt lens is left, thick and bubbled. You hold it to the window and the daylight becomes deep water.',
+          text: 'A shaft signal lamp, its lenses knocked out. One shard of the cobalt lens is left, thick and full of bubbles. You hold it to your eye and the whole room turns deep blue.',
           fx: [give('blue_glass'), st('mind', 3)],
         },
         {
@@ -124,11 +128,14 @@ export const location: LocationDef = {
     {
       id: 'mine.adit',
       title: 'The adit',
-      text: 'The adit runs level into the hill, rails down the middle. A slow wind comes out of it smelling of wet stone and old powder. Ten steps in, the daylight gives up.',
+      text: 'The adit runs level into the hill, rails down the middle. A slow draught comes out of it, smelling of wet stone and old powder. Ten steps in, the light from outside runs out.',
       choices: [
         {
           label: 'Go in', needs: [hasTag('light')], hint: 'Not without a light.', time: 10,
-          text: 'Your light goes ahead of you along the rails. The daylight behind shrinks to a coin, then a star, then you stop turning to look for it.',
+          text: [
+            { if: [not(bright(2))], t: 'Your small flame shows the next rail beam and not much more. The opening behind you shrinks to a coin, then a pinhole. You walk slowly.' },
+            { t: 'Your light goes ahead of you along the rails. The opening behind you shrinks to a coin, then a pinhole, and then you stop turning to look for it.' },
+          ],
           goto: 'mine.level1',
         },
         {
@@ -136,17 +143,17 @@ export const location: LocationDef = {
           outcomes: [
             {
               w: 2,
-              text: 'Thirty paces of wet rock under your palm. Then the wall is not there, and you stand at the edge of a width you cannot judge. You go back by the rail, counting rail beams.',
+              text: 'Thirty paces of wet rock under your palm. Then the wall is not there, and you stand at the edge of a space you cannot judge. You go back along the rail, counting rail beams.',
               fx: [st('mind', -4), tense(6)],
             },
             {
               w: 2,
-              text: 'The end of a rail beam, a rail, your own feet. You go down hard between the metals and something in the ankle goes with a small wet sound.',
+              text: 'The end of a rail beam, a rail, your own feet. You go down hard between the rails and your ankle twists under you.',
               fx: [hurt('sprain'), st('health', -5)],
             },
             {
               w: 1,
-              text: 'A low timber finds your forehead before your hand finds it. You sit down on the rail and wait for the dark to stop turning.',
+              text: 'A low timber hits your forehead before your hand finds it. You sit down on the rail and wait for your head to stop spinning.',
               fx: [hurt('concussion'), st('health', -8)],
             },
           ],
@@ -164,11 +171,11 @@ export const location: LocationDef = {
     {
       id: 'mine.level1',
       title: 'First level',
-      text: 'The first level is dry. Props stand every two paces, and they tick: here, then further in, then behind you. The rails fork. A breeze comes up from an incline on the left.',
+      text: 'The first level is dry. Props stand every two paces, and they tick: here, then further in, then behind you. The rails fork. A draught comes up from an incline on the left.',
       choices: [
         {
           label: 'Listen to the timber', once: true, time: 10,
-          text: 'Old miners said timber talks before it moves. This is not that. The ticks come evenly and travel inward, prop by prop, like someone counting them with a fingernail.',
+          text: 'Old miners said timber talks before it moves. This is not that. The ticks come evenly and travel inward, prop by prop, as if someone were tapping each one with a fingernail.',
           fx: [st('mind', -3), tense(4), note('mine_ticking')],
         },
         {
@@ -180,7 +187,7 @@ export const location: LocationDef = {
         { label: 'The deputy\'s cabin', goto: 'mine.cabin' },
         { label: 'The staple shaft', goto: 'mine.shaft' },
         { label: 'Down the incline', time: 10, goto: 'mine.level2' },
-        { label: 'Back to daylight', time: 10, goto: 'mine.adit' },
+        { label: 'Back to the adit mouth', time: 10, goto: 'mine.adit' },
       ],
     },
     {
@@ -203,8 +210,8 @@ export const location: LocationDef = {
         },
         {
           label: 'Light a candle for the saint', once: true,
-          needs: [has('candle_stub'), hasTag('firestarter')], hint: 'A candle end, and something to light it.',
-          text: 'The flame stands up straight in the dead air. The tin frame throws it back gold across the planks. For a moment the cabin is a chapel, and the hill is only a hill.',
+          needs: [has('candle_stub'), canLight()], hint: 'A candle end, and something to light it.',
+          text: 'The flame stands up straight in the dead air. The tin frame throws it back gold across the planks. For a while you forget how much rock is over your head.',
           fx: [take('candle_stub'), set('mine_saint_lit'), st('mind', 6), tense(-8)],
         },
         { label: 'Back to the level', goto: 'mine.level1' },
@@ -213,11 +220,14 @@ export const location: LocationDef = {
     {
       id: 'mine.shaft',
       title: 'The staple shaft',
-      text: 'A staple shaft between the levels, fenced with two rails. Your light reaches four rings of brickwork and gives up. Cold air stands in it without moving.',
+      text: [
+        { if: [bright(3)], t: 'A staple shaft between the levels, fenced with two rails. Your lamp shows a dozen rings of brickwork going down, then nothing. Cold air stands in it without moving.' },
+        { t: 'A staple shaft between the levels, fenced with two rails. Your light shows four rings of brickwork, then nothing. Cold air stands in it without moving.' },
+      ],
       choices: [
         {
           label: 'Drop a stone', once: true, time: 5,
-          text: 'You let it go and count. At ten you stop counting. At thirty you breathe. No strike, no splash, no rattle off the brick. The stone has simply been accepted.',
+          text: 'You let it go and count. At ten you stop counting. At thirty you breathe. No strike, no splash, no rattle off the brick. You never hear it land.',
           fx: [snd('silence'), set('mine_stone'), st('mind', -4), tense(5), note('mine_shaft')],
         },
         {
@@ -227,11 +237,11 @@ export const location: LocationDef = {
         },
         {
           label: 'Lower your light on the rope', once: true, risk: 'uncertain', time: 15,
-          needs: [hasTag('rope'), hasTag('light')], hint: 'It wants a rope.',
+          needs: [hasTag('rope'), hasTag('light')], hint: 'It wants a rope and a light.',
           outcomes: [
             {
               w: 3, mods: [{ if: [hasTag('stormproof')], mul: 1.5 }],
-              text: 'Ten metres down, a ledge. On it, set out neat as a shop window: a thimble, a pipe bowl, a child\'s buckle, some coins. You fish up the coins. It feels like being given change.',
+              text: 'Ten metres down, a ledge. On it, set out in a neat row: a thimble, a pipe bowl, a child\'s buckle, some coins. You fish up the coins and leave the rest where it is.',
               fx: [give('old_coin', 3), st('mind', -2)],
             },
             {
@@ -249,11 +259,11 @@ export const location: LocationDef = {
     {
       id: 'mine.level2',
       title: 'Second level',
-      text: 'The incline ends in water. The second level is flooded to the knee, black and perfectly still, cold enough to ache through the boot. The rails go on under it.',
+      text: 'The incline ends in water. The second level is flooded to the knee, black and perfectly still, cold enough to ache through your boots. The rails go on under it.',
       choices: [
         {
           label: 'Hold your light still and look', once: true, time: 5,
-          text: 'The wet roof is seamed with quartz and the water doubles it: you stand between two skies of small cold stars. Your lamp floats among them. A little behind it floats another.',
+          text: 'The wet roof is seamed with quartz and the water doubles it: small cold points of light above you and below. Your lamp\'s reflection sits among them. A little behind it sits another.',
           fx: [set('mine_saw_lamp'), st('mind', 2), tense(6), note('mine_second_lamp')],
         },
         {
@@ -272,19 +282,19 @@ export const location: LocationDef = {
             {
               w: 5,
               mods: [{ if: [stat('rest', '>=', 50)], mul: 1.5 }, { if: [hasTag('stormproof')], mul: 1.5 }],
-              text: 'Knee, thigh, waist. The cold closes like a hand and you breathe in sips. You keep your light high and your boots on the rail, and the floor levels out.',
+              text: 'Knee, thigh, waist. The cold squeezes your chest and you breathe in sips. You keep your light high and your boots on the rail, and the floor levels out.',
               fx: [st('warmth', -20)],
               goto: 'mine.waist',
             },
             {
-              w: 2,
-              text: 'A rail beam turns under your boot and you go in to the neck. You come up with no breath and no thoughts. It is a long minute before either returns.',
+              w: 2, mods: [DIM, STRONG],
+              text: 'A rail beam you did not see turns under your boot and you go in to the neck. You come up gasping. It is a long minute before you can think.',
               fx: [st('warmth', -30), st('rest', -8), hurt('chill')],
               goto: 'mine.waist',
             },
             {
-              w: 2, mods: [{ if: [hasTag('stormproof')], mul: 0.6 }],
-              text: 'Your leg finds the gap between two rail beams and the rest of you keeps going. You drag yourself back to the shallows, one ankle already hot and thick.',
+              w: 2, mods: [{ if: [hasTag('stormproof')], mul: 0.6 }, DIM],
+              text: 'Your leg finds the gap between two rail beams and the rest of you keeps going. You drag yourself back to the shallows, one ankle already hot and swelling.',
               fx: [st('warmth', -20), st('health', -6), hurt('sprain')],
             },
           ],
@@ -318,7 +328,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Watch the flame', once: true, time: 5,
-          text: 'Bad air lies low and puts out a flame before it puts out a man. Held high, yours steadies. Held at the knee, it drowns. There is a margin. It is not a wide one.',
+          text: 'Bad air lies low and puts out a flame before it puts out a man. Held high, yours steadies. Held at the knee, it nearly goes out. There is a margin, and it is not a wide one.',
           fx: [set('mine_read_flame')],
         },
         {
@@ -331,19 +341,22 @@ export const location: LocationDef = {
                 { if: [stat('rest', '>=', 50)], mul: 1.4 },
                 { if: [flag('mine_read_flame')], mul: 1.3 },
               ],
-              text: 'Forty paces with your chest locked. The flame gutters to a bead, holds, and then stands up white again in clean cold air.',
+              text: 'Forty paces with your chest locked. The flame shrinks to a bead, holds, and then stands up white again in clean cold air.',
               fx: [st('rest', -5)],
               goto: 'mine.fall',
             },
             {
-              w: 3,
-              text: 'Halfway, your knees go soft and the walls begin to lean. You turn while you still know which way back is, and sit in the water until the leaning stops.',
+              w: 3, mods: [DIM, STRONG],
+              text: 'Halfway, your knees go soft and the walls seem to lean in. You turn while you still know which way is back, and sit in the water until your head clears.',
               fx: [st('health', -8), st('rest', -12), st('mind', -4), st('warmth', -6)],
               goto: 'mine.waist',
             },
             {
-              w: 2, if: [not(hasTag('stormproof'))],
-              text: 'Your light dies. You go on by one hand on the rail and come out the far side retching, your head ringing like a struck bucket. It takes six tries to get a flame.',
+              w: 2, if: [not(hasTag('stormproof'))], mods: [DIM],
+              text: [
+                { if: [canLight()], t: 'Your light dies. You go on with one hand on the rail and come out the far side retching, your head ringing. It takes six tries to get a flame again.' },
+                { t: 'Your light dies. You go on with one hand on the rail and come out the far side retching, your head ringing. You blow on the wick until the last spark in it catches.' },
+              ],
               fx: [st('health', -10), st('mind', -6), hurt('concussion')],
               goto: 'mine.fall',
             },
@@ -372,18 +385,18 @@ export const location: LocationDef = {
                 { if: [stat('rest', '>=', 50)], mul: 1.4 },
                 { if: [flag('mine_saint_lit')], mul: 1.2 },
               ],
-              text: 'You go over on your belly, light pushed ahead, the roof combing your back. Nothing shifts. On the far side the heading opens and you can stand.',
+              text: 'You go over on your belly, light pushed ahead, the roof scraping your back. Nothing shifts. On the far side the heading opens and you can stand.',
               fx: [st('rest', -6)],
               goto: 'mine.heading',
             },
             {
-              w: 2,
-              text: 'A slab settles as it takes your weight, and for a moment it keeps your hand. You pull free and slide back the way you came, bleeding onto the stone.',
+              w: 2, mods: [DIM, STRONG],
+              text: 'A slab you did not see settles as it takes your weight and pins your hand for a moment. You pull free and slide back the way you came, bleeding onto the stone.',
               fx: [hurt('cut'), st('health', -8)],
             },
             {
-              w: 2, mods: [{ if: [flag('mine_line')], mul: 0.5 }],
-              text: 'The roof lets go a bucketful of stone. Something clips your skull and your light rolls away. You come to with your cheek on the rail, on the wrong side still.',
+              w: 2, mods: [{ if: [flag('mine_line')], mul: 0.5 }, DIM, STRONG],
+              text: 'The roof lets go a bucketful of stone. Something clips your skull and your light rolls away. You come to with your cheek on the rail, still on the near side.',
               fx: [snd('crack'), hurt('concussion'), st('health', -12), tense(8)],
             },
           ],
@@ -399,7 +412,10 @@ export const location: LocationDef = {
     {
       id: 'mine.heading',
       title: 'Number 4 heading',
-      text: 'The deepest heading. A coal face, a pick left standing in its cut, a jacket on a nail. The floor slopes to a sump of black water at the far wall, where the roof goes down into it.',
+      text: [
+        { if: [flag('mine_got_key')], t: 'The deepest heading. The coal face, the pick in its cut, the deputy\'s jacket on its nail with the pockets turned out. The floor slopes to a sump of black water at the far wall.' },
+        { t: 'The deepest heading. A coal face, a pick left standing in its cut, a jacket on a nail. The floor slopes to a sump of black water at the far wall, where the roof goes down into it.' },
+      ],
       choices: [
         {
           label: 'Go through the jacket', once: true, time: 5,
@@ -413,7 +429,7 @@ export const location: LocationDef = {
         },
         {
           label: 'Take the coal already cut', once: true, time: 15,
-          text: 'A shift\'s worth lies loose at the foot of the face, hard and bright. You take the best of it. Nobody has been waiting on this tub.',
+          text: 'A shift\'s worth lies loose at the foot of the face, hard and bright. You take the best of it. Nobody came back for it.',
           fx: [give('coal', 5)],
         },
         {
@@ -422,7 +438,7 @@ export const location: LocationDef = {
             {
               w: 3,
               mods: [{ if: [stat('rest', '>=', 60)], mul: 1.5 }, { if: [hasTag('rope')], mul: 1.5 }],
-              text: 'Three breaths, and under the lip. Rock, rock, rock beneath your palms. Then nothing above your hands, and you come up into air that has not been breathed.',
+              text: 'Three breaths, and under the lip. Rock, rock, rock beneath your palms. Then nothing above your hands, and you come up into still, stale air.',
               fx: [set('mine_dived'), st('warmth', -25)],
               goto: 'mine.beyond',
             },
@@ -433,19 +449,19 @@ export const location: LocationDef = {
             },
             {
               w: 2,
-              text: 'Your shoulder jams under a rib of rock. You tear it loose and come out backwards, coughing water, one arm hanging and your heart going like a hare.',
+              text: 'Your shoulder jams under a rib of rock. You tear it loose and come out backwards, coughing water, one arm hanging and your heart pounding.',
               fx: [st('warmth', -25), st('health', -15), st('mind', -8), hurt('shoulder')],
             },
             {
               w: 1, mods: [{ if: [hasTag('rope')], mul: 0.4 }],
-              text: 'The roof does not rise, and then you are no longer certain which way you came. The water settles. By morning it is perfectly still again.',
+              text: 'The roof does not rise, and then you no longer know which way you came. The water in the sump settles, and is perfectly still again.',
               fx: [die('Drowned in the sump at the bottom of the flooded mine.')],
             },
           ],
         },
         {
           label: 'Back over the fall', time: 20,
-          text: 'The gap is where you left it. You go through it without breathing much.',
+          text: 'The gap is where you left it. You go through it breathing as little as you can.',
           fx: [st('rest', -4)],
           goto: 'mine.fall',
         },
@@ -454,11 +470,14 @@ export const location: LocationDef = {
     {
       id: 'mine.beyond',
       title: 'Beyond the sump',
-      text: 'Air, and a chamber whose size you cannot see. Your own light is out. Far ahead, at the height of a man\'s cap, a single flame burns white and steady. It does not come nearer. It does not go away.',
+      text: [
+        { if: [flag('mine_called')], t: 'Air, and a chamber whose size you cannot see. Your own light is out. Far ahead, at the height of a man\'s cap, the white flame burns where it did. It dipped to you once, when you called.' },
+        { t: 'Air, and a chamber whose size you cannot see. Your own light is out. Far ahead, at the height of a man\'s cap, a single flame burns white and steady. It does not come nearer. It does not go away.' },
+      ],
       choices: [
         {
           label: 'Watch it a while', once: true, time: 40,
-          text: 'It is the only light in the hill, and it is perfectly steady. You find that you are not cold. You find that you have been standing here some time, quite content.',
+          text: 'It is the only light in the hill, and it does not flicker. After a while you notice you are not cold, and that you have been standing here a long time without minding.',
           fx: [cue('lightfar'), st('mind', 5), st('warmth', 8), tense(-6)],
         },
         {
@@ -468,14 +487,14 @@ export const location: LocationDef = {
         },
         {
           label: 'Call to it', once: true,
-          text: 'Your voice goes out and does not come back. The flame dips, once, the way a man nods to someone he has been expecting, and is steady again.',
+          text: 'Your voice goes out and does not come back. The flame dips once, like a nod, and is steady again.',
           fx: [set('mine_called'), st('mind', -8), tense(10)],
         },
         {
           label: 'Dive back', time: 10,
           text: [
-            { if: [v('visits_mine', '>=', 2)], t: 'Going back is easier. It was easier last time, too. The rock passes over you like a hand over a cat.' },
-            { t: 'Going back is easier. The rock passes over you and lets you up into the heading, where your light, when you coax it, is yellow and ordinary.' },
+            { if: [v('visits_mine', '>=', 2)], t: 'Going back is easier. It was easier last time, too. The rock slides over your back and you come up in the heading.' },
+            { t: 'Going back is easier. The rock slides over your back and lets you up into the heading, where your light, when you get it going, is yellow and ordinary.' },
           ],
           fx: [st('warmth', -15)],
           goto: 'mine.heading',

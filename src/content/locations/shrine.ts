@@ -1,7 +1,7 @@
 import type { Encounter, JournalEntry, LocationDef } from '../../engine/types';
 import {
-  daylight, flag, give, has, hasTag, hurt, inc, later, loot, noflag, not, note, phase, season, set, snd, st,
-  take, takeTag, tense, unset, wx,
+  daylight, flag, give, has, hasTag, hurt, inc, later, loot, noflag, not, note, phase, season, set, sleepOn,
+  snd, st, take, takeTag, tense, unset, woke, wx,
 } from '../../engine/dsl';
 
 export const location: LocationDef = {
@@ -21,17 +21,17 @@ export const location: LocationDef = {
       title: 'The ring of posts',
       text: [
         { if: [flag('shrine_took')], t: 'The ring of posts, the roofed cross. The birds stop as you step inside the ring, and start again behind you when you step out. They did not do that before.' },
-        { if: [phase('dusk')], t: 'Low sun comes level through the trunks and lays long shadows across the grass, post by post. A thrush is still singing. Something about the shadows is one short.' },
-        { if: [phase('evening', 'night')], t: 'The roofed cross is a shape against the stars. The grass inside the ring is dry when everything else is wet. It is very quiet here, and not in the bad way.' },
+        { if: [phase('dusk')], t: 'Low sun comes level through the trunks and lays long shadows across the grass, post by post. A thrush is still singing. You count the shadows, and come up one short.' },
+        { if: [phase('evening', 'night')], t: 'The roofed cross is a dark shape against the stars. The grass inside the ring is short and dry. It is very quiet here, but it does not frighten you.' },
         { if: [season('winter')], t: 'Snow lies everywhere but inside the ring, where the grass is just frosted. Nine posts, a small roofed cross, and a robin on the roof of it, singing at nothing.' },
         { t: 'A clearing of short grass. In it, a ring of nine posts round a small roofed cross. Eight posts are weather-grey; one is pale and new. Birds are singing here, as nowhere else.' },
       ],
       choices: [
         {
-          label: 'Sit in the grass a while', if: [daylight(), noflag('shrine_took')], time: 30,
+          label: 'Sit in the grass a while', if: [daylight(), noflag('shrine_took')], daily: true, time: 30,
           text: [
             { if: [wx('rain', 'drizzle', 'downpour')], t: 'You sit under the edge of the little roof with your knees drawn up. Rain ticks on the roof tiles. Nothing here wants anything from you.' },
-            { t: 'You sit with your back to a grey post. A wren goes about its business a metre away. Your shoulders come down from somewhere near your ears.' },
+            { t: 'You sit with your back to a grey post. A wren hops about in the grass a metre away, picking at seeds. Your shoulders drop and you breathe out.' },
           ],
           fx: [st('mind', 5), st('rest', 3), tense(-8)],
         },
@@ -50,18 +50,18 @@ export const location: LocationDef = {
     {
       id: 'shrine.troita',
       title: 'The troiță',
-      text: 'A crucifix under a wooden-tiled roof no bigger than a hat, every surface carved: ropes, sun-wheels, wolves\' teeth. The Christ is very small. The carving round him is far older than he is.',
+      text: 'A crucifix under a wooden-tiled roof no bigger than a hat, every surface carved: ropes, rosettes, wolves\' teeth. The Christ is very small. The carving round him is far older than he is.',
       choices: [
         {
           label: 'Trace the carvings', once: true, time: 10,
-          text: 'Sun-wheels worn nearly flat by other thumbs. You follow one round with yours, adding a little to the wearing. The wood is smooth as a spoon.',
+          text: 'Rosettes worn nearly flat by other thumbs. You follow one round with yours, adding a little to the wearing. The wood is smooth as a spoon.',
           fx: [st('mind', 4), tense(-3)],
         },
         {
           label: 'Read the inscription at the foot', once: true, needs: [hasTag('light')],
           hint: 'The letters are shallow, low down and full of lichen. It wants a light held close, and an hour of patience.',
           time: 60,
-          text: 'You clean each letter with a thumbnail. *Here fire is kept against Cel-ce-Ascultă. Nine keep it. Say no name. Where the fire fails, He hears.* You read it three times. It gets no kinder.',
+          text: 'You clean each letter with a thumbnail. *Here fire is kept against Cel-ce-Ascultă. Nine keep it. Say no name. Where the fire fails, He hears.* You read it three times. It says the same thing each time.',
           fx: [set('know_listener'), note('the_listener'), st('mind', -3), tense(6)],
         },
         {
@@ -84,7 +84,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Leave a pinch of salt', once: true, needs: [has('salt')], hint: 'You have no salt to leave.', time: 5,
-          text: 'You break the old crust with a finger and lay new salt on it, white on grey. It is a small thing to do, and it settles in you like a debt paid.',
+          text: 'You break the old crust with a finger and lay new salt on it, white on grey. It is a small thing to do, and you feel lighter for it.',
           fx: [take('salt'), set('shrine_offering'), st('mind', 6), tense(-8)],
         },
         {
@@ -99,7 +99,7 @@ export const location: LocationDef = {
         },
         {
           label: 'Take the coins and the salt', if: [noflag('shrine_took')], once: true, risk: 'uncertain', time: 5,
-          text: 'Green coins, cold as the stone, and the salt in its crust. As you straighten, the birdsong stops, one voice after another, like a room noticing you.',
+          text: 'Green coins, cold as the stone, and the salt in its crust. As you straighten, the birdsong stops, one voice after another, until the clearing is silent.',
           fx: [give('old_coin', 4), give('salt'), set('shrine_took'), st('mind', -5), tense(8), later('shrine.debt', 2), note('shrine_took')],
         },
         {
@@ -109,7 +109,7 @@ export const location: LocationDef = {
         },
         {
           label: 'Pick up the child\'s shoe', once: true,
-          text: 'It weighs nothing. The leather is soft and the inside is dry, though it has plainly stood through years of rain. You put it back exactly as straight as you found it.',
+          text: 'It weighs nothing. The leather is soft and the inside is dry, though it has plainly stood out here for years. You put it back exactly as straight as you found it.',
           fx: [st('mind', -1), tense(2)],
         },
         { label: 'Step back into the ring', goto: 'shrine.ring' },
@@ -124,7 +124,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Lay a hand on the new post', once: true,
-          text: 'Warm, as wood is warm in sun. The earth round its foot is dark and freshly pressed down, and the turf has been laid back over it with great care.',
+          text: 'Warm to the touch, warmer than the grey posts beside it. The earth round its foot is dark and freshly pressed down, and the turf has been laid back over it with great care.',
           fx: [note('shrine_ninth_post'), tense(2)],
         },
         {
@@ -145,25 +145,28 @@ export const location: LocationDef = {
     {
       id: 'shrine.dusk',
       title: 'The ninth shadow',
-      text: 'The sun is level with the grass. Eight posts lay eight shadows across the ring, long as roads. The ninth stands in the same light, pale and plain, and lays nothing at all.',
+      text: [
+        { if: [phase('dusk')], t: 'The sun is level with the grass. Eight posts lay eight shadows across the ring, long as roads. The ninth stands in the same light, pale and plain, and lays nothing at all.' },
+        { t: 'Eight posts lay eight shadows across the ring. The ninth stands in the same light, pale and plain, and lays nothing at all.' },
+      ],
       choices: [
         {
           label: 'Stand where its shadow should fall', once: true, risk: 'uncertain',
           outcomes: [
             {
               w: 3, mods: [{ if: [flag('shrine_offering')], mul: 2 }],
-              text: 'Your own shadow falls from your feet, ordinary and long. You feel watched over, as a child feels it from the next room. It is not unpleasant.',
+              text: 'Your own shadow falls from your feet, ordinary and long. You feel looked after, as if someone kind were in the next room. It is not unpleasant.',
               fx: [st('mind', 3), tense(3)],
             },
             {
               w: 1, mods: [{ if: [flag('shrine_took')], mul: 3 }],
-              text: 'You look down. Yours does not fall either. You step sideways, quickly, and it is back, attached and obedient, as if it had only been elsewhere a moment.',
+              text: 'You look down. Yours does not fall either. You step sideways, quickly, and it is back at your feet, long and ordinary.',
               fx: [st('mind', -6), tense(10)],
             },
           ],
         },
         {
-          label: 'Watch until the sun is gone', once: true, time: 30,
+          label: 'Watch until the sun is gone', if: [phase('dusk')], once: true, time: 30,
           text: 'The light goes amber, then rose. The eight shadows thin and join the dusk. The pale post is the last thing you can see, holding the light a little after it has gone.',
           fx: [note('shrine_no_shadow'), st('mind', 4), tense(2)],
         },
@@ -178,7 +181,8 @@ export const location: LocationDef = {
       kind: 'cellar',
       text: [
         { if: [flag('hearth_shrine')], t: 'The cell is warm and red, clay walls sweating gently. The fire sits small and steady on its black stone. Bed-shelf, stool, a hide hung across the back.' },
-        { if: [not(hasTag('light'))], t: 'A room cut into the clay bank, an oak door, a turf roof. Daylight reaches a bed-shelf, a stool, a cold fireplace with a black stone. Past them the dark is complete.' },
+        { if: [not(hasTag('light')), daylight()], t: 'A room cut into the clay bank, an oak door, a turf roof. Daylight from the door reaches a bed-shelf, a stool, a cold fireplace with a black stone. Past them it is black.' },
+        { if: [not(hasTag('light'))], t: 'A room cut into the clay bank, an oak door, a turf roof. Inside it is dark. You can make out the edge of a bed-shelf and a stool, and nothing past them.' },
         { t: 'A room cut into the clay bank. A bed-shelf, a stool, a cold fireplace with a black stone, bundles of herbs gone to dust. A hide hangs across the back.' },
       ],
       choices: [
@@ -197,8 +201,8 @@ export const location: LocationDef = {
             st('mind', 10), tense(-10), note('hearth_relit')],
         },
         {
-          label: 'Sit by the keeper\'s fire', if: [flag('hearth_shrine')], time: 20,
-          text: 'The stool is the right height for feeding a small fire. The clay holds the heat like a cupped hand. You could keep this. Someone did, for a lifetime.',
+          label: 'Sit by the keeper\'s fire', if: [flag('hearth_shrine')], daily: true, time: 20,
+          text: 'The stool is the right height for feeding a small fire. The clay walls hold the heat. You could keep this fire. Someone did, for a lifetime.',
           fx: [st('warmth', 14), st('mind', 3), tense(-5)],
         },
         {
@@ -231,7 +235,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Take down the horn', once: true,
-          text: 'Heavy for its size, sealed with wax. You ease the stopper. Salt, black as soot and fine as flour. It smells of cold fireplaces, nine of them, if a smell can be counted.',
+          text: 'Heavy for its size, sealed with wax. You ease the stopper. Salt, black as soot and fine as flour. It smells of cold fireplaces.',
           fx: [give('black_salt')],
         },
         {
@@ -269,17 +273,18 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Fill up with spring water', time: 10,
-          text: 'So clear the basin looks empty until your hand breaks it. It needs no boiling. Somehow you are sure of that, and somehow you are right.',
+          text: 'So clear the basin looks empty until your hand breaks it. Water this cold, straight up out of the sand, needs no boiling.',
           fx: [give('clean_water', 2)],
         },
         {
-          label: 'Drink from the tin cup', time: 5,
+          label: 'Drink from the tin cup', repeat: true, time: 5,
           text: 'Cold enough to ache in the teeth, with a taste of stone and nothing else. The cup has a dent where every thumb has gone.',
+          again: 'Another cup, cold and tasting of stone.',
           fx: [st('water', 25), st('mind', 1)],
         },
         {
           label: 'Wash your face and hands', once: true, time: 10,
-          text: 'Soot, sap and old fear come off in the outflow and go away under the ferns. You dry your face on your sleeve and feel, briefly, like somebody with a name.',
+          text: 'Soot and sap come off in the outflow and go away under the ferns. You dry your face on your sleeve. For a minute you feel clean and wide awake.',
           fx: [st('mind', 5), tense(-5)],
         },
         { label: 'Back to the ring', goto: 'shrine.ring' },
@@ -293,13 +298,13 @@ export const location: LocationDef = {
       text: 'Above the cell the bank rises to a shelf of beech. From here the ring is a clock face without hands. A grey boulder coated with moss sits where it has plainly always sat.',
       choices: [
         {
-          label: 'Forage along the shelf', if: [season('autumn')], once: true, time: 40,
+          label: 'Forage along the shelf', id: 'forage_autumn', if: [season('autumn')], once: true, time: 40,
           text: 'Nobody has picked here this year. The beech mast is thick underfoot and the good things are standing about in plain sight.',
           fx: [loot('forage_autumn')],
         },
         {
-          label: 'Forage along the shelf', if: [not(season('autumn'))], once: true, time: 40,
-          text: 'Slim pickings under snow. You take what the season allows: hips from a thorn bush, bark from the sheltered side of a willow.',
+          label: 'Forage along the shelf', id: 'forage_late', if: [not(season('autumn'))], once: true, time: 40,
+          text: 'Slim pickings this late in the year. You take what there is: hips from a thorn bush, bark from the sheltered side of a willow.',
           fx: [loot('forage_winter')],
         },
         {
@@ -347,22 +352,31 @@ export const encounters: Encounter[] = [
     beats: ['unease'],
     w: 0,
     when: [flag('shrine_took')],
-    text: 'You wake to a smell of wet stone. On the windowsill, inside the glass, set down very straight: a child\'s shoe. Left foot, buttoned. The window is shut. The latch is on.',
+    text: [
+      { if: [woke()], t: 'You wake to a smell of wet stone. On the windowsill, inside the glass, set down very straight: a child\'s shoe. Left foot, buttoned. The window is shut. The latch is on.' },
+      { t: 'A smell of wet stone. You look up. On the windowsill, inside the glass, set down very straight: a child\'s shoe. Left foot, buttoned. The window is shut. The latch is on.' },
+    ],
     choices: [
       {
         label: 'Put salt beside it', needs: [hasTag('salt')], hint: 'You have no salt.',
-        text: 'You pour a small heap by the toe and go back to bed and do not sleep. At first light the windowsill is bare, and the salt has been levelled flat.',
-        fx: [takeTag('salt'), st('mind', -2), st('rest', -5), tense(5), later('shrine.debt', 4)],
+        text: [
+          { if: [woke()], t: 'You pour a small heap by the toe and lie down facing it. You sleep badly. When you next open your eyes the windowsill is bare, and the salt has been levelled flat.' },
+          { t: 'You pour a small heap by the toe and sit watching it. You must doze, because when you next look the windowsill is bare, and the salt has been levelled flat.' },
+        ],
+        fx: [takeTag('salt'), st('mind', -2), tense(5), sleepOn(0.5), later('shrine.debt', 4)],
       },
       {
         label: 'Say aloud that you will take the coins back',
-        text: 'Your voice sounds foolish in the dark. Nothing answers. But when you look again there is only the windowsill, and four small wet marks, drying.',
+        text: 'Your voice sounds foolish in the quiet room. Nothing answers. But when you look again there is only the windowsill, and four small wet marks, drying.',
         fx: [st('mind', -3), tense(6), later('shrine.debt', 5)],
       },
       {
         label: 'Leave it where it is',
-        text: 'You lie with your face to the wall. Near dawn there is one soft sound, like a foot going into a shoe. In the morning the windowsill is bare.',
-        fx: [st('mind', -6), st('rest', -8), tense(10), later('shrine.debt', 3)],
+        text: [
+          { if: [woke()], t: 'You lie with your face to the wall. Much later there is one soft sound, like a foot going into a shoe. When you turn over, the windowsill is bare.' },
+          { t: 'You sit with your back to the window. Much later there is one soft sound, like a foot going into a shoe. When you look round, the windowsill is bare.' },
+        ],
+        fx: [st('mind', -6), st('rest', -4), tense(10), sleepOn(0.5), later('shrine.debt', 3)],
       },
     ],
   },

@@ -1,7 +1,7 @@
 import type { JournalEntry, LocationDef } from '../../engine/types';
 import {
-  any, cue, dark, discover, flag, give, has, hasTag, hurt, inc, loot, noflag, not, note, season, set,
-  snd, st, take, takeTag, tense, v, wearTool, wx, afterDark, daylight, lowMind,
+  afterDark, any, bright, canLight, cue, dark, daylight, discover, flag, give, has, hasTag, hurt, inc, loot, lowMind,
+  noflag, not, note, season, set, snd, st, take, takeTag, tense, v, wearTool, wx,
 } from '../../engine/dsl';
 
 const SNOWED = wx('frost', 'snow', 'blizzard');
@@ -23,7 +23,7 @@ export const location: LocationDef = {
       title: 'The churchyard gate',
       text: [
         { if: [SNOWED], t: 'A roofed gate in a stone wall, its roof tiles capped with white. Beyond, a hundred small roofs stand over a hundred crosses, each carrying its own snow. A line of ash lies under the gate, unbroken.' },
-        { if: [afterDark()], t: 'A roofed gate in a stone wall. Beyond it the crosses under their little roofs look like a village seen from far off, with nobody home. One small flame burns among them.' },
+        { if: [afterDark()], t: 'A roofed gate in a stone wall. Beyond it the crosses stand in rows under their little roofs, like small dark houses. One small flame burns among them.' },
         { t: 'A roofed gate in a stone wall, with a bench where bearers rested the coffin. Beyond: wooden crosses under little wooden-tiled roofs, painted blue, leaning in the thorn bushes. A line of ash lies under the gate.' },
       ],
       choices: [
@@ -31,16 +31,17 @@ export const location: LocationDef = {
         { label: 'Go to the keeper\'s lodge', goto: 'cemetery.lodge' },
         { label: 'Try the mortuary chapel', goto: 'cemetery.chapel' },
         {
-          label: 'Sit on the bearers\' bench', if: [daylight(), not(wx('downpour', 'storm', 'blizzard'))], time: 15,
+          label: 'Sit on the bearers\' bench', if: [daylight(), not(wx('downpour', 'storm', 'blizzard'))], daily: true, time: 15,
           text: [
             { if: [SNOWED], t: 'You brush the snow from the bench. Under the gate roof it is dry and out of the wind. A robin lands on the nearest cross and sings as if the place were his. It is.' },
-            { t: 'The bench is worn into two shallow seats. Bees are working the ivy flowers on the wall, the last of the year, loud and unbothered. The dead are good company. They ask nothing.' },
+            { if: [season('autumn')], t: 'The bench is worn into two shallow seats. Bees are working the ivy flowers on the wall, the last of the year, loud and busy. The dead are good company. They ask nothing.' },
+            { t: 'The bench is worn into two shallow seats. Under the gate roof it is quiet and dry. The dead are good company. They ask nothing.' },
           ],
           fx: [st('mind', 6), st('rest', 3), tense(-8)],
         },
         {
           label: 'Look at the ash line', once: true,
-          text: 'Fine grey wood ash, a hand wide, laid from post to post. Weeks of weather have not moved it. You find you have stepped over it, both times, without deciding to.',
+          text: 'Fine grey wood ash, a hand wide, laid from post to post. Weeks of weather have not moved it. You have stepped over it twice now without thinking about it.',
           fx: [tense(2)],
         },
         { label: 'Head home', goto: 'leave' },
@@ -50,9 +51,9 @@ export const location: LocationDef = {
       id: 'cemetery.rows',
       title: 'The old rows',
       text: [
-        { if: [afterDark()], t: 'The paths between the crosses are narrow as sheep paths. One candle burns on a grave to your left, its flame upright in the wind. Further in, something is digging.' },
+        { if: [afterDark()], t: 'The paths between the crosses are narrow as sheep paths. One candle burns on a grave to your left, its flame standing straight up. Further in, something is digging.' },
         { if: [SNOWED], t: 'Each cross has its own small roof, and each roof its own small drift. The blue paint shows through like sky. On one grave a candle burns in a ring of melted snow.' },
-        { t: 'Each cross wears a little roof and a coat of blue paint gone to chalk. Names, dates, a carved sun or a bird. Thorn bushes have covered the paths. On one grave a candle is burning.' },
+        { t: 'Each cross wears a little roof and a coat of blue paint gone to chalk. Names, dates, a carved rosette or a bird. Thorn bushes have covered the paths. On one grave a candle is burning.' },
       ],
       choices: [
         { label: 'Go to the burning candle', goto: 'cemetery.candle' },
@@ -75,11 +76,11 @@ export const location: LocationDef = {
             },
             {
               w: 30, mods: [{ if: [hasTag('light')], mul: 1.5 }],
-              text: 'A badger, broad as a bolster, turning the earth for worms between two graves. It looks at you over its shoulder with an old man\'s irritation and carries on.',
+              text: 'A badger, broad as a bolster, turning the earth for worms between two graves. It looks at you over its shoulder, annoyed, and carries on digging.',
               fx: [tense(-6), st('mind', 3)],
             },
             {
-              w: 40, mods: [{ if: [hasTag('light')], mul: 0.6 }],
+              w: 40, mods: [{ if: [not(bright(2))], mul: 1.6 }, { if: [bright(3)], mul: 0.6 }],
               text: 'The ground goes from under your foot: a sunk grave, knee deep. Your ankle turns over in it. The digging has stopped. You get out very quickly, on all fours.',
               fx: [hurt('sprain'), st('mind', -6), st('health', -4), tense(8)],
             },
@@ -102,10 +103,10 @@ export const location: LocationDef = {
           fx: [give('candle'), st('mind', -3), tense(5), note('cemetery_candle')],
         },
         {
-          label: 'Warm your hands at it', time: 5,
+          label: 'Warm your hands at it', daily: true, time: 5,
           text: [
             { if: [lowMind()], t: 'The flame gives real heat. It leans towards your hands when you move them, left, then right. You stop moving them.' },
-            { t: 'The flame gives real heat, more than its size should. You stand a minute with your palms to it, like a guest at somebody\'s stove. It seems meant to be shared.' },
+            { t: 'The flame gives real heat, more than its size should. You stand a minute with your palms to it. It seems meant to be shared.' },
           ],
           fx: [st('warmth', 4), st('mind', 2), note('cemetery_candle')],
         },
@@ -116,7 +117,7 @@ export const location: LocationDef = {
       id: 'cemetery.new',
       title: 'The new row',
       text: [
-        { if: [afterDark()], t: 'Eleven crosses of raw fir, unpainted, pale in the dark. On each mound, a small heap of something white that was not there by day. The wind does not come down this row.' },
+        { if: [afterDark()], t: 'Eleven crosses of raw fir, unpainted, pale in the dark. On each mound, a small heap of something white that was not there by day. Nothing grows on these eleven.' },
         { if: [SNOWED], t: 'Eleven crosses of raw fir along the north wall, unpainted. Snow lies everywhere in the cemetery but on these eleven mounds, which are bare and dark.' },
         { t: 'Eleven crosses of raw fir along the north wall, unpainted, still weeping resin. Eleven names in pencil. One date, the same on every cross: 14 X. The mounds have not settled at all.' },
       ],
@@ -142,11 +143,11 @@ export const location: LocationDef = {
           outcomes: [
             {
               w: 55, mods: [{ if: [hasTag('light')], mul: 1.6 }, { if: [hasTag('salt')], mul: 1.3 }],
-              text: 'Salt. A pinch of coarse salt on each mound, dry in spite of the dew. Somebody still keeps the custom for neighbours they cannot see. You take from one heap only, and say thank you.',
+              text: 'Salt. A pinch of coarse salt on each mound, dry and clean. Somebody still keeps the custom for neighbours they cannot see. You take from one heap only, and say thank you.',
               fx: [give('salt'), tense(4)],
             },
             {
-              w: 45,
+              w: 45, mods: [{ if: [not(bright(2))], mul: 1.4 }],
               text: 'As you bend to the sixth mound, a voice behind you says a name, quietly, the way you wake a child. It may be yours. You walk to the gate without turning and without running.',
               fx: [snd('voice'), cue('figure'), st('mind', -10), tense(12)],
             },
@@ -160,6 +161,7 @@ export const location: LocationDef = {
       title: 'The stone vault',
       text: [
         { if: [dark()], t: 'Nine steps down through a stone doorway into a dark that smells of wet lime. You can feel the room open in front of you. You cannot see your hand.' },
+        { if: [not(hasTag('light'))], t: 'Nine steps down through a stone doorway. Grey light from the steps shows a limewashed vault and the first shelves for the dead. Past them it is black, and it smells of wet lime.' },
         { t: 'Nine steps down through a stone doorway. A barrel vault, limewashed, with shelves for the dead and niches for their lamps. Nine niches. In eight, a clay lamp. The ninth holds a jar of dried cornflowers.' },
       ],
       choices: [
@@ -174,7 +176,7 @@ export const location: LocationDef = {
           fx: [give('lamp_oil'), give('lamp_wick')],
         },
         {
-          label: 'Feel your way along the shelves', if: [dark()], risk: 'uncertain', time: 10,
+          label: 'Feel your way along the shelves', if: [not(hasTag('light'))], risk: 'uncertain', time: 10,
           outcomes: [
             {
               w: 70,
@@ -182,8 +184,8 @@ export const location: LocationDef = {
               fx: [tense(4)],
             },
             {
-              w: 30,
-              text: 'Your hand finds a shelf edge and the shelf edge comes away. Stone on your wrist, a clay lamp bursting on the floor. In the quiet after, something further in settles, like a sigh.',
+              w: 30, mods: [{ if: [dark()], mul: 1.6 }],
+              text: 'Your hand finds a shelf edge and the shelf edge comes away. Stone on your wrist, a clay lamp bursting on the floor. In the quiet after, something further in settles with a long soft sound.',
               fx: [hurt('cut'), st('health', -5), st('mind', -4), tense(8)],
             },
           ],
@@ -219,7 +221,7 @@ export const location: LocationDef = {
       text: [
         { if: [wx('fog', 'mist', 'blizzard')], t: 'The far wall is waist high and coated with moss. Beyond it the ground falls away into white. Wild plum trees have come over the stones and stand among the last graves.' },
         { if: [afterDark()], t: 'The far wall is waist high. Below, where a village should be scattered with lamps, the valley floor is one unbroken dark. Wild plum trees stand among the last graves.' },
-        { t: 'The far wall is waist high and warm with lichen. Wild plum trees have come over it and stand among the last graves. Beyond, the hill falls away, and there are roofs.' },
+        { t: 'The far wall is waist high and yellow with lichen. Wild plum trees have come over it and stand among the last graves. Beyond, the hill falls away, and there are roofs.' },
       ],
       choices: [
         {
@@ -229,14 +231,15 @@ export const location: LocationDef = {
         },
         {
           label: 'Pick the wild plums', if: [season('autumn', 'firstsnow')], once: true, time: 20,
-          text: 'The plums have dried on the twig, black and wrinkled, sweet as raisins. Nobody came to shake the trees this year. You fill your pockets, and wasps too cold to fly watch you do it.',
+          text: 'The plums have dried on the twig, black and wrinkled, sweet as raisins. Nobody came to shake the trees this year. You fill your pockets. Wasps too cold to fly cling to the fruit you leave.',
           fx: [give('plum_dried', 4), st('mind', 2)],
         },
         {
-          label: 'Sit on the wall', if: [daylight(), not(wx('downpour', 'storm', 'blizzard', 'gale'))], time: 15,
+          label: 'Sit on the wall', if: [daylight(), not(wx('downpour', 'storm', 'blizzard', 'gale'))], daily: true, time: 15,
           text: [
             { if: [SNOWED], t: 'Every twig of the plum trees carries a line of white. Far down, the river is a black thread through it. Nothing moves, and for once the stillness is only winter.' },
-            { t: 'Sun on the stones, the valley laid out blue below. A lizard shares the wall with you for a while. Up here the dead have the best view in the parish, and they have always known it.' },
+            { if: [season('autumn', 'thaw'), wx('clear', 'mild', 'still')], t: 'The stones are warm, the valley laid out blue below. A lizard shares the wall with you for a while. Up here the dead have the best view in the parish.' },
+            { t: 'The stones are cold through your trousers. The valley lies below, grey-blue and far. Up here the dead have the best view in the parish.' },
           ],
           fx: [st('mind', 6), st('warmth', 2), tense(-8)],
         },
@@ -253,7 +256,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Gather the candles', once: true, time: 20, needs: [not(dark())], hint: 'Too dark to see what is here.',
-          text: 'A drawer under the sand tray holds the keeper\'s stock: thin brown candles in bundles of nine, tied with red thread. The saint watches you take them and makes no objection.',
+          text: 'A drawer under the sand tray holds the keeper\'s stock: thin brown candles in bundles of nine, tied with red thread. The saint looks on from his icon while you take them.',
           fx: [loot('church')],
         },
         {
@@ -262,8 +265,8 @@ export const location: LocationDef = {
           fx: [give('old_coin', 2), give('cloth'), tense(3)],
         },
         {
-          label: 'Light a candle for somebody', needs: [has('candle_stub'), hasTag('firestarter')], hint: 'You need a candle stub and a way to light it.', time: 10,
-          text: 'You stand it in the sand with the others. You do not know whose name to say, so you say none. The small flame holds steady, and the room is a room again.',
+          label: 'Light a candle for somebody', needs: [has('candle_stub'), canLight()], hint: 'You need a candle stub and a way to light it.', time: 10,
+          text: 'You stand it in the sand with the others. You do not know whose name to say, so you say none. The small flame holds steady. You feel calmer for it.',
           fx: [take('candle_stub'), st('mind', 6), tense(-6)],
         },
         { label: 'Back to the gate', goto: 'cemetery.gate' },
@@ -273,7 +276,7 @@ export const location: LocationDef = {
       id: 'cemetery.lodge',
       title: 'The keeper\'s lodge',
       text: [
-        { if: [flag('hearth_cemetery')], t: 'The lodge is warm and smells of hot stone. Fire in the big fireplace, the keeper\'s spades in their rack throwing long shadows. Through the window the crosses look less like a crowd.' },
+        { if: [flag('hearth_cemetery')], t: 'The lodge is warm and smells of hot stone. Fire in the big fireplace, the keeper\'s spades in their rack throwing long shadows. Through the window you can see the nearest crosses.' },
         { t: 'One room against the wall. Spades in a rack, cleaned and oiled. A coat on its nail. A fireplace much too grand for a gravedigger, stone cold, and on the desk a great book left open.' },
       ],
       choices: [
@@ -287,24 +290,27 @@ export const location: LocationDef = {
           needs: [has('ember_pot'), hasTag('log', 2)],
           hint: 'It wants live embers carried from your own fire, and two good logs.',
           time: 30,
-          text: 'You open the heaped ash and set your coals in its heart. It takes at once, as if it had only been waiting. Out among the graves, the one candle bows, and straightens.',
+          text: 'You open the heaped ash and set your coals in its heart. It catches at once. Out among the graves, the one candle flame dips low and stands up again.',
           fx: [take('ember_pot'), give('clay_pot'), takeTag('log', 2), set('hearth_cemetery'), inc('hearths'),
             st('mind', 10), tense(-10), note('hearth_relit')],
         },
         {
-          label: 'Sit by the fire', if: [flag('hearth_cemetery')], time: 30,
-          text: 'You take the keeper\'s stool. The fire ticks. He must have sat exactly so, most nights of his life, with all his neighbours asleep outside the window and nothing to fear from any of them.',
+          label: 'Sit by the fire', if: [flag('hearth_cemetery')], daily: true, time: 30,
+          text: 'You take the keeper\'s stool. The fire ticks. He must have sat here most nights of his life, with the graves outside the window and nothing to fear from any of them.',
           fx: [st('warmth', 12), st('mind', 5), st('rest', 4), tense(-8)],
         },
         {
           label: 'Take the stone from the fireplace shelf', once: true,
-          text: 'A chip of dark stone the size of a hen\'s egg, set alone in the middle of the fireplace shelf. It is warm. Not from any fire: the fireplace is weeks dead. Warm like a hand just let go.',
+          text: [
+            { if: [flag('hearth_cemetery')], t: 'A chip of dark stone the size of a hen\'s egg, set alone in the middle of the fireplace shelf. It is warm right through, warmer than the fire beside it can explain.' },
+            { t: 'A chip of dark stone the size of a hen\'s egg, set alone in the middle of the fireplace shelf. It is warm. Not from any fire: the fireplace is weeks dead. Warm, as if someone had just put it down.' },
+          ],
           fx: [give('warm_stone'), tense(2)],
         },
         { label: 'Read the burial register', needs: [not(dark())], hint: 'Too dark to read without a light.', goto: 'cemetery.register' },
         {
           label: 'Search the lodge', once: true, time: 25,
-          text: 'A gravedigger\'s tidy poverty: a trowel with lime on it, a sack of lime, twine, a bottle kept for cold mornings. The coat\'s pockets hold only a bone comb and a crust.',
+          text: 'A gravedigger\'s tidy poverty: a trowel with lime on it, a sack of lime, twine, a bottle kept for cold days. The coat\'s pockets hold only a bone comb and a crust.',
           fx: [give('trowel'), give('lime'), give('cord', 2), give('tuica')],
         },
         { label: 'Back to the gate', goto: 'cemetery.gate' },

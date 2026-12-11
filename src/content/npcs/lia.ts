@@ -80,7 +80,7 @@ export const npc: NpcDef = {
     { label: 'Ask where she is from', id: 'from',
       text: [
         { if: [flag('lia_named')], t: `"Cluj. I came up for the station job four years ago." She is quiet a moment. "My aunt Maria really did live in the village. I went down on Sundays. I have not been to her house since."` },
-        { t: `"Bistrița. I was visiting an aunt up the valley when it happened." It sounds practised. When you ask which village, she says "up the valley" again, and asks if the fire wants another log.` },
+        { t: `"Bistrița. I was visiting an aunt up the valley when it happened." It sounds practised. When you ask which village, she says "up the valley" again, and asks if she should put another log on.` },
       ] },
     { label: 'Ask how she found the cabin', id: 'found',
       text: [
@@ -346,8 +346,9 @@ export const npc: NpcDef = {
 
 export const encounters: Encounter[] = [
   // ---- she arrives: the holes in her story are there to be seen
-  { id: 'lia.arrival', trig: 'cabin', cat: 'human', beats: ['curiosity', 'unease'], w: 8, once: true,
+  { id: 'lia.arrival', trig: 'cabin', cat: 'human', beats: ['curiosity', 'unease'], w: 8, once: true, visit: 'door',
     when: [day('>=', 12), npcIs('lia', 'unknown'), noflag('lia_turned_away'), phase('morning', 'afternoon')],
+    door: `A woman of about thirty-five in a long city coat and town shoes, out at the edge of the clearing. No pack. Her empty hands are held out from her sides.`,
     text: `A woman stands at the edge of the clearing, her empty hands held out from her sides. A long city coat, torn at the hem. Town shoes. No pack. "Maria," she calls. "I am alone. I can mend things."`,
     choices: [
       { label: 'Wave her over', goto: 'lia.arrival_door',
@@ -389,8 +390,9 @@ export const encounters: Encounter[] = [
     ] },
 
   // ---- sent away once, she asks once more
-  { id: 'lia.second_ask', trig: 'cabin', cat: 'human', beats: ['curiosity', 'relief'], w: 0, once: true, expire: 12,
+  { id: 'lia.second_ask', trig: 'cabin', cat: 'human', beats: ['curiosity', 'relief'], w: 0, once: true, expire: 12, visit: 'door',
     when: [flag('lia_turned_away'), any(npcIs('lia', 'unknown'), npcIs('lia', 'met')), not(npcIs('lia', 'guest')), phase('morning', 'afternoon')],
+    door: `The woman in the city coat, by your woodpile. Her hands are in her pockets and her face is grey with cold.`,
     text: [
       { if: [talks('lia', '>=', 1)], t: `Maria is at your woodpile again. She has restacked it, bark side up, and fixed the loose latch on your door with a bent nail. "I am asking once more," she says. "After that I will stop."` },
       { t: `The woman from the treeline is at your woodpile. She has restacked it, bark side up, and fixed the loose latch on your door with a bent nail. She stands by the pile, grey with cold, and does not ask for anything.` },

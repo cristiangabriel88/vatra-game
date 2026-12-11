@@ -20,16 +20,16 @@ export const ENDINGS: EndingDef[] = [
   {
     id: 'the_walk', title: 'The Walk',
     text: [
-      'The trees open and close. You are not cold. You are not anything in particular.',
+      'You walk between the trees. You are not cold, and you are not afraid.',
       'After a while there are others walking beside you, unhurried, not speaking. They seem glad you came.',
-      'Behind you, in a clearing, a door stands open on a dark room. By morning the snow has made the porch the same as everywhere else.',
+      'Behind you, in a clearing, a door stands open on a dark room. By morning, dead leaves have blown in across the floor.',
     ],
   },
   {
     id: 'silent_bell', title: 'The Silent Bell',
     text: [
-      'You ring until your arm is lead, and the thing below answers every stroke, and then at last it does not.',
-      'Something that has been leaning against the whole valley, for longer than there has been a valley, stands up and goes.',
+      'You ring until your arm aches. Something below answers every stroke, and then at last it does not.',
+      'Something that has been under the valley for longer than there has been a valley stops listening, and goes.',
       'The masts fall over one by one. Birds come back before you have reached the gate. You never find out what you let loose, or where it went.',
     ],
   },
@@ -44,8 +44,8 @@ export const ENDINGS: EndingDef[] = [
   {
     id: 'what_came_back', title: 'What Came Back', secret: true,
     text: [
-      'You stand where you stood before. This time you understand that you were not released. You were sent back, the way a word is sent back by an echo: a little changed.',
-      'It asks nothing. It only listens, and you find you have a great deal to say.',
+      'You stand where you stood before. This time you understand that you were not let go. You were sent back, like an echo, a little changed.',
+      'It asks nothing. It only listens. You talk to it for a long time.',
       'When you walk out of the clearing the grass stands up behind you. In the cabin the fire is burning, though no one has fed it. It will not need feeding again.',
     ],
   },
@@ -62,9 +62,9 @@ export const ENDINGS: EndingDef[] = [
 export const ENDING: Record<string, EndingDef> = Object.fromEntries(ENDINGS.map((e) => [e.id, e]));
 
 export const DEATHS: Record<string, string> = {
-  cold: 'The cold stopped hurting a while ago. That was the warning, and you did not hear it.',
-  hunger: 'You sit down to rest for a moment. There is nothing left in you to stand back up with.',
-  thirst: 'Your tongue is a stone. The stream was forty paces from the door.',
-  sickness: 'The fever takes the room apart plank by plank until there is nothing to lie on.',
-  exhaustion: 'You have been tired for so long that stopping feels like kindness.',
+  cold: 'The cold stopped hurting a while ago. That was the warning, and you missed it.',
+  hunger: 'You sit down to rest for a moment. You are too weak from hunger to stand up again.',
+  thirst: 'Your tongue is dry and swollen and you cannot swallow. You lie down and do not get up.',
+  sickness: 'The fever climbs all night. By morning you no longer know where you are, and then nothing.',
+  exhaustion: 'You lie down for a minute because you are so tired. You do not wake up.',
 };

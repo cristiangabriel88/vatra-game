@@ -538,7 +538,7 @@ export const encounters: Encounter[] = [
       { label: 'Take them in', if: [flag('people_fed_door')],
         text: `You fed them once, and they have paid it back with a little over.`,
         fx: [give('potato', 4), give('onion'), st('mind', 4)] },
-      { label: 'Take the stick', if: [flag('people_fed_none')],
+      { label: 'Take the stick', if: [noflag('people_fed_table'), noflag('people_fed_door')],
         text: `Good hazel, worn dark where his hand held it. It is a useful stick. Every time you pick it up, you think of him.`,
         fx: [give('walking_staff'), st('mind', -6)] },
       { label: 'Leave the stick standing', if: [flag('people_fed_none')],

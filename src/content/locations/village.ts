@@ -1,7 +1,7 @@
 import type { JournalEntry, LocationDef } from '../../engine/types';
 import {
-  any, cue, daylight, flag, give, has, hasTag, hurt, inc, loot, lowMind, noflag, not, note, npc, npcTo,
-  phase, season, set, snd, st, take, takeTag, talk, tense, v, wearTool, wx,
+  any, canLight, cue, daylight, flag, give, has, hasTag, hurt, inc, loot, lowMind, noflag, not, note, npc,
+  hour, phase, season, set, snd, st, take, takeTag, talk, tense, v, wearTool, wx,
 } from '../../engine/dsl';
 
 export const location: LocationDef = {
@@ -67,6 +67,7 @@ export const location: LocationDef = {
         { label: 'The school', goto: 'village.school' },
         { label: 'Up to the church', goto: 'village.church' },
         { label: 'The lane of houses', goto: 'village.lane' },
+        { label: "Go to Ilinca's house behind the dispensary", if: [flag('ilinca_at_house'), npc('ilinca', 'met')], goto: 'ilinca.house' },
         { label: 'Head home', goto: 'leave' },
       ],
     },
@@ -84,7 +85,7 @@ export const location: LocationDef = {
         },
         {
           label: 'Take the spare bucket', once: true,
-          text: 'A second bucket stands upside down on the step to keep the rain out of it, as it must have stood every evening for a hundred years.',
+          text: 'A second bucket stands upside down on the step, as it must have stood every evening for a hundred years.',
           fx: [give('bucket')],
         },
         {
@@ -188,21 +189,23 @@ export const location: LocationDef = {
       id: 'village.school',
       title: 'The school',
       text: [
+        { if: [npc('petra', 'unknown'), hour(8, 8.34)], t: 'A long hall with benches and a row of low pegs. Behind the inner door a woman\'s voice is reading names aloud, one after another, with a small pause after each.' },
+        { if: [npc('petra', 'unknown')], t: 'A long hall with benches and a row of low pegs. At the far end a lamp burns on the teacher\'s desk, and somebody small and upright is writing in a big book.' },
+        { if: [npc('petra', 'home')], t: 'The school hall, cold. On the door, in chalk, in a round hand: CLASS MOVED. The benches are in straight rows. The gramophone stands on its table.' },
+        { if: [npc('petra', 'guest')], t: 'The school hall, cold, the stove out. Petra is up at your cabin for the night. Her ruler lies square on the closed register.' },
         { if: [npc('petra', 'met')], t: 'The school hall. Benches, low pegs, a map of the country with the valley worn white by pointing. Petra has kept the floor swept. The gramophone stands on its table.' },
         { t: 'A long hall with benches and a row of low pegs. A gramophone stands on the table, its horn turned to the room. Chalk dust hangs in the window light, not yet settled.' },
       ],
       choices: [
         {
-          label: 'Someone is here', if: [npc('petra', 'unknown')],
-          text: 'A woman is sitting very upright at the far end with a book open and a ruler across it. She does not start. "You are late," she says, and then, looking properly, "No. I beg your pardon. Come in."',
-          fx: [npcTo('petra', 'meet'), talk('petra')],
+          label: 'Someone is here', if: [npc('petra', 'unknown')], goto: 'petra.meet',
         },
-        { label: 'Speak with Petra', if: [npc('petra', 'met')], fx: [talk('petra')] },
+        { label: 'Speak with Petra', if: [npc('petra', 'met'), not(npc('petra', 'guest'))], fx: [talk('petra')] },
         {
           label: 'Wind the gramophone', once: true, time: 20,
           outcomes: [
             {
-              w: 1, if: [not(wx('fog', 'mist'))],
+              w: 1, mods: [{ if: [wx('fog', 'mist')], mul: 0 }],
               text: 'A record is already on the platter. A woman\'s voice fills the hall, thin and enormous. You stand in the middle of the floor until it ends. On the last turn the old shellac splits across.',
               fx: [st('mind', 12), tense(-8), set('village_gramo_played')],
             },
@@ -217,7 +220,7 @@ export const location: LocationDef = {
           label: 'Play your own record', if: [flag('village_gramo_played')], needs: [has('gramophone_record')], hint: 'The platter is empty now. It wants a record.', time: 20,
           outcomes: [
             {
-              w: 1, if: [not(wx('fog', 'mist'))],
+              w: 1, mods: [{ if: [wx('fog', 'mist')], mul: 0 }],
               text: 'The needle finds the groove, and the crack ticks past like a clock. A voice from before sings to an empty school, and to you. You let it play right through.',
               fx: [st('mind', 8), tense(-6)],
             },
@@ -266,16 +269,19 @@ export const location: LocationDef = {
       id: 'village.church',
       title: 'The wooden church',
       text: [
+        { if: [npc('simion', 'unknown'), phase('evening', 'night')], t: 'The church at night. You can feel the height of the roof without seeing it. At the far end one candle burns, and somebody tall is moving beside it.' },
+        { if: [npc('simion', 'unknown')], t: 'A wooden church, covered in wooden tiles to the ground. Painted saints climb into the dark of the roof. At the far end one candle burns, and somebody is standing by it.' },
+        { if: [npc('simion', 'gone')], t: 'The church, cold and empty. The candle stand has no candles in it. The key hangs on its nail by the door, where anyone can find it.' },
+        { if: [npc('simion', 'home')], t: 'The church, swept and empty. The key hangs on its nail by the door, where anyone can find it. Father Simion lives up at your cabin now.' },
+        { if: [npc('simion', 'guest')], t: 'The church, empty and cold. Father Simion is spending the night up at your cabin. His candle stub stands in the sand, unlit.' },
         { if: [phase('evening', 'night')], t: 'The church at night. You can feel the height of the roof without seeing it. Wax, cold incense, old wood. The painted saints are only the pale ovals of their faces.' },
         { t: 'A wooden church, covered in wooden tiles to the ground, older than any house here. Painted saints climb into the dark of the roof. Wax, cold incense, and a breeze from the bell tower stair.' },
       ],
       choices: [
         {
-          label: 'Someone is here', if: [npc('simion', 'unknown')],
-          text: 'A tall old man in a patched robe is trimming wicks with his back to you. "Wipe your feet," he says, not turning. "Then tell me whether you came to pray or to take the candles. Either is permitted."',
-          fx: [npcTo('simion', 'meet'), talk('simion')],
+          label: 'Someone is here', if: [npc('simion', 'unknown')], goto: 'simion.meet',
         },
-        { label: 'Speak with Father Simion', if: [npc('simion', 'met')], fx: [talk('simion')] },
+        { label: 'Speak with Father Simion', if: [npc('simion', 'met'), not(npc('simion', 'guest'))], fx: [talk('simion')] },
         {
           label: 'Take from the candle box', once: true, time: 20,
           text: 'Under the candle desk, a box with a coin slot and no lock. You take what you need. There is nowhere to put a coin that would mean anything.',
@@ -287,7 +293,7 @@ export const location: LocationDef = {
           fx: [give('sheet_music')],
         },
         {
-          label: 'Light a candle', once: true, needs: [hasTag('firestarter')], hint: 'You have nothing to light it with.', time: 10,
+          label: 'Light a candle', once: true, needs: [canLight()], hint: 'You have nothing to light it with.', time: 10,
           text: 'Two trays of sand: one for the living, one for the dead. You stand a long while with the lit candle. In the end you set it on the wood between them.',
           fx: [st('mind', 7), tense(-7)],
         },
@@ -304,7 +310,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Take the hand bell from its peg', once: true,
-          needs: [any(flag('simion_bell_ok'), npc('simion', 'dead'), npc('simion', 'home'))],
+          needs: [any(flag('simion_bell_ok'), npc('simion', 'dead'), npc('simion', 'home'), npc('simion', 'gone'))],
           hint: 'Father Simion watches the stair. He would know before you reached the bottom.',
           text: 'There is no clapper, and no hole where one was ever hung. You swing it and hear nothing. Beside you the great bell gives a hum you feel in your teeth.',
           fx: [give('silent_bell'), tense(4)],
@@ -322,7 +328,7 @@ export const location: LocationDef = {
           outcomes: [
             {
               w: 55, mods: [{ if: [hasTag('rope')], mul: 1.5 }, { if: [daylight()], mul: 1.3 }],
-              text: 'You lean out over the trap and catch the loop. Tucked into the knot is a lamp flask, hidden there by someone who climbed up here at dusk every day.',
+              text: 'You lean out over the trap and catch the loop. Tucked into the knot is a lamp flask, hidden there by someone who climbed up here every evening.',
               fx: [give('lamp_oil'), give('cord', 2)],
             },
             {
@@ -610,7 +616,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Look at the mirror by the door', once: true,
-          text: 'A photograph is tucked into the frame. This doorstep. A person squinting into the sun. You look at it, and then at the glass, and then at it again.',
+          text: 'A photograph is tucked into the frame. This doorstep. A person squinting into bright light. You look at it, and then at the glass, and then at it again.',
           fx: [give('your_photograph'), set('know_photo'), note('village_photo'), st('mind', -4)],
         },
         {

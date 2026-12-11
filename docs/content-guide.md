@@ -91,6 +91,11 @@ Death (`die('cause')`) only as a possible outcome of a choice marked `risk: 'des
 - **Visual and sound cues:** `cue(id)` ids: `flash` (lightning), `figure` (a still shape at the treeline), `eyes`, `stag`, `knock` (door shudder), `moths`, `shadow`, `bluefire`, `lightfar` (a distant light), `shake`. `snd(id)` ids: `knock3`, `creak`, `bell`, `thunder`, `owl`, `wolf`, `static`, `voice`, `musicbox`, `whistle`, `steps`, `drip`, `crack`, `birds`, `silence`, `train`, `breath`, `scratch`.
 - **On display:** `shelf(id)` is true when the item has a place in the cabin (put there by the player, or a resident's keepsake). `has(id)` counts what you carry, and at the cabin what is stored there too; it does not see the shelf.
 - **Food items** say how they are taken and what one portion is: `food: { verb: 'smoke', unit: 'a cigarette', ... }`. The verb defaults to drink for the drink category, else eat; the unit defaults to "the <name>". Smoking needs a lit fire or a match or lighter.
+- **Light and flame.** `canLight()`: the player can make a flame right now (the fire, a fire steel, the lighter, a match, flint struck on a blade, a lens in clear midday sun, an ember pot); use it wherever a text lights a candle, lamp or fire. `bright(n)`: carrying a working light of at least power n (candle 1, torch or oil lamp 2, storm or carbide lamp 3); put it in `mods` so a dim light raises the bad odds underground: `mods: [{ if: [not(bright(2))], mul: 1.6 }, { if: [bright(3)], mul: 0.6 }]`. `sparky()`: pine is burning in the fire (spits sparks).
+- **Weather ahead.** The game plans the next weather in advance. `nextWx(w)` sets what comes next (a forecast that comes true); `forecast()` prints what the sky says is coming, one day further with Petra's weather signs. A follow-up tied to it should use `trig: 'dawn'` with `when: [wx(w)]`.
+- **Doubtful notes.** Journal entries made while mind is under 30 are marked unsure: they cannot be linked until confirmed. `unsure()` is true while any are; `confirm()` confirms them (writing in the forester's journal does it).
+- **Numbers in text.** `{v:name}` prints a var in digits, `{w:name}` in words up to twenty, `{day}` today's number: `'You count {w:notches} notches.'`
+- **Visits.** `visit: 'door' | 'yard' | 'window'` on a night or cabin encounter lets the cabin's defences act on it: the spy-hole or attic lookout adds a look first (write what is seen in the scene's `door` text), tripwire bells and porch stones warn you, closed shutters keep window visits away, the thorn fence keeps wild animals out of the yard, the salt dish and salt glove protect what knockers would take.
 - **On the road:** `leg('out' | 'home' | 'any', ...places)`: travelling out, or on the way back home, optionally toward these places. "Smoke from your own chimney" happens only with `leg('home')`.
 
 ## When encounters happen
@@ -160,7 +165,7 @@ Each file exports named constants exactly as assigned (the content index imports
 - Location files: `export const location: LocationDef`, optional `journal`, optional `encounters`.
 - NPC files: `export const npc: NpcDef`, optional `encounters`, `journal`.
 
-After writing, run `npx tsc --noEmit`, `npm test` and `npm run validate -- --warn` from the project root, and fix every error and warning in your files. Do not edit files you were not assigned.
+After writing, run `npx tsc --noEmit`, `npm test` and `npm run validate` from the project root, and fix every error in your files (every rule is an error now; `-- --warn` lists them as warnings while you work, `-- --rule=<name>` shows one rule). `npm run explore` walks every encounter, location and conversation a few choices deep and fails on an exception or a stuck screen; `-- --report` writes the choices it never saw offered to `explore-unseen.txt`. Do not edit files you were not assigned.
 
 ## Scene rules (the picture)
 

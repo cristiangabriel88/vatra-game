@@ -65,6 +65,14 @@ export function getScene(s: GameState, id: string | null): Scene | null {
   return sc;
 }
 
+/** The choice picked last, if nothing else has been done since: a `noRepeat` choice pressed twice in a row is ignored the second time. */
+let lastPick = '', prevPick = '';
+/** Called at the start of every action: what was picked last becomes the previous pick, and this action starts with none. */
+export const beginAct = (): void => { prevPick = lastPick; lastPick = ''; };
+
+/** Would pressing this choice now be ignored as a straight repeat? (The UI uses it to stay silent too.) */
+export const isRepeat = (id: string, i: number, c: Choice): boolean => !!c.noRepeat && lastPick === `${id}:${i}`;
+
 export interface Shown { i: number; c: Choice; ok: boolean }
 export function choicesOf(s: GameState, id: string): Shown[] {
   const sc = getScene(s, id);
@@ -87,9 +95,10 @@ function harmful(fx?: Effect[]): boolean {
     || e.t === 'injury' || (e.t === 'damage' && e.d < 0) || e.t === 'take' || e.t === 'takeTag' || e.t === 'die');
 }
 /** What a night visitor takes is cut by salt: nothing at all while you have the salt glove, half with the salt dish out. */
-function guarded(s: GameState, sceneId: string, fx?: Effect[]): Effect[] | undefined {
+function guarded(s: GameState, sceneId: string, fx: Effect[] | undefined, rolled: boolean): Effect[] | undefined {
   const e = encounterOf(sceneId);
-  if (!fx || !e?.visit || e.trig !== 'night' || !atCabin(s)) return fx;
+  // salt keeps off what you do not see; it does nothing against a person, or against what you hand over yourself
+  if (!fx || !rolled || !e?.visit || e.cat === 'human' || e.trig !== 'night' || !atCabin(s)) return fx;
   const glove = count(s, 'salt_glove') > 0, dish = hasUp(s, 'salt_dish');
   if (!glove && !dish) return fx;
   const out: Effect[] = [];
@@ -166,6 +175,8 @@ export function choose(s: GameState, sceneId: string, i: number): void {
   const c = sc?.choices[i];
   if (!sc || !c) return;
   if (!testAll(s, c.if) || !testAll(s, c.needs)) return;
+  if (c.noRepeat && prevPick === `${sceneId}:${i}`) { lastPick = prevPick; return; } // same action twice in a row: ignored
+  lastPick = `${sceneId}:${i}`;
   const talkBefore = s.talk;
   const hk = heardKey(sceneId, c);
   const before = (s.heard ??= {})[hk];
@@ -179,7 +190,11 @@ export function choose(s: GameState, sceneId: string, i: number): void {
   const said = resolveText(s, o.text);
   s.heard[hk] = textHash(said);
   feed(s, said);
-  apply(s, guarded(s, sceneId, o.fx));
+  // the same action with the same outcome as the last one adds nothing to the board
+  const f = s.feed;
+  const n = f.length;
+  if (n >= 4 && f[n - 2].k === 'you' && f[n - 4].k === 'you' && f[n - 4].s === f[n - 2].s && f[n - 3].s === f[n - 1].s) f.splice(n - 2, 2);
+  apply(s, guarded(s, sceneId, o.fx, !!c.outcomes?.length));
   if (s.flags['dead'] || s.ended) { s.scene = null; s.talk = null; return; }
 
   const goto = o.goto ?? c.goto;
@@ -193,6 +208,8 @@ export function choose(s: GameState, sceneId: string, i: number): void {
   }
   if (goto && goto !== 'end') { moveSound(s, sceneId, goto); enterScene(s, goto); return; }
 
+  // looking through the spy-hole changes nothing: the visitor is still at the door
+  if (c.id === 'peek' && sc.door) { s.scene = sceneId; return; }
   if (sceneId === 'hub') { s.scene = null; settle(s); return; }
   if (s.talk) {
     // 'end' closes the conversation, from the topic list or from one of the person's own scenes
@@ -285,7 +302,8 @@ function dueScheduled(s: GameState, trig: Trigger, routeTags?: string[], filter?
     const it = s.sched[i];
     if (it.day > day) continue;
     const e = ENCOUNTER[it.id];
-    if (!e) { s.sched.splice(i, 1); i--; continue; }
+    // a once encounter that has already played is not played again, even when queued twice
+    if (!e || (e.once && s.seen[e.id] !== undefined)) { s.sched.splice(i, 1); i--; continue; }
     const fits = e.trig === trig && (!e.route || (routeTags ?? []).some((t) => e.route!.includes(t))) && (!filter || filter(e));
     if (!fits || !testAll(s, e.when)) { if (day - it.day > (e.expire ?? 6)) { s.sched.splice(i, 1); i--; } continue; }
     s.sched.splice(i, 1);

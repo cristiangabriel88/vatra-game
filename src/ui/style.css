@@ -82,6 +82,9 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 #feed p.bad { color: var(--rust); }
 #feed p.good { color: #a8b28a; }
 /* what has already happened steps back, so the newest lines draw the eye */
+/* the action just taken and its outcome read in full light, not grey */
+#feed p.q:not(.prev):not(.old) { color: var(--ink); }
+#feed p.you:not(.prev):not(.old) { opacity: 1; }
 #feed p.prev { opacity: 0.6; }
 #feed p.old { opacity: 0.34; }
 
@@ -93,9 +96,9 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 .group h4 i { font-style: italic; font-family: var(--italic); font-variant: normal; letter-spacing: 0; color: var(--dim); font-size: 0.88em; overflow: hidden; text-overflow: ellipsis; }
 .group:only-child .rows { columns: 2 340px; column-gap: 40px; }
 .group:only-child .rows .act { break-inside: avoid; }
-.act { display: block; width: 100%; padding: 3px 0; color: var(--ink); position: relative; transition: color .25s, padding .25s; }
+.act { display: block; width: 100%; padding: 3px 0; color: var(--ink); position: relative; transition: color .25s, transform .25s; }
 .act > span:first-child { border-bottom: 1px solid var(--line); transition: border-color .25s; }
-.act:hover:not([disabled]) { color: #f0e4c6; padding-left: 6px; }
+.act:hover:not([disabled]) { color: #f0e4c6; transform: translateX(6px); }
 .act:hover:not([disabled]) > span:first-child { border-bottom-color: var(--amber); }
 .act[disabled] { color: var(--faint); cursor: default; }
 .act small.t { color: var(--dim); font-size: 0.8em; margin-left: 9px; white-space: nowrap; letter-spacing: 0.02em; }
@@ -161,7 +164,7 @@ input[type=range] { accent-color: var(--amber); width: 160px; }
 label.opt { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; gap: 20px; }
 
 /* ----------------------------------------------------------------- modal */
-#modal { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; background: rgba(4, 5, 5, 0.86); padding: 30px; animation: fade 1.6s ease both; }
+#modal { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; background: #040505; padding: 30px; animation: fade 1.6s ease both; }
 #modal.open { display: flex; }
 @keyframes fade { from { opacity: 0; } }
 #modal .box { max-width: 34em; text-align: center; }
@@ -171,10 +174,14 @@ label.opt { display: flex; justify-content: space-between; align-items: center; 
 #modal p { color: var(--ink); margin: 0 0 1em; }
 #modal .choices { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 26px; }
 #modal .choices button { border-bottom: 1px solid var(--line); text-align: center; }
+#modal .choices .gap { margin-top: 14px; }
+#modal .choices .listen { margin-top: 44px; }
 #modal .choices button:hover { border-bottom-color: var(--amber); color: #f4e7c5; }
 #modal .choices small { display: block; color: var(--dim); font-style: italic; font-family: var(--italic); font-size: 0.8em; max-width: 30em; }
 #modal .foot { margin-top: 40px; color: var(--faint); font-size: 0.8em; font-style: italic; font-family: var(--italic); }
 #toast { position: fixed; left: 50%; top: 54px; transform: translateX(-50%); z-index: 30; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+#toast div.click { pointer-events: auto; cursor: pointer; }
+#toast div.click:hover { color: #f4e7c5; border-color: var(--amber); }
 #toast div { font-variant: small-caps; letter-spacing: 0.2em; font-size: 0.8em; color: var(--amber); background: rgba(8, 9, 9, .9); padding: 5px 16px; border: 1px solid var(--line); animation: toast 4.5s ease both; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-6px); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 #dev { position: fixed; left: 8px; bottom: 8px; z-index: 60; background: #000d; border: 1px solid #444; padding: 8px; font: 12px/1.4 ui-monospace, monospace; color: #9c9; max-width: 440px; max-height: 70vh; overflow: auto; display: none; }

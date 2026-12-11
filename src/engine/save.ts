@@ -122,7 +122,7 @@ export type SoundId = (typeof SOUND_IDS)[number];
 export interface Settings { ambience: number; music: number; effects: number; sounds: Record<SoundId, number>; motion: boolean; hints: boolean; audio: boolean; textSize: number }
 export const DEFAULT_SETTINGS: Settings = {
   ambience: 0.7, music: 0.5, effects: 0.7, sounds: { fire: 0.8, rainForest: 0.8, rainRoof: 0.8, forestDay: 0.8, forestNight: 0.8, crickets: 0.8, creak: 0.8, walk: 0.8, knock: 0.8, howl: 0.8, door: 0.8 },
-  motion: true, hints: true, audio: false, textSize: 1,
+  motion: true, hints: true, audio: true, textSize: 1,
 };
 export function loadSettings(): Settings {
   const fresh = (): Settings => ({ ...DEFAULT_SETTINGS, sounds: { ...DEFAULT_SETTINGS.sounds } });

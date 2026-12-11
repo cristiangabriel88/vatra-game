@@ -10,7 +10,7 @@ import { LOOT } from '../src/content/loot';
 import { PART_REPAIRS, RECIPE, RECIPES } from '../src/content/recipes';
 import { UPGRADE, UPGRADES } from '../src/content/upgrades';
 import type { Choice, Ing, Scene } from '../src/engine/types';
-import { ERROR_RULES, runRules } from './rules';
+import { ERROR_RULES, runRules, SCHEDULED } from './rules';
 
 const errors: string[] = [];
 const warns: string[] = [];
@@ -75,6 +75,7 @@ for (const it of ITEMS) {
   if (it.use && !SCENES[it.use.scene]) err(`item ${it.id}: use -> unknown scene '${it.use.scene}'`);
   if (it.food?.ill && !AILMENT[it.food.ill]) err(`item ${it.id}: unknown ailment '${it.food.ill}'`);
   if (it.food?.leaves && !ITEM[it.food.leaves]) err(`item ${it.id}: leaves unknown '${it.food.leaves}'`);
+  if (it.food?.cools && !ITEM[it.food.cools]) err(`item ${it.id}: cools into unknown '${it.food.cools}'`);
   for (const c of it.med?.cures ?? []) if (!AILMENT[c]) err(`item ${it.id}: cures unknown '${c}'`);
   for (const r of it.teaches ?? []) if (!RECIPE[r] && !FLAG_ONLY_RECIPES.has(r)) err(`item ${it.id}: teaches unknown '${r}'`);
   if (it.repair && !['sharpen', 'file'].includes(it.repair) && !tags.has(it.repair)) err(`item ${it.id}: nothing carries repair tag '${it.repair}'`);
@@ -110,7 +111,7 @@ for (const e of ENCOUNTERS) {
   checkScene(e, 'enc');
   for (const sub of e.sub ?? []) checkScene(sub, 'enc');
   if (!e.beats.length) err(`${e.id}: no beats`);
-  if (e.trig !== 'manual' && e.w <= 0 && !e.once) warn(`${e.id}: weight 0 but not manual`);
+  if (e.trig !== 'manual' && e.w <= 0 && !e.once && !SCHEDULED.has(e.id)) warn(`${e.id}: weight 0 but not manual`);
 }
 const locSceneIds = new Set<string>();
 for (const l of LOCATIONS) {

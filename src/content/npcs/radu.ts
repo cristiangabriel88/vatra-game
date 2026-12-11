@@ -435,7 +435,7 @@ export const encounters: Encounter[] = [
   },
   {
     // the morning after a guest night: he has an answer to ask for
-    id: 'radu.guest_morning', trig: 'dawn', cat: 'human', beats: ['comfort'], w: 0, expire: 2,
+    id: 'radu.guest_morning', trig: 'dawn', cat: 'human', beats: ['comfort'], w: 0, once: true, expire: 2,
     when: [npcIs('radu', 'guest')],
     text: [
       { if: [woke()], t: `You wake to the sound of a watch being wound, six turns. Radu is up and dressed, sitting at the table with the watch face up in front of him. He has been waiting for you to wake.` },

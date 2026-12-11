@@ -42,6 +42,8 @@ export const leg = (dir: 'out' | 'home' | 'any', ...to: string[]): Cond => ({ t:
 export const defence = (op: Op, n: number): Cond => ({ t: 'defence', op, v: n });
 /** Carrying something with at least this weapon value. */
 export const armed = (n = 1): Cond => ({ t: 'armed', n });
+/** You carry a working light of at least this power: candle 1, torch or oil lamp 2, storm or carbide lamp 3. */
+export const bright = (n = 1): Cond => ({ t: 'bright', n });
 /** The best tool with this tag is below good condition. */
 export const worn = (tag: string): Cond => ({ t: 'worn', tag });
 /** The player was asleep when this event began (set by sleep for night and dawn events). */
@@ -94,6 +96,10 @@ export const forecast = (): Effect => ({ t: 'forecast' });
 export const confirm = (): Effect => ({ t: 'confirm' });
 /** Decide what the weather turns to at its next change. */
 export const nextWx = (to: Weather): Effect => ({ t: 'nextWx', to });
+/** Something that spits sparks (pine) is burning in the grate. */
+export const sparky = (): Cond => ({ t: 'sparky' });
+/** You have some way to light a flame (see inv.ts lightSource). */
+export const canLight = (): Cond => ({ t: 'canLight' });
 /** Some journal entry is still unsure (written while your mind was bad). */
 export const unsure = (): Cond => ({ t: 'unsure' });
 export const discover = (loc: string): Effect => ({ t: 'discover', loc });

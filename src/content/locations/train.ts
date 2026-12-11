@@ -36,13 +36,13 @@ export const location: LocationDef = {
         { label: 'The rear carriage, over the washout', goto: 'train.last' },
         {
           label: 'Pace out the distance to the pole', if: [v('visits_train', '>=', 2)], once: true, time: 15,
-          text: `Twenty-two metres, near enough. There are no wheel-slide marks, no dropped sand. Under the train the rail beams are dry. Behind it they are dry too. It did not go. It was simply later somewhere else.`,
+          text: `Twenty-two metres, near enough. There are no wheel-slide marks, no dropped sand. Under the train the rail beams are dry. Behind it they are dry too. It did not roll there. It is simply further along than it was.`,
           fx: [note('train_moved'), st('mind', -4), tense(6)],
         },
         {
-          label: 'Lie in the meadow grass below', if: [daylight(), not(wx('rain', 'downpour', 'storm', 'snow', 'blizzard'))], time: 30,
+          label: 'Lie in the meadow grass below', if: [daylight(), not(wx('rain', 'downpour', 'storm', 'snow', 'blizzard'))], time: 30, daily: true,
           text: [
-            { if: [season('winter', 'firstsnow')], t: `You sit instead, on your pack, in the shelter of the bank. The carriages tick as the weak sun reaches them. A wren goes in at one door and out at another, unimpressed.` },
+            { if: [season('winter', 'firstsnow')], t: `You sit instead, on your pack, in the shelter of the bank. The carriages tick as the weak sun reaches them. A wren goes in at one door and out at another.` },
             { t: `The bank is thick with thyme and late scabious. You lie in it. Above you the carriages tick in the sun like cooling pans, and a lark goes up and up.` },
           ],
           fx: [st('mind', 6), st('rest', 6), tense(-8), snd('birds')],
@@ -82,7 +82,7 @@ export const location: LocationDef = {
             },
             {
               w: 1,
-              text: `The handrail is there until you trust it. You slide down the boiler's flank and meet the running plate with your shoulder.`,
+              text: `The handrail comes away in your hand. You slide down the boiler's flank and land on the running plate, shoulder first.`,
               fx: [hurt('shoulder'), st('health', -5)],
             },
           ],
@@ -125,13 +125,14 @@ export const location: LocationDef = {
       title: 'The blind',
       text: [
         { if: [flag('train_blind_opened')], t: `The sixth compartment, door slid back, blind up now. An empty compartment like the others. You keep telling yourself so.` },
-        { if: [lowMind()], t: `The sixth compartment. Blind down, door shut. The blind's cord swings a little, and goes on swinging, in a carriage with no wind in it and nobody but you.` },
+        { if: [flag('train_blind_refused')], t: `The sixth compartment. Door shut, blind down. Last time someone slid it shut against you. Its handle now points straight down.` },
+        { if: [lowMind()], t: `The sixth compartment. Blind down, door shut. The blind's cord swings a little, and goes on swinging, in a carriage with no draught in it and nobody but you.` },
         { t: `The sixth compartment. Its door is shut and the blind is drawn to the windowsill, the only one in the train. The handle is clean where the others are dull.` },
       ],
       choices: [
         {
           label: 'Listen at the door', if: [noflag('train_blind_opened')],
-          text: `Nothing. Then you notice that it is a held nothing. The rest of the train has small sounds, tickings, a fly. This door has none at all.`,
+          text: `The rest of the train makes small sounds: metal ticking, a fly at a window. Behind this door there is no sound at all. Not even that.`,
           fx: [tense(6), snd('silence')],
         },
         {
@@ -143,7 +144,7 @@ export const location: LocationDef = {
               fx: [set('train_blind_opened'), st('mind', -4), tense(6), note('train_six')], goto: 'train.inside',
             },
             {
-              w: 4, mods: [{ if: [afterDark()], mul: 1.5 }],
+              w: 4, mods: [{ if: [afterDark()], mul: 1.5 }, { if: [flag('train_blind_refused')], mul: 1.5 }],
               text: `The door slides a hand's width and is slid shut again, firmly, from the other side. You are in the corridor's far end before you have decided to move.`,
               fx: [st('mind', -10), tense(12), snd('creak'), set('train_blind_refused')],
             },
@@ -151,7 +152,10 @@ export const location: LocationDef = {
         },
         {
           label: 'Leave it shut', if: [noflag('train_blind_opened')], once: true,
-          text: `You take your hand off the handle. Some doors are closed by people who meant it. Walking away, you feel, absurdly, that you have been polite.`,
+          text: [
+            { if: [flag('train_blind_refused')], t: `You leave the handle alone. Whoever is in there has already told you once. Walking away, you feel you have been polite, and that it was noticed.` },
+            { t: `You take your hand off the handle. Some doors are shut by people who mean it. Walking away, you feel, absurdly, that you have been polite.` },
+          ],
           fx: [st('mind', 2), tense(-3)],
         },
         { label: 'Go in', if: [flag('train_blind_opened')], goto: 'train.inside' },
@@ -161,7 +165,7 @@ export const location: LocationDef = {
     {
       id: 'train.inside',
       title: 'Six coats',
-      text: `Six coats, folded the same way, collar to hem. Six pairs of shoes, a child's among them. On the window, on the inside of the glass, the fog of breath has not quite gone.`,
+      text: `Six coats, folded the same way, collar to hem. Six pairs of shoes, a child's among them. On the inside of the window glass, a film of breath has not quite gone.`,
       choices: [
         {
           label: 'Take what is in the rack', once: true, time: 15,
@@ -170,7 +174,10 @@ export const location: LocationDef = {
         },
         {
           label: 'Raise the blind', once: true,
-          text: `It runs up with a snap. Meadow, sky, the ordinary day. In the breath-fog on the glass a small finger has drawn a house with smoke coming from it.`,
+          text: [
+            { if: [afterDark()], t: `It runs up with a snap. Outside, the dark meadow. In the film of breath on the glass a small finger has drawn a house with smoke coming from it.` },
+            { t: `It runs up with a snap. Meadow, sky, an ordinary day. In the film of breath on the glass a small finger has drawn a house with smoke coming from it.` },
+          ],
           fx: [st('mind', -3), tense(4)],
         },
         { label: 'Step out and slide the door shut', goto: 'train.compartment' },
@@ -202,7 +209,10 @@ export const location: LocationDef = {
         { label: 'Search the galley again', if: [v('visits_train', '>=', 2)], once: true, time: 20, text: `A locker you would swear was empty last time is not.`, fx: [loot('pantry', 1), tense(2)] },
         {
           label: 'Sit at a laid place', once: true, time: 10,
-          text: `Heavy fork, heavy knife, a napkin stiff with starch. Through the window the meadow goes by at no speed at all. For one minute you are simply someone travelling.`,
+          text: [
+            { if: [afterDark()], t: `Heavy fork, heavy knife, a napkin stiff with starch. In the black window your reflection sits across from you, napkin on its knee. For one minute you are simply someone travelling.` },
+            { t: `Heavy fork, heavy knife, a napkin stiff with starch. Through the window the meadow goes by at no speed at all. For one minute you are simply someone travelling.` },
+          ],
           fx: [st('mind', 4), tense(-4)],
         },
         { label: 'Back outside', goto: 'train.embankment' },
@@ -221,8 +231,8 @@ export const location: LocationDef = {
         { label: 'Go through the berths', once: true, time: 30, text: `Washbags, slippers, a nightshirt still pinned in its shop folds.`, fx: [loot('luggage'), loot('clothes')] },
         { label: 'Strip a berth of its blanket', once: true, time: 5, text: `CFR, grey, with a red stripe. Heavier than it looks.`, fx: [give('blanket')] },
         {
-          label: 'Lie down in an empty berth', if: [daylight()], time: 60,
-          text: `Clean linen, a window full of sky. You sleep an hour the way you used to sleep on trains, trusting someone else to be awake. Nothing comes. The dent in the pillow is yours.`,
+          label: 'Lie down in an empty berth', if: [daylight()], time: 60, daily: true,
+          text: `Clean linen, a window full of sky. You sleep for an hour, as people sleep on trains, trusting someone else to be awake. Nothing comes. When you get up, the dent in the pillow is yours.`,
           fx: [st('rest', 14), st('mind', 4), tense(-6)],
         },
         { label: 'The briefcase in berth nine', goto: 'train.briefcase' },
@@ -277,7 +287,7 @@ export const location: LocationDef = {
       id: 'train.watches',
       title: 'Lost property',
       text: [
-        { if: [flag('train_watch_taken')], t: `Umbrellas, a single glove, and the tray of watches, each with its string tag. All stopped at nine minutes past three. The gap where the running one lay has kept its shape.` },
+        { if: [flag('train_watch_taken')], t: `Umbrellas, a single glove, and the tray of watches, each with its string tag. All stopped at nine minutes past three. The gap where the running one lay is still clean in the dust.` },
         { t: `Umbrellas, one glove, a tray of watches with string tags. Every watch has stopped at nine minutes past three. Except one, a steel pocket watch, ticking away, some hours wrong.` },
       ],
       choices: [
@@ -288,7 +298,7 @@ export const location: LocationDef = {
         },
         {
           label: 'Take the watch that runs', once: true,
-          text: `It is warm, as if from a waistcoat. Its tag has no date and no seat, only a pencilled tick. You wind it out of habit. It did not need winding.`,
+          text: `It is warm, as if from a waistcoat. Its tag has no date and no seat, only a pencilled tick. You turn the crown out of habit. It did not need winding.`,
           fx: [give('pocket_watch'), set('train_watch_taken')],
         },
         { label: 'Take an umbrella apart for its ribs', once: true, time: 15, needs: [hasTag('blade')], hint: 'You need a blade to cut the cloth away.', text: `Steel ribs, good black cloth.`, fx: [give('cloth', 2), give('scrap_metal', 1)] },
@@ -301,7 +311,7 @@ export const location: LocationDef = {
       id: 'train.last',
       title: 'The rear carriage',
       text: [
-        { if: [wx('rain', 'downpour', 'storm')], t: `Rain has taken more of the bank. The rear carriage leans out over the washout with one bogie on nothing, creaking in long sentences. Water runs from its doorway.` },
+        { if: [wx('rain', 'downpour', 'storm')], t: `Rain has taken more of the bank. The rear carriage leans out over the washout with one bogie over nothing, creaking long and slow. Water runs from its doorway.` },
         { t: `Under the last carriage the embankment has washed out. One bogie hangs in air above a slope of raw clay. The carriage leans, door open, and its luggage has slid into a heap at the low end.` },
       ],
       choices: [
@@ -310,7 +320,7 @@ export const location: LocationDef = {
           outcomes: [
             {
               w: 5, mods: [{ if: [hasTag('rope')], mul: 1.8 }, { if: [wx('rain', 'downpour', 'storm', 'frost')], mul: 0.6 }],
-              text: `You go down the tilted corridor hand over hand along the window rail. The heap gives up three good cases. The carriage talks to itself the whole time, and does nothing.`,
+              text: `You go down the tilted corridor hand over hand along the window rail. The heap gives up three good cases. The carriage creaks the whole time, but it holds.`,
               fx: [loot('luggage'), loot('luggage'), loot('rare')],
             },
             {
@@ -331,7 +341,7 @@ export const location: LocationDef = {
           fx: [give('hammer'), tense(3)],
         },
         {
-          label: 'Uncouple nothing, touch nothing, watch it lean',
+          label: 'Stand back and watch the carriage lean', once: true,
           text: `It leans. A swallow's nest is cemented under the gutter, empty for the year. If the carriage goes, the nest goes. Neither has, yet.`,
           fx: [st('mind', 1)],
         },

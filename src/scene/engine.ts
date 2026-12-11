@@ -163,11 +163,11 @@ function frame(now: number, dt: number): void {
 
   // the flame follows the fire's real heat, but never jumps: it grows and sinks over seconds
   const tint = cueLevel('bluefire') > 0 ? 'blue' : f.tint;
-  const wantK = f.heat < 13 ? 0 : cl((f.heat - 8) / 72, 0.08, 1) * (f.banked ? 0.35 : 1);
-  const wantHot = f.heat <= 0 ? 0 : cl(0.25 + f.heat / 16) * (f.banked ? 0.6 : 1);
+  const wantK = f.heat < 13 ? 0 : cl((f.heat - 8) / 50, 0.08, 1) * (f.banked ? 0.35 : 1);
+  const wantHot = f.heat <= 0 ? 0 : cl(0.4 + f.heat / 10) * (f.banked ? 0.6 : 1);
   if (snap || sceneDebug.instant) { k = wantK; hot = wantHot; snap = false; burst = 0; }
-  k += (wantK - k) * (1 - Math.exp(-dt / (wantK > k ? 2.4 : 3.6)));
-  hot += (wantHot - hot) * (1 - Math.exp(-dt / 2.5));
+  k += (wantK - k) * (1 - Math.exp(-dt / (wantK > k ? 0.7 : 3.6)));
+  hot += (wantHot - hot) * (1 - Math.exp(-dt / 0.8));
   burst = Math.max(0, burst - dt * 0.7);
   const fx = sceneDebug.effects;
   // firelight wavers on several slow rhythms at once, with the odd deeper dip; it never strobes

@@ -411,3 +411,28 @@ describe('old saves', () => {
 });
 
 export type { Choice };
+
+describe('water, boiling and recovery', () => {
+  it('boiling needs a vessel and a steady fire, and hot water cools after an hour', () => {
+    const s = fresh(); s.flags['found_stream'] = true; fed(s);
+    s.fire.heat = 95; s.stash.length = 0; s.pack.length = 0;
+    expect(game.vesselCap(s)).toBe(0);
+    game.fetchWater(s, 'stream');
+    expect(count(s, 'dirty_water')).toBe(0);
+    add(s, 'cup'); add(s, 'tin_can');
+    expect(game.vesselCap(s)).toBe(2);
+    game.fetchWater(s, 'stream');
+    expect(count(s, 'dirty_water')).toBe(2);
+    game.craft(s, 'boil_water', 2);
+    expect(count(s, 'hot_water')).toBe(2);
+    fed(s); advance(s, 150);
+    expect(count(s, 'hot_water')).toBe(0);
+    expect(count(s, 'clean_water')).toBe(2);
+  });
+  it('rain water is safe and the body mends when nothing drains it', () => {
+    expect(ITEM['rain_water'].food?.risk).toBeUndefined();
+    const s = fresh(); fed(s); s.stats.health = 50; s.ailments.length = 0;
+    advance(s, 60);
+    expect(s.stats.health).toBeGreaterThan(50.9);
+  });
+});

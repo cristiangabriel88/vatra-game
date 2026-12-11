@@ -98,7 +98,7 @@ function pack(s: GameState): (HTMLElement | null)[] {
     out.push(h('div', { class: 'detail' }, h('h3', null, d.name), h('p', null, d.desc), h('div', { class: 'meta' }, meta.join(' · ')),
       h('div', { class: 'btns' },
         d.food ? b({ eat: 'Eat', drink: 'Drink', smoke: 'Smoke' }[game.verbOf(d.id)], go(() => game.eat(s, d.id))) : null,
-        d.med && !d.food ? b('Use', go(() => game.useMed(s, d.id))) : null,
+        d.med && (!d.food || d.tags?.includes('antiseptic')) ? b(d.food ? 'Clean a wound with it' : 'Use', go(() => game.useMed(s, d.id))) : null,
         d.read || d.teaches || d.tags?.includes('book') ? b('Read', go(() => game.readItem(s, d.id))) : null,
         d.use ? b(d.use.label, () => { G.sheet = null; act(() => game.useItem(s, d.id)); }, !s.scene, s.scene ? 'Not in the middle of this.' : '') : null,
         slot ? b(eq ? (slot === 'light' || slot === 'hand' ? 'Put away' : 'Take off') : slot === 'light' ? 'Carry as your light' : slot === 'hand' ? 'Carry in hand' : 'Put on', go(() => inv.equip(s, slot, eq ? null : d.id))) : null,

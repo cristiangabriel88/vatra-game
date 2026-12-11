@@ -1,6 +1,6 @@
 import { ITEM, item } from '../content/items';
 import { emit } from '../engine/bus';
-import { atCabin, rnd } from '../engine/state';
+import { atCabin, hourOf, rnd } from '../engine/state';
 import type { GameState, ItemDef, Slot, Stack } from '../engine/types';
 
 /** Everything the player can reach right now: the pack, plus the cabin's stores when at home. */
@@ -58,6 +58,7 @@ export function add(s: GameState, id: string, n = 1, opts: { c?: number; quiet?:
   const d = item(id);
   if (d.unique && (s.flags[`got:${id}`] || count(s, id) > 0)) return; // a unique thing exists once
   if (d.unique) s.flags[`got:${id}`] = true;
+  if (id === 'ember_pot') s.vars['ember_made'] = s.t; // its coals keep about a day
   let c = opts.c;
   if (d.dur && c === undefined) c = d.unique ? 100 : Math.round(55 + rnd(s) * 40);
   const wearSlot = d.wear?.slot;
@@ -227,4 +228,21 @@ export function comfortOfPlaced(s: GameState): number {
   let c = 0;
   for (const id of s.cabin.placed) c += ITEM[id]?.comfort ?? 1;
   return c;
+}
+
+// ---------------------------------------------------------------- light
+export type Light = 'fire' | 'steel' | 'lighter' | 'match' | 'flint' | 'lens' | 'ember';
+const working = (s: GameState, id: string): boolean => reach(s).some((x) => x.id === id && (x.c === undefined || x.c > 0));
+/** What you can get a flame from right now, cheapest first: the fire, a fire steel, the lighter, a match, flint struck
+ * on a blade, a lens in clear midday sun, or the coals of an ember pot. */
+export function lightSource(s: GameState, fireOk = true): Light | null {
+  if (fireOk && atCabin(s) && s.fire.heat >= 13) return 'fire';
+  if (working(s, 'firesteel')) return 'steel';
+  if (working(s, 'lighter')) return 'lighter';
+  if (count(s, 'matches') > 0) return 'match';
+  if (count(s, 'flint') > 0 && countTag(s, 'blade') > 0) return 'flint';
+  const h = hourOf(s);
+  if (count(s, 'lens') > 0 && s.weather === 'clear' && h >= 10 && h < 15) return 'lens';
+  if (count(s, 'ember_pot') > 0) return 'ember';
+  return null;
 }

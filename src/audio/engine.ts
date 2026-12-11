@@ -38,6 +38,8 @@ const userVol = {} as Record<SoundId, GainNode>; // the per-sound sliders
 const level = {} as Record<LoopId, GainNode>; // how much of each loop the moment calls for
 const muffle = {} as Record<LoopId, BiquadFilterNode>; // the outdoors heard from inside, through the walls
 let last: GameState | null = null;
+let quietUntil = 0; // music and the low drone hold back for the first seconds after the game starts or continues
+let loaded = false; // the recordings have finished loading (or failed): only then may the synthesized stand-ins sound
 
 async function loadSamples(): Promise<void> {
   const owner = new Map<string, SoundId>();
@@ -55,6 +57,8 @@ async function loadSamples(): Promise<void> {
     }
     if (last) audioUpdate(last);
   }));
+  loaded = true;
+  if (last) audioUpdate(last);
 }
 
 /** A one-shot recording from the sound's clips, at a random pitch and place in the stereo field. */
@@ -107,7 +111,7 @@ export function audioOn(st: Settings): void {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     ac = new AC();
-    master = ac.createGain(); master.connect(ac.destination);
+    master = ac.createGain(); master.gain.value = 0; master.connect(ac.destination);
     amb = ac.createGain(); mus = ac.createGain(); sfx = ac.createGain();
     for (const n of [amb, mus, sfx]) n.connect(master);
     noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
@@ -130,7 +134,9 @@ export function audioOn(st: Settings): void {
     timer = window.setInterval(tick, 120);
   }
   void ac.resume();
-  ramp(master.gain, 0.9, 0.6);
+  quietUntil = T() + 5;
+  // silence first, then a slow swell, so nothing thumps in when the game is continued
+  master.gain.cancelScheduledValues(T()); master.gain.setValueAtTime(0, T()); master.gain.linearRampToValueAtTime(0.9, T() + 9);
   amb.gain.value = st.ambience; mus.gain.value = st.music * 0.7; sfx.gain.value = st.effects;
   for (const id of SOUND_IDS) userVol[id].gain.value = st.sounds[id];
 }
@@ -143,14 +149,14 @@ export function audioUpdate(s: GameState): void {
   const wx = s.weather;
   const rain = ({ drizzle: 0.12, rain: 0.3, downpour: 0.55, storm: 0.6 } as Record<string, number>)[wx] ?? 0;
   const wind = ({ wind: 0.3, gale: 0.6, storm: 0.4, blizzard: 0.7, snow: 0.1, frost: 0.05, still: 0 } as Record<string, number>)[wx] ?? 0.07;
-  ramp(bed.rain.g.gain, got('rainForest').length ? 0 : rain * (inside ? 0.25 : 0.8));
-  ramp(bed.roof.g.gain, got('rainRoof').length ? 0 : rain * (inside ? 0.9 : 0.25));
-  ramp(bed.wind.g.gain, wind * (inside ? 0.45 : 1));
+  ramp(bed.rain.g.gain, !loaded || got('rainForest').length ? 0 : rain * (inside ? 0.25 : 0.8));
+  ramp(bed.roof.g.gain, !loaded || got('rainRoof').length ? 0 : rain * (inside ? 0.9 : 0.25));
+  ramp(bed.wind.g.gain, inside ? 0 : wind); // no wailing through the cabin walls: only what is recorded there
   ramp(bed.wind.f.frequency, inside ? 260 : 420);
   const fire = inside && s.fire.heat >= 13 ? Math.min(1, s.fire.heat / 70) * (s.fire.banked ? 0.35 : 1) : 0;
   const embers = inside && s.fire.heat > 0;
-  ramp(bed.fire.g.gain, got('fire').length ? 0 : fire * 0.5 + (embers ? 0.03 : 0));
-  ramp(bed.hiss.g.gain, got('fire').length ? 0 : fire * 0.035);
+  ramp(bed.fire.g.gain, !loaded || got('fire').length ? 0 : fire * 0.5 + (embers ? 0.03 : 0));
+  ramp(bed.hiss.g.gain, !loaded || got('fire').length ? 0 : fire * 0.035);
   // recordings: rain on the roof inside, the open wood outside (dripping even in mist), the hearth when home
   const wet = ({ drizzle: 0.4, rain: 0.7, downpour: 1, storm: 1 } as Record<string, number>)[wx] ?? 0;
   const drip = ({ mist: 0.15, fog: 0.12 } as Record<string, number>)[wx] ?? 0;
@@ -169,7 +175,7 @@ export function audioUpdate(s: GameState): void {
   for (const id of OUTDOOR) ramp(muffle[id].frequency, inside ? 900 : 16000, 0.8);
   ramp(level.fire.gain, (fire > 0 ? 0.3 + 0.7 * fire : embers ? 0.08 : 0) * TRIM.fire);
   const tension = s.director.tension / 100, low = Math.max(0, (45 - s.stats.mind) / 45);
-  ramp(drone!.g.gain, Math.min(0.5, (wx === 'still' ? 0.3 : 0) + tension * 0.22 + low * 0.2 + (s.where.at !== 'cabin' && phaseOf(s) === 'night' ? 0.1 : 0)), 3);
+  ramp(drone!.g.gain, T() < quietUntil ? 0 : Math.min(0.5, (wx === 'still' ? 0.3 : 0) + tension * 0.22 + low * 0.2 + (s.where.at !== 'cabin' && phaseOf(s) === 'night' ? 0.1 : 0)), 3);
   drone!.o[1].frequency.setTargetAtTime(43.65 + 0.2 + low * 2.5, T(), 2);
   mood = { fire, comfort: inside && fire > 0.25 && s.stats.mind > 35 && tension < 0.6 ? (ph === 'evening' || ph === 'night' ? 1 : 0.5) : 0, tension, inside, thunder: wx === 'storm', still: wx === 'still' };
 }
@@ -177,10 +183,11 @@ export function audioUpdate(s: GameState): void {
 function tick(): void {
   if (!ac || ac.state !== 'running') return;
   const t = T();
+  if (quietUntil && t >= quietUntil) { quietUntil = 0; if (last) audioUpdate(last); }
   // wind gusts
   bed.wind.f.Q.value = 1.2 + Math.sin(t * 0.23) * 0.6;
   // fire crackle
-  if (mood.fire > 0 && !got('fire').length && t > nextCrackle) {
+  if (mood.fire > 0 && loaded && !got('fire').length && t > nextCrackle) {
     nextCrackle = t + 0.05 + Math.random() * (0.9 - mood.fire * 0.6);
     click(0.05 + Math.random() * 0.14 * mood.fire, 900 + Math.random() * 3000, amb);
   }
@@ -188,7 +195,7 @@ function tick(): void {
   // the house settling on its own
   if (mood.inside && !mood.still && t > nextCreak) { nextCreak = t + 25 + Math.random() * 80; if (Math.random() < 0.55) play(Math.random() < 0.7 ? 'creak' : 'drip', 0.45); }
   // the music box: a slow minor figure, only when things are well
-  if (mood.comfort > 0 && t > nextNote) {
+  if (mood.comfort > 0 && t > nextNote && t >= quietUntil) {
     const scale = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33];
     const n = scale[Math.floor(Math.random() * scale.length)];
     tone(n, 2.6, 0.07 * mood.comfort, 'sine', mus, 0.004);

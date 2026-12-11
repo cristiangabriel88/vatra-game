@@ -1,23 +1,15 @@
 import type { JournalEntry, LocationDef } from '../../engine/types';
 import {
-  all, any, dark, flag, give, has, hasTag, hurt, inc, loot, noflag, not, note, phase, set, setv, snd,
-  st, take, takeTag, tense, unset, v, wearTool, wx, afterDark, daylight, lowMind,
+  any, dark, flag, give, has, hasTag, hurt, inc, loot, noflag, not, note, phase, set, since, snd,
+  st, stamp, take, takeTag, tense, unset, v, wearTool, wx, afterDark, daylight, lowMind,
 } from '../../engine/dsl';
 
 /** The pool is skinned with ice. */
 const ICE = wx('frost', 'snow', 'blizzard');
 const CAN_CARRY_WATER = any(hasTag('container'), hasTag('flask'));
-/** The set trap has soaked since an earlier visit. */
-const TRAP_READY = any(
-  all(v('weir_trap_at', '==', 1), v('visits_weir', '>=', 2)),
-  all(v('weir_trap_at', '==', 2), v('visits_weir', '>=', 3)),
-  all(v('weir_trap_at', '==', 3), v('visits_weir', '>=', 4)),
-  all(v('weir_trap_at', '==', 4), v('visits_weir', '>=', 5)),
-  all(v('weir_trap_at', '==', 5), v('visits_weir', '>=', 6)),
-  all(v('weir_trap_at', '==', 6), v('visits_weir', '>=', 7)),
-  all(v('weir_trap_at', '==', 7), noflag('weir_trap_fresh')),
-);
-const TRAP_SET_TEXT = 'You wade the funnel in under the alder roots, mouth to the current, and weight it with two cobbles. Now it is the trap\'s work, and time\'s.';
+/** The set trap has soaked at least one night. */
+const TRAP_READY = since('weir_trap', '>=', 1);
+const TRAP_SET_TEXT = 'You wade the funnel in under the alder roots, mouth to the current, and weight it with two cobbles. Now it needs a night in the water.';
 
 export const location: LocationDef = {
   id: 'weir',
@@ -36,7 +28,7 @@ export const location: LocationDef = {
       title: 'The Dam',
       text: [
         { if: [ICE], t: 'The stream comes over a stone dam in a fringe of icicles and goes quiet under a skin of ice. Beyond the pool: a mill with a still wheel, and a whitewashed house.' },
-        { if: [wx('rain', 'downpour', 'storm')], t: 'The stream comes over the stone dam brown and loud, shouldering at the banks. Beyond the pool: a mill with a still wheel, and a whitewashed house with its door ajar.' },
+        { if: [wx('rain', 'downpour', 'storm')], t: 'The stream comes over the stone dam brown and loud, pushing at the banks. Beyond the pool: a mill with a still wheel, and a whitewashed house with its door ajar.' },
         { if: [flag('hearth_weir')], t: 'The stream comes over the stone dam in one smooth green fold. Beyond the pool stands the mill, its wheel still, and the mill house with smoke at its chimney.' },
         { t: 'The stream comes over a stone dam in one smooth green fold and widens into a pool. Beyond it: a mill with a still wheel, and a whitewashed house with its door ajar.' },
       ],
@@ -46,7 +38,7 @@ export const location: LocationDef = {
         { label: 'Push through to the reed bed', goto: 'weir.reeds' },
         { label: 'Enter the mill', goto: 'weir.mill' },
         { label: 'Go into the mill house', goto: 'weir.house' },
-        { label: 'Head home', fx: [unset('weir_trap_fresh')], goto: 'leave' },
+        { label: 'Head home', goto: 'leave' },
       ],
     },
     {
@@ -62,20 +54,20 @@ export const location: LocationDef = {
           label: 'Fish the pool', if: [not(ICE)], needs: [hasTag('fishing')], hint: 'You need a rod and line.', time: 60,
           outcomes: [
             {
-              w: 3, mods: [{ if: [phase('dusk')], mul: 4 }, { if: [wx('downpour', 'storm', 'gale')], mul: 2 }],
+              w: 3, mods: [{ if: [phase('dusk')], mul: 4 }, { if: [wx('downpour', 'storm', 'gale')], mul: 2 }, { if: [hasTag('lure')], mul: 0.5 }],
               text: [
-                { if: [phase('dusk')], t: 'Nothing. The trout will not leave the shallows, and the deep water under the dam will not take your line; the current hands it back each time, politely.' },
+                { if: [phase('dusk')], t: 'Nothing. The trout stay in the shallows, and the current under the dam keeps pushing your line back to the bank.' },
                 { t: 'An hour of watching the line draw a slow vee on the water. A dipper bobs on the dam and does better than you.' },
               ],
               fx: [wearTool('fishing'), st('mind', 2)],
             },
             {
               w: 4, mods: [{ if: [has('worm')], mul: 1.5 }],
-              text: 'The line straightens and the rod bows. A trout, speckled red and black, cold as the stream that made it. You knock it once on the kneeling stone.',
+              text: 'The line straightens and the rod bows. A trout, speckled red and black, cold as the stream. You knock it once on the kneeling stone.',
               fx: [give('raw_fish'), wearTool('fishing'), st('mind', 3)],
             },
             {
-              w: 2, mods: [{ if: [phase('dawn', 'morning')], mul: 1.6 }, { if: [has('worm')], mul: 1.5 }],
+              w: 2, mods: [{ if: [phase('dawn', 'morning')], mul: 1.6 }, { if: [has('worm')], mul: 1.5 }, { if: [hasTag('lure')], mul: 2 }],
               text: 'They are taking. One, and before your hands are dry, another. You thread them on a willow twig through the gills, the way somebody once showed you.',
               fx: [give('raw_fish', 2), wearTool('fishing'), st('mind', 5)],
             },
@@ -103,18 +95,26 @@ export const location: LocationDef = {
           outcomes: [
             {
               w: 55, mods: [{ if: [hasTag('staff')], mul: 1.5 }, { if: [hasTag('rope')], mul: 1.3 }, { if: [wx('frost')], mul: 0.8 }],
-              text: 'The ice talks under you in long low notes. Frozen in neck-up is a stoppered bottle, clear as water. You chip it free on your knees and slide back on your belly.',
+              text: 'The ice groans under you in long low notes. Frozen in neck-up is a stoppered bottle, clear as water. You chip it free on your knees and slide back on your belly.',
               fx: [give('tuica'), set('weir_ice_bottle'), st('warmth', -4), tense(4)],
             },
             {
               w: 45,
-              text: 'One note is higher than the rest. Then you are in to the chest, and the cold is a fist. You break your way back to the bank with your elbows.',
+              text: 'One note is higher than the rest. Then you are in to the chest, and the cold drives the breath out of you. You break your way back to the bank with your elbows.',
               fx: [st('warmth', -28), st('health', -6), hurt('chill'), tense(8), snd('crack')],
             },
           ],
         },
         {
-          label: 'Fill your containers', needs: [CAN_CARRY_WATER], hint: 'You have nothing to carry water in.', time: 10,
+          label: 'Fill your containers', if: [has('tuning_fork')], needs: [CAN_CARRY_WATER], hint: 'You have nothing to carry water in.', time: 15,
+          text: [
+            { if: [ICE], t: 'The tuning fork hums in your pocket as you walk the frozen edge. Where it is loudest, the ice is thin over a spring. You break it with your heel and fill up. This water is clean.' },
+            { t: 'The tuning fork hums in your pocket as you walk the bank. At the foot of the dam it is loudest, where a spring comes up clean through the gravel. You fill up there. This water is safe to drink.' },
+          ],
+          fx: [give('clean_water', 3)],
+        },
+        {
+          label: 'Fill your containers', if: [not(has('tuning_fork'))], needs: [CAN_CARRY_WATER], hint: 'You have nothing to carry water in.', time: 10,
           text: [
             { if: [ICE], t: 'You break the clear ice at the edge with your heel and fill up from the hole. The water is so cold it makes the glass ring.' },
             { t: 'You fill up at the kneeling stone, upstream of the mud. The water looks clean. It wants boiling all the same.' },
@@ -123,15 +123,8 @@ export const location: LocationDef = {
         },
         {
           label: 'Set the fish trap', if: [noflag('weir_trap_set')], needs: [has('fish_trap')], hint: 'You need a fish trap to set.', time: 20,
-          outcomes: [
-            { w: 1, if: [v('visits_weir', '<=', 1)], text: TRAP_SET_TEXT, fx: [take('fish_trap'), set('weir_trap_set'), setv('weir_trap_at', 1)] },
-            { w: 1, if: [v('visits_weir', '==', 2)], text: TRAP_SET_TEXT, fx: [take('fish_trap'), set('weir_trap_set'), setv('weir_trap_at', 2)] },
-            { w: 1, if: [v('visits_weir', '==', 3)], text: TRAP_SET_TEXT, fx: [take('fish_trap'), set('weir_trap_set'), setv('weir_trap_at', 3)] },
-            { w: 1, if: [v('visits_weir', '==', 4)], text: TRAP_SET_TEXT, fx: [take('fish_trap'), set('weir_trap_set'), setv('weir_trap_at', 4)] },
-            { w: 1, if: [v('visits_weir', '==', 5)], text: TRAP_SET_TEXT, fx: [take('fish_trap'), set('weir_trap_set'), setv('weir_trap_at', 5)] },
-            { w: 1, if: [v('visits_weir', '==', 6)], text: TRAP_SET_TEXT, fx: [take('fish_trap'), set('weir_trap_set'), setv('weir_trap_at', 6)] },
-            { w: 1, if: [v('visits_weir', '>=', 7)], text: TRAP_SET_TEXT, fx: [take('fish_trap'), set('weir_trap_set'), setv('weir_trap_at', 7), set('weir_trap_fresh')] },
-          ],
+          text: TRAP_SET_TEXT,
+          fx: [take('fish_trap'), set('weir_trap_set'), stamp('weir_trap')],
         },
         {
           label: 'Look at your trap', if: [flag('weir_trap_set'), not(TRAP_READY)],
@@ -180,7 +173,7 @@ export const location: LocationDef = {
           outcomes: [
             {
               w: 55, mods: [{ if: [hasTag('light')], mul: 1.6 }, { if: [hasTag('staff')], mul: 1.3 }],
-              text: 'Thigh deep, your light on the water. A drowned birch trunk, stripped white. You laugh, out loud. At your feet, coins: dozens, thrown here over years, the way you pay a toll.',
+              text: 'Thigh deep, your light on the water. A drowned birch trunk, stripped white. You laugh, out loud. At your feet, coins: dozens of them, thrown in over the years.',
               fx: [give('old_coin', 4), set('weir_waded'), st('warmth', -10), tense(-4), note('weir_deep')],
             },
             {
@@ -203,7 +196,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Find what is humming', once: true, time: 5,
-          text: 'A steel tuning fork, wedged by its stem into the gate\'s ratchet, singing to itself. It goes quiet in your fist. Hold it out over the water and it starts again, a little higher.',
+          text: 'A steel tuning fork, wedged by its stem into the gate\'s ratchet, humming. It goes quiet in your fist. Hold it out over the water and it starts again, a little higher.',
           fx: [give('tuning_fork'), tense(3)],
         },
         {
@@ -212,9 +205,9 @@ export const location: LocationDef = {
           fx: [note('weir_gate_mark')],
         },
         {
-          label: 'Sit on the gate beam', if: [daylight(), not(wx('downpour', 'storm', 'blizzard', 'gale'))], time: 20,
+          label: 'Sit on the gate beam', if: [daylight(), not(wx('downpour', 'storm', 'blizzard', 'gale'))], time: 20, daily: true,
           text: [
-            { if: [ICE], t: 'The fall is frozen into organ pipes, and behind them the water still runs, lit green. You sit in the sun and listen to a river playing itself very quietly.' },
+            { if: [ICE], t: 'The fall is frozen into organ pipes, and behind them the water still runs, lit green. You sit in the light and listen to it trickle behind the ice.' },
             { t: 'The water goes over beside you in a sheet so smooth you can see the stones through it. A kingfisher goes downstream like a struck match. Your shoulders come down from your ears.' },
           ],
           fx: [st('mind', 7), st('rest', 3), tense(-8)],
@@ -250,7 +243,7 @@ export const location: LocationDef = {
         },
         {
           label: 'Try the frozen clay', if: [ICE], once: true,
-          text: 'The bank rings under your heel. Nothing short of a pick will shift it until the thaw. You leave the clay to its winter.',
+          text: 'The bank rings under your heel. Nothing short of a pick will shift it until the thaw. You leave it.',
         },
         {
           label: 'Peel willow bark', needs: [hasTag('blade')], hint: 'You need a blade.', time: 15,
@@ -269,7 +262,7 @@ export const location: LocationDef = {
       id: 'weir.mill',
       title: 'The mill',
       text: [
-        { if: [v('visits_weir', '>=', 2)], t: 'Flour dust lies on every beam like first snow. Your old footprints cross it. So does a newer line, small and bare, from the door to the hopper. It does not come back.' },
+        { if: [v('visits_weir', '>=', 2)], t: 'Flour dust lies thick on every beam and on the floor. Your old footprints cross it. So does a newer line, small and bare, from the door to the hopper. It does not come back.' },
         { t: 'Everything is white. Flour dust on beams, stones, cobwebs, on the miller\'s cap hung on its peg. The great stones are stopped with grain still in the eye. Fox prints cross the floor.' },
       ],
       choices: [
@@ -337,8 +330,8 @@ export const location: LocationDef = {
         {
           label: 'Lay your hand on the wheel',
           text: [
-            { if: [flag('weir_wheel_seen')], t: 'The whole wheel strains against its chain, a slow, living pressure, like a horse leaning on a gate. It has been pushing since October. It is not tired.' },
-            { t: 'The wood trembles under your palm. The stream is still trying. All that weight of water, arriving and arriving, and the wheel refusing it.' },
+            { if: [flag('weir_wheel_seen')], t: 'The whole wheel strains against its chain. You feel the push through your palm, steady, like a horse leaning on a gate. The stream has pushed like this since October.' },
+            { t: 'The wood trembles under your palm. The race keeps pushing at the paddles, and the wheel keeps not turning.' },
           ],
         },
         { label: 'Back up into the mill', goto: 'weir.mill' },
@@ -348,7 +341,7 @@ export const location: LocationDef = {
       id: 'weir.house',
       title: 'The mill house',
       text: [
-        { if: [flag('hearth_weir')], t: 'Firelight moves on the whitewash. The table is still laid for five, the bowls still crusted, but the room has stopped waiting. The chair by the fireplace is warm on one side.' },
+        { if: [flag('hearth_weir')], t: 'Firelight moves on the whitewash. The table is still laid for five, the bowls still crusted. The chair by the fireplace is warm on the side nearest the fire.' },
         { if: [v('visits_weir', '>=', 2)], t: 'The table laid for five, soup dried to a skin in each bowl. The chair that lay on its back has been set upright and pushed in, square to its place.' },
         { t: 'A table laid for five. Soup dried to a skin in each bowl, bread gone to green stone. Four chairs pushed back, one on its back. A sixth chair faces the cold fireplace, a blanket folded on it.' },
       ],
@@ -363,13 +356,13 @@ export const location: LocationDef = {
           needs: [has('ember_pot'), hasTag('log', 2)],
           hint: 'It wants live embers carried from your own fire, and two good logs.',
           time: 30,
-          text: 'You lay your coals in the deep ash and feed them. Light climbs the whitewash and finds the five bowls, the six chairs. Outside, the dam sounds, for the first time, like nothing but water.',
+          text: 'You lay your coals in the deep ash and feed them. Light climbs the whitewash and finds the five bowls, the six chairs. Outside, the dam sounds like plain water again.',
           fx: [take('ember_pot'), give('clay_pot'), takeTag('log', 2), set('hearth_weir'), inc('hearths'),
             st('mind', 10), tense(-10), note('hearth_relit')],
         },
         {
-          label: 'Sit in the sixth chair', if: [flag('hearth_weir')], time: 30,
-          text: 'You take the blanket over your knees. The fire settles. Water goes over the dam outside, on and on, the sound a house is built beside so that nobody has to be alone in it.',
+          label: 'Sit in the sixth chair', if: [flag('hearth_weir')], time: 30, daily: true,
+          text: 'You take the folded blanket over your knees. The fire settles. Outside, the water goes over the dam, on and on, loud and even. You could sleep here.',
           fx: [st('warmth', 12), st('mind', 6), st('rest', 4), tense(-8)],
         },
         {
@@ -379,7 +372,7 @@ export const location: LocationDef = {
         },
         {
           label: 'Search the kitchen', once: true, time: 30,
-          text: 'A cupboard of blue-rimmed plates, a drawer of string and corks, a salt box by the stove with its lid worn by one thumb. You take what a kitchen can spare.',
+          text: 'A cupboard of blue-rimmed plates, a drawer of string and corks, a salt box by the fireplace with its lid worn by one thumb. You take what a kitchen can spare.',
           fx: [loot('kitchen'), give('blanket')],
         },
         { label: 'Go upstairs', needs: [not(dark())], hint: 'No light reaches the stair. You need one of your own.', goto: 'weir.upstairs' },
@@ -389,11 +382,11 @@ export const location: LocationDef = {
     {
       id: 'weir.upstairs',
       title: 'Under the edge of the roof',
-      text: 'Two rooms under the slope of the roof. A big bed with the quilt turned down for the night, three small beds in a row like loaves. The sound of the dam fills the rooms like a held note.',
+      text: 'Two rooms under the slope of the roof. A big bed with the quilt turned down for the night, three small beds in a row like loaves. The roar of the dam comes up loud through the thin roof.',
       choices: [
         {
           label: 'Open the wardrobe', once: true, time: 25,
-          text: 'Sunday clothes on one side, working clothes on the other, lavender in a cloth bag gone to dust. Everything is folded as though it would be wanted in the morning.',
+          text: 'Sunday clothes on one side, working clothes on the other, lavender in a cloth bag gone to dust. Everything is folded as though it would be wanted again tomorrow.',
           fx: [loot('clothes'), loot('clothes')],
         },
         {
@@ -402,8 +395,8 @@ export const location: LocationDef = {
           fx: [st('mind', -2), give('wool')],
         },
         {
-          label: 'Stand at the window', if: [daylight()], time: 10,
-          text: 'From here the pool is a green coin and the dam a white thread. Swallows\' nests under the edge of the roof, empty for the winter, one for each year. They will be back. That much is certain.',
+          label: 'Stand at the window', if: [daylight()], time: 10, daily: true,
+          text: 'From here the pool is a green coin and the dam a white thread. Under the edge of the roof, swallows\' nests, one built against the next, a row of years. They are empty now.',
           fx: [st('mind', 5), tense(-5)],
         },
         { label: 'Back down', goto: 'weir.house' },

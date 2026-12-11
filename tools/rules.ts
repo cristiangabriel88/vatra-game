@@ -14,11 +14,14 @@ import { UPGRADES } from '../src/content/upgrades';
 import type { Choice, Cond, Encounter, NpcDef, Scene, Text } from '../src/engine/types';
 
 export interface Finding { rule: string; msg: string }
+export const SCHEDULED = new Set<string>();
 const out: Finding[] = [];
 const find = (rule: string, msg: string): void => { out.push({ rule, msg }); };
 
-/** Rules that fail the run. The rest are warnings, to be driven to zero. */
-export const ERROR_RULES = new Set<string>([]);
+/** Rules that fail the run. Every rule is an error now that the content is clean; a new rule starts as a warning until the content meets it. */
+export const ERROR_RULES = new Set<string>([
+  'arrival-movein', 'bye', 'ctx-object', 'ctx-time', 'ctx-weather', 'dup-key', 'flags-dead', 'flags-unset', 'food-unit', 'food-verb', 'greet', 'item-use', 'join-label', 'join-room', 'later-trig', 'long', 'manual-orphan', 'repeat-cost', 'stat-only', 'style', 'vars-dead', 'vars-unset', 'was',
+]);
 
 // ------------------------------------------------------------------ helpers
 const ROOT = join(import.meta.dirname, '..');
@@ -157,13 +160,14 @@ const ALL = scenesWithCtx();
 const costs = (c: Choice): boolean => !!(c.time || c.needs?.length || c.if?.length || JSON.stringify(c.fx ?? []).match(/"t":"(take|takeTag|time|wear)"/));
 
 {
-  // later() targets and orphaned manual encounters
+  // later() targets and orphaned manual encounters (SCHEDULED is declared near the top)
   const scheduled = new Set<string>(), gotoTargets = new Set<string>();
   walk(ALL_CONTENT, (o) => { if (o.t === 'schedule' && typeof o.id === 'string') scheduled.add(o.id); });
   for (const sc of Object.values(SCENES)) for (const c of sc.choices) for (const g of [c.goto, ...(c.outcomes ?? []).map((o) => o.goto)]) if (g) gotoTargets.add(g);
   for (const n of NPCS) for (const b of n.bye ?? []) if (b.goto) gotoTargets.add(b.goto);
   for (const m of CODE.matchAll(/(?:enterScene|startEncounter)\([^,]+, '([\w.]+)'/g)) gotoTargets.add(m[1]);
   for (const id of scheduled) {
+    SCHEDULED.add(id);
     const e = ENCOUNTER[id];
     if (!e) continue;
     if (e.trig === 'manual') find('later-trig', `'${id}' is a follow-up but has trig 'manual': give it the trigger of the moment it belongs to (cabin, night, dawn, travel)`);
@@ -236,7 +240,9 @@ function lintVariants(t: Text | undefined, ctx: Ctx, cs: Cond[], w: string): voi
 }
 for (const { sc, ctx } of ALL) {
   lintVariants(sc.text, ctx, ctx.conds, sc.id);
-  eachChoice(sc, ctx, (c, w, cc) => {
+  eachChoice(sc, ctx, (c, w, cc0) => {
+    // a choice that gives an object makes it real: finding the kettle may name the kettle
+    const cc = (c.fx ?? []).some((e) => e.t === 'give') ? { ...cc0, conds: [...cc0.conds, { t: 'item', id: '' } as Cond] } : cc0;
     lintVariants(c.text, cc, cc.conds, w);
     lintVariants(c.again, cc, cc.conds, `${w} (again)`);
     for (const o of c.outcomes ?? []) lintVariants(o.text, cc, [...cc.conds, ...(o.if ?? [])], w);

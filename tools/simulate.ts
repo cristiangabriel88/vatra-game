@@ -32,7 +32,8 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   const st = s.stats;
   if (!s.flags['stoked']) { const t = reach(s).find((x) => ITEM[x.id]?.fuel?.tinder); if (t) game.stoke(s, t.id); else game.gatherWood(s, 1); return; }
   // story choices in the room
-  const hub = choicesOf(s, 'hub').filter((x) => x.ok && x.c.once && x.c.risk !== 'desperate');
+  // one-time story choices, and the window until it has shown you the woodshed (it stays offered for the forecast)
+  const hub = choicesOf(s, 'hub').filter((x) => x.ok && (x.c.once || (!s.flags['saw_shed'] && x.c.label === 'Look out of the window')) && x.c.risk !== 'desperate');
   if (hub.length && r() < 0.6) { choose(s, 'hub', hub[0].i); return; }
   const fuels = game.fuelsHere(s);
   const ph = phaseOf(s);
@@ -46,7 +47,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   if (st.water < 45) {
     const drink = reach(s).filter((x) => (ITEM[x.id].food?.water ?? 0) > 0 && !(ITEM[x.id].food?.risk)).sort((a, b) => ITEM[b.id].food!.water! - ITEM[a.id].food!.water!)[0];
     if (drink) { game.eat(s, drink.id); return; }
-    const boil = game.recipesKnown(s).find((x) => x.out.some(([o]) => o === 'clean_water') && game.canCraft(s, x));
+    const boil = game.recipesKnown(s).find((x) => x.out.some(([o]) => o === 'clean_water' || o === 'hot_water') && game.canCraft(s, x));
     if (boil) { game.craft(s, boil.id, Math.min(3, game.maxCraft(s, boil))); return; }
     if (count(s, 'dirty_water') > 0 && st.water < 25) { game.eat(s, 'dirty_water'); return; }
     if (s.flags['found_stream'] && ph !== 'night') { game.fetchWater(s, 'stream'); return; }
@@ -59,7 +60,8 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
     if (food) { game.eat(s, food.id); return; }
     if (hasFeature(s, 'outside') && ph !== 'night' && dayOf(s) >= 2) { game.forage(s); return; }
   }
-  for (const a of s.ailments) if (!a.treated) { const med = reach(s).find((x) => ITEM[x.id].med); if (med) { game.useMed(s, med.id); return; } }
+  // try each medicine until one does something for what ails you (some only treat certain things)
+  if (s.ailments.some((a) => !a.treated)) for (const m of reach(s).filter((x) => ITEM[x.id].med)) { const t = s.t; game.useMed(s, m.id); if (s.t !== t) return; }
   if ((ph === 'night' || (ph === 'evening' && st.rest < 60) || st.rest < 22) && hasFeature(s, 'sleep')) {
     if (s.fire.heat >= 13 && !s.fire.banked && s.fire.fuel.length) game.bank(s);
     if (!s.cabin.barred && dayOf(s) >= 2) game.toggleBar(s);

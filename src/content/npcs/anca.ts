@@ -2,7 +2,7 @@ import type { Encounter, JournalEntry, NpcDef } from '../../engine/types';
 import {
   afterDark, all, any, at, awake, bond, bondUp, companion, cue, daylight, fire, fireAdd, firstTalk, flag, give, has,
   hasTag, inc, injured, lastTalk, leg, loot, lowMind, noflag, not, note, npc as npcIs, npcTo, phase, remember,
-  residents, roomFor, said, set, setv, since, sleepOn, st, stamp, stat, take, takeTag, talks, tense, unset, up, v,
+  residents, roomFor, said, set, setv, since, sleepOn, st, stamp, stat, take, takeTag, talk, talks, tense, unset, up, v,
   woke, wx,
 } from '../../engine/dsl';
 

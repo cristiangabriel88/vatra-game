@@ -10,7 +10,7 @@ import { addJournal, apply, rollLoot, unlockFeature } from './engine/fx';
 import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, rint, seasonOf } from './engine/state';
 import type { GameState, Job, Part, Recipe, Stack, Upgrade } from './engine/types';
 import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
-import { add, bestTool, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
+import { add, bestTool, lightSource, type Light, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
 import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
 import { enterScene, onSceneClosed, trigger } from './systems/scenes';
 import { addAilment, advance, bedWarmth, cureAilment, isSnowing, isWet, mendMarks, setMark } from './systems/world';
@@ -47,17 +47,20 @@ export function stoke(s: GameState, id: string): void {
   const fi = s.fire;
   if (fi.fuel.length >= 6) { feed(s, 'The grate is full. Let it burn down a little.', 'q'); return; }
   if (fi.heat <= 0) {
-    if (countTag(s, 'firestarter') < 1) { feed(s, 'The fireplace is stone cold and you have nothing to strike a light with.', 'bad'); return; }
+    const light = lightSource(s, false);
+    if (!light) { feed(s, 'The fireplace is stone cold and you have nothing to strike a light with.', 'bad'); return; }
     const tinder = f.tinder ? id : reach(s).find((x) => ITEM[x.id]?.fuel?.tinder)?.id;
-    if (!tinder) { feed(s, 'A cold fireplace wants tinder first: twigs, bark, paper.', 'q'); return; }
-    const steel = reach(s).find((x) => ['firesteel', 'lighter'].includes(x.id) && (x.c === undefined || x.c > 0));
-    if (steel) { if (steel.id === 'lighter') wearTag(s, 'firestarter', 3); } else remove(s, 'matches', 1);
-    if (tinder !== id) remove(s, tinder, 1);
+    if (!tinder && light !== 'ember') { feed(s, 'A cold fireplace needs tinder first: twigs, bark or paper.', 'q'); return; }
+    spendLight(s, light);
+    if (tinder && tinder !== id) remove(s, tinder, 1);
     fi.heat = 14;
-    feed(s, steel ? 'Sparks, a thread of smoke, a flame the size of a leaf.' : 'The match flares. You cup it to the tinder and do not breathe until it takes.', 'good');
+    feed(s, light === 'match' ? 'The match flares. You cup it to the tinder and hold still until it catches.'
+      : light === 'ember' ? 'You tip the live coals from the ember pot into the grate and blow on them. They catch.'
+      : light === 'lens' ? 'You hold the lens over the tinder until a white point of sun makes it smoke, then blow it into a flame.'
+      : 'Sparks land in the tinder. A thread of smoke, then a small flame.', 'good');
     emit({ type: 'sound', id: 'crack' });
   } else if (d.tags?.includes('damp') && fi.heat < 13 && !fi.fuel.length) {
-    feed(s, 'The damp wood only sulks on the embers. It wants a proper flame under it, or drying first.', 'q');
+    feed(s, 'The damp wood only smokes on the embers. It needs a proper flame under it, or drying first.', 'q');
     return;
   }
   remove(s, id, 1);
@@ -110,12 +113,18 @@ export function verbOf(id: string): 'eat' | 'drink' | 'smoke' {
 }
 
 /** What lights a smoke: the fire, or a match or lighter from your things. Null when there is nothing. */
-function smokeLight(s: GameState): 'fire' | 'match' | 'lighter' | null {
-  if (atCabin(s) && s.fire.heat >= 13) return 'fire';
-  if (count(s, 'matches') > 0) return 'match';
-  if (reach(s).some((x) => x.id === 'lighter' && (x.c === undefined || x.c > 0))) return 'lighter';
-  return null;
+/** Use up what striking the light costs. */
+function spendLight(s: GameState, l: Light): void {
+  if (l === 'match') remove(s, 'matches', 1);
+  else if (l === 'lighter') wearTag(s, 'firestarter', 2);
+  else if (l === 'flint') wearTag(s, 'blade', 1);
+  else if (l === 'ember') { remove(s, 'ember_pot', 1); add(s, 'clay_pot', 1, { quiet: true }); }
 }
+const LIGHT_LINE: Record<Light, string> = {
+  fire: 'a splinter from the fire', steel: 'the fire steel', lighter: 'the lighter', match: 'a match',
+  flint: 'sparks struck from the flint on your blade', lens: 'the lens, focusing the sun', ember: 'a coal from the ember pot',
+};
+const smokeLight = (s: GameState): Light | null => lightSource(s);
 
 export function eat(s: GameState, id: string): void {
   const d = ITEM[id];
@@ -127,9 +136,8 @@ export function eat(s: GameState, id: string): void {
   if (verb === 'smoke') {
     const light = smokeLight(s);
     if (!light) { feed(s, `You have nothing to light ${one} with.`, 'q'); return; }
-    if (light === 'match') remove(s, 'matches', 1);
-    if (light === 'lighter') wearTag(s, 'firestarter', 1);
-    line = light === 'fire' ? `You light ${one} with a splinter from the fire and smoke it.` : `You light ${one} with ${light === 'match' ? 'a match' : 'the lighter'} and smoke it.`;
+    if (light !== 'ember') spendLight(s, light); // a cigarette does not need the pot's coals, only one of them
+    line = `You light ${one} with ${LIGHT_LINE[light]} and smoke it.`;
   }
   remove(s, id, 1);
   const st = s.stats;
@@ -193,7 +201,7 @@ export function readItem(s: GameState, id: string): void {
     s.flags['read_today'] = true;
     advance(s, 40);
     s.stats.mind = clamp(s.stats.mind + 5);
-    feed(s, `An hour with the ${d.name.toLowerCase()}. The room is the same when you look up, but you are a little further from it.`, 'q');
+    feed(s, `An hour with the ${d.name.toLowerCase()}. For an hour you forget where you are.`, 'q');
   } else feed(s, d.desc, 'q');
 }
 
@@ -209,7 +217,7 @@ export function placeItem(s: GameState, id: string): void {
   if (s.cabin.placed.length >= displaySlots(s)) { feed(s, 'There is nowhere left to put it. Shelves would help.', 'q'); return; }
   remove(s, id, 1);
   s.cabin.placed.push(id);
-  feed(s, `You find a place for the ${d.name.toLowerCase()}. The room is a little more yours.`, 'good');
+  feed(s, `You find a place for the ${d.name.toLowerCase()}. The room looks more lived in.`, 'good');
 }
 export function unplaceItem(s: GameState, i: number): void {
   const id = s.cabin.placed[i];
@@ -333,6 +341,8 @@ export function afterCabin(s: GameState, minutes: number): void {
 
 // ------------------------------------------------------------------- gathering
 export function gatherWood(s: GameState, hours = 1): void {
+  const total = new Map<string, number>();
+  let done = 0;
   for (let h = 0; h < hours && !s.flags['dead']; h++) {
     outdoors(s, 60);
     const wet = isWet(s.weather) || s.weather === 'mist' || s.weather === 'fog' || isSnowing(s.weather);
@@ -343,9 +353,17 @@ export function gatherWood(s: GameState, hours = 1): void {
       got.push([wet && chance(s, 0.5) ? 'damp_log' : kind, rint(s, 2, 3) + (hasUp(s, 'chopping_block') ? 1 : 0) + (countTag(s, 'fell') > 0 ? 1 : 0)]);
       const msg = wearTag(s, 'chop', 3); if (msg) feed(s, msg, 'bad');
     }
-    for (const [id, n] of got) add(s, id, n, { quiet: true });
-    feed(s, `${countTag(s, 'chop') > 0 ? 'An hour with the hatchet at the edge of the clearing.' : 'An hour dragging fallen wood out of the firs.'} ${got.map(([id, n]) => `${ITEM[id].name} ×${n}`).join(', ')}.`, 'q');
+    for (const [id, n] of got) { add(s, id, n, { quiet: true }); total.set(id, (total.get(id) ?? 0) + n); }
+    done++;
   }
+  if (!done) return;
+  // one entry however many hours it took
+  const what = [...total].map(([id, n]) => `${ITEM[id].name} ×${n}`).join(', ');
+  const axe = countTag(s, 'chop') > 0;
+  const lead = done === 1
+    ? (axe ? 'An hour with the hatchet at the edge of the clearing.' : 'An hour dragging fallen wood out of the firs.')
+    : (axe ? `${done} hours with the hatchet, and the clearing edge is bare of dead wood.` : `${done} hours of dragging fallen wood out of the firs, back and forth until your arms ache.`);
+  feed(s, `${lead} ${what}.`, 'q');
 }
 
 export function forage(s: GameState): void {
@@ -354,24 +372,41 @@ export function forage(s: GameState): void {
   if (trigger(s, 'forage')) return;
   const tab = seasonOf(s) === 'autumn' || seasonOf(s) === 'thaw' ? 'forage_autumn' : 'forage_winter';
   const rows = rollLoot(s, tab);
+  const room = 10 - count(s, 'pine_needles');
+  if (room > 0 && chance(s, 0.7)) rows.push(['pine_needles', Math.min(room, rint(s, 3, 5))]);
   for (const [id, n] of rows) add(s, id, n, { quiet: true });
   feed(s, `An hour among the trees. ${rows.map(([id, n]) => `${ITEM[id].name} ×${n}`).join(', ') || 'Nothing worth carrying'}.`, 'q');
 }
 
+/** How much each thing you carry will hold on a trip to the water. */
+const VESSEL: Record<string, number> = { tin_can: 1, cup: 1, glass_jar: 1, bottle: 1, canteen: 2, pot: 2, clay_pot: 2, kettle: 3, bucket: 4 };
+export function vesselCap(s: GameState): number {
+  let n = 0;
+  for (const st of reach(s)) n += (VESSEL[st.id] ?? 0) * st.n;
+  return Math.min(n, 8);
+}
+
 export function fetchWater(s: GameState, from: 'stream' | 'well' | 'snow'): void {
+  if (from !== 'well' && vesselCap(s) < 1) { feed(s, 'You have nothing to carry water in.', 'q'); return; }
   if (from === 'well') {
     advance(s, 8, 'work');
     add(s, 'clean_water', 3, { quiet: true });
     feed(s, 'The winch creaks. The bucket comes up cold and clear: three good measures.', 'q');
   } else if (from === 'snow') {
     outdoors(s, 10);
-    add(s, 'dirty_water', 2, { quiet: true });
+    add(s, 'dirty_water', Math.min(2, vesselCap(s)), { quiet: true });
     feed(s, 'You pack snow into whatever will hold it and set it by the fireplace to melt.', 'q');
   } else {
     outdoors(s, 25);
-    const n = 3 + (countTag(s, 'bucket') > 0 ? 2 : 0) + (countTag(s, 'flask') > 0 ? 1 : 0);
-    add(s, 'dirty_water', n, { quiet: true });
-    feed(s, `Down to the stream and back. ${n} measures of water, cold enough to hurt your knuckles. Better boiled.`, 'q');
+    const n = vesselCap(s);
+    if (count(s, 'tuning_fork') > 0) {
+      // the fork hums loudest over the spring that comes up clean through the stones
+      add(s, 'clean_water', n, { quiet: true });
+      feed(s, `The tuning fork in your pocket hums louder as you walk the bank. Where it is loudest, a spring comes up clean through the stones. You fill ${n === 1 ? 'one measure' : `${n} measures`} there. This water is safe to drink.`, 'q');
+    } else {
+      add(s, 'dirty_water', n, { quiet: true });
+      feed(s, `Down to the stream and back, with everything that will hold water. ${n} ${n === 1 ? 'measure' : 'measures'}, cold enough to hurt your knuckles. Better boiled.`, 'q');
+    }
   }
   unlockFeature(s, 'thirst');
 }
@@ -386,6 +421,7 @@ export function stationOk(s: GameState, r: Recipe): boolean {
 }
 export const recipesKnown = (s: GameState): Recipe[] =>
   RECIPES.filter((r) => (!r.secret || s.recipes.includes(r.id)) && testAll(s, r.if));
+export const hasToolsFor = (s: GameState, r: Recipe): boolean => hasTools(s, r.tools);
 export const canCraft = (s: GameState, r: Recipe): boolean => stationOk(s, r) && hasTools(s, r.tools) && canPay(s, r.in);
 export function maxCraft(s: GameState, r: Recipe): number {
   if (!canCraft(s, r)) return 0;
@@ -411,6 +447,7 @@ export function craft(s: GameState, id: string, n = 1): void {
   if (!made) return;
   const out = r.out.map(([o, q]) => `${ITEM[o].name}${q * made > 1 ? ` ×${q * made}` : ''}`).join(', ');
   feed(s, `${r.name}. ${out}.`, 'good');
+  if (r.out.some(([o]) => ITEM[o].food?.cools)) s.vars['hot_since'] = s.t;
   if (r.kind === 'cook') { unlockFeature(s, 'cook'); emit({ type: 'sound', id: 'crack' }); }
   for (const [o] of r.out) if (ITEM[o].read) addJournal(s, ITEM[o].read!);
   fixEquip(s);
@@ -469,7 +506,7 @@ export function toggleAsh(s: GameState): void {
   if (count(s, 'ash') < 1) { feed(s, 'You have no sifted ash. Rake out the fireplace.', 'q'); return; }
   remove(s, 'ash', 1);
   s.cabin.ashLine = true; s.flags['ash_line_laid'] = true;
-  feed(s, 'You lay a line of ash across the doorstep, even and unbroken. In the morning it will have something to say.', 'q');
+  feed(s, 'You lay a line of ash across the doorstep, even and unbroken. In the morning you will see whether anything crossed it.', 'q');
   advance(s, 5);
 }
 export function toggleLamp(s: GameState): void {
@@ -484,12 +521,14 @@ export function toggleCabinLight(s: GameState, id: string): void {
   const d = ITEM[id];
   if (!d?.light || !atCabin(s)) return;
   const name = d.name.toLowerCase();
-  if (s.cabin.lights[id]) { delete s.cabin.lights[id]; feed(s, `You put out the ${name}. The dark steps back in where it was.`, "q"); return; }
+  if (s.cabin.lights[id]) { delete s.cabin.lights[id]; feed(s, `You put out the ${name}.`, "q"); return; }
   const st = s.stash.find((x) => x.id === id && (x.c ?? 0) > 0);
   if (!st) { feed(s, s.stash.some((x) => x.id === id) ? `The ${name} is spent.` : `The ${name} is not set down here. Leave it in the cabin first.`, "q"); return; }
-  if (s.fire.heat < 13 && countTag(s, "firestarter") < 1) { feed(s, "Nothing to light it from: no flame in the grate, nothing to strike.", "q"); return; }
+  const light = lightSource(s);
+  if (!light) { feed(s, "Nothing to light it from: no flame in the grate, nothing to strike.", "q"); return; }
+  if (light !== 'fire' && light !== 'ember') spendLight(s, light);
   s.cabin.lights[id] = true;
-  feed(s, `You light the ${name}. A second, smaller light, and it reaches where the fire does not.`, "q");
+  feed(s, `You light the ${name}. It lights the corners the fire does not reach.`, "q");
 }
 export function toggleBar(s: GameState): void {
   s.cabin.barred = !s.cabin.barred;

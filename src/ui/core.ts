@@ -7,7 +7,7 @@ import * as store from '../engine/save';
 import { dayOf, feed, newGame } from '../engine/state';
 import type { GameState, Mode } from '../engine/types';
 import { afterCabin, begin } from '../game';
-import { enterScene } from '../systems/scenes';
+import { beginAct, enterScene } from '../systems/scenes';
 
 export type SheetId = 'pack' | 'make' | 'cabin' | 'map' | 'journal' | 'people' | 'trade' | 'menu';
 
@@ -40,9 +40,10 @@ const renderers: (() => void)[] = [];
 export const onRender = (f: () => void): void => { renderers.push(f); };
 export function render(): void { if (G.playing) for (const f of renderers) f(); }
 
-export function toast(text: string): void {
+export function toast(text: string, onClick?: () => void): void {
   const box = $('toast');
   const d = h('div', null, text);
+  if (onClick) { d.classList.add('click'); d.addEventListener('click', () => { onClick(); d.remove(); }); }
   box.append(d);
   while (box.children.length > 3) box.firstChild!.remove();
   setTimeout(() => d.remove(), 4600);
@@ -58,6 +59,7 @@ export function act(fn: () => void): void {
   const s = G.s;
   if (!s || s.flags['dead'] || s.ended) return;
   const t0 = s.t, day0 = s.lastDay, at0 = s.where.at;
+  beginAct();
   try {
     fn();
     if (s.talk && !s.scene) s.scene = `talk:${s.talk}`;
@@ -121,20 +123,21 @@ export function showTitle(): void {
   const auto = store.info('auto');
   const seen = store.loadEndings();
   const listen = h('button', {
+    class: 'listen',
     onclick: () => {
       G.settings.audio = !G.settings.audio; store.saveSettings(G.settings);
       if (G.settings.audio) hooks.audioOn(); else hooks.audioOff();
-      listen.firstChild!.textContent = G.settings.audio ? 'Sound is on' : 'Listen';
+      listen.firstChild!.textContent = G.settings.audio ? 'Sound is on' : 'Sound is off';
     },
-  }, G.settings.audio ? 'Sound is on' : 'Listen', h('small', null, 'Rain, fire and the old house. Best with headphones.'));
+  }, G.settings.audio ? 'Sound is on' : 'Sound is off', h('small', null, 'Rain, fire and the old house. Best with headphones.'));
   const manual = (['slot1', 'slot2', 'slot3'] as store.SlotId[]).map((id) => store.info(id)).filter(Boolean) as store.SlotInfo[];
   modal(
     h('h1', null, 'VATRA'),
     h('div', { class: 'sub' }, 'the listening woods'),
     h('div', { class: 'choices' },
-      auto ? choice('Go back to the fire', `Day ${auto.day}, ${auto.mode}`, () => { resume('auto') || newRun('forgiving'); }) : null,
+      auto ? choice('Continue', `Day ${auto.day}, ${auto.mode}`, () => { resume('auto') || newRun('forgiving'); }) : null,
       ...manual.map((m, i) => choice(`Kept place ${i + 1}`, `Day ${m.day}, ${m.mode}`, () => { resume(m.id); })),
-      choice(auto ? 'Begin again' : 'Wake', 'If you die, you wake at the last dawn. Something small will be different.', () => newRun('forgiving')),
+      (() => { const bt = choice(auto ? 'Begin again' : 'Wake', 'If you die, you wake at the last dawn. Something small will be different.', () => newRun('forgiving')); if (auto || manual.length) bt.classList.add('gap'); return bt; })(),
       choice('Wake, and be careful', 'Harsher cold, leaner woods. Death still returns you to the last dawn.', () => newRun('hard')),
       choice('Wake once', 'One life. Death ends the story and takes the save with it.', () => newRun('permadeath')),
       listen,
@@ -198,7 +201,7 @@ export function showEnding(): void {
         if (dayOf(s) >= 25) s.flags['thaw_next'] = true;
         s.where = { at: 'cabin' }; s.scene = null; s.node = null; s.talk = null; s.trade = null;
         feed(s, 'After', 'h');
-        feed(s, 'And then it is only a morning, and the fire wants wood.', 'q');
+        feed(s, 'It is an ordinary morning, and the fire needs wood.', 'q');
         store.save(s, 'auto');
         start(s);
       }),
@@ -212,7 +215,7 @@ export function showEnding(): void {
 on((e) => {
   if (e.type === 'death') G.deathCause = e.cause;
   else if (e.type === 'toast') toast(e.text);
-  else if (e.type === 'journal' && G.playing) { G.fresh.add('journal'); toast(`journal · ${JOURNAL[e.id]?.title ?? ''}`.toLowerCase()); }
+  else if (e.type === 'journal' && G.playing) { G.fresh.add('journal'); toast(`journal · ${JOURNAL[e.id]?.title ?? ''}`.toLowerCase(), () => { G.sheet = 'journal'; G.fresh.delete('journal'); render(); }); }
   else if (e.type === 'feature') {
     const map: Record<string, SheetId> = { inventory: 'pack', craft: 'make', cabin: 'cabin', map: 'map', people: 'people', journal: 'journal' };
     if (map[e.k]) G.fresh.add(map[e.k]);

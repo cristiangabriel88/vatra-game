@@ -53,10 +53,13 @@ export type Cond =
   | { t: 'hour'; from: number; to: number } // clock hour in [from, to), wrapping past midnight when from > to
   | { t: 'leg'; dir: 'out' | 'home' | 'any'; to?: string[] } // on the road: going out, coming home, toward a place
   | { t: 'defence'; op: Op; v: number }     // how well the cabin is defended (systems/cabin defence)
+  | { t: 'bright'; n: number }              // carrying a working light of at least this power (candle 1, torch or oil lamp 2, storm or carbide lamp 3)
   | { t: 'armed'; n: number }               // carrying something with at least this weapon value
   | { t: 'worn'; tag: string }              // the best tool with this tag could do with sharpening or mending
   | { t: 'room' }                           // there is a bed for one more resident (systems/cabin beds)
   | { t: 'placed'; id: string }             // this item is on display in the cabin (a keepsake on the shelf)
+  | { t: 'sparky' }                          // something that throws sparks (pine) is burning in the grate
+  | { t: 'canLight' }                        // you can get a flame: the fire, steel, lighter, match, flint and blade, lens in sun, ember pot
   | { t: 'unsure' }                          // some journal entry was written while your mind was bad and is not yet gone over
   | { t: 'not'; c: Cond }
   | { t: 'any'; cs: Cond[] }
@@ -149,6 +152,8 @@ export interface Choice {
   time?: number;
   /** Can be picked once per game; hidden afterwards. */
   once?: boolean;
+  /** Pressed again straight after itself, it is ignored. */
+  noRepeat?: boolean;
   /** Shorthand for a single certain outcome. */
   text?: Text;
   fx?: Effect[];
@@ -231,6 +236,8 @@ export interface ItemDef {
     risk?: number; ill?: string;
     /** Item left behind after use, e.g. an empty tin. */
     leaves?: string;
+    /** What it turns into once it has stood about an hour: hot water goes cold. */
+    cools?: string;
   };
   med?: { cures?: string[]; health?: number; mind?: number; rest?: number };
   wear?: { slot: Slot; warm?: number; rain?: number; carry?: number };

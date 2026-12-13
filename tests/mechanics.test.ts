@@ -139,10 +139,10 @@ describe('no answer twice', () => {
 });
 
 describe('conversations', () => {
-  it('open with the name and a greeting chosen by state', () => {
+  it('open with a greeting chosen by state', () => {
     const s = fresh();
     beginTalk(s, 'tester');
-    expect(s.feed.slice(-2).map((f) => f.s)).toEqual(['Ana Tester', '"You are new," she says.']);
+    expect(lastText(s)).toBe('"You are new," she says.');
     s.talk = null;
     beginTalk(s, 'tester');
     expect(lastText(s)).toBe('"Back again," she says.');

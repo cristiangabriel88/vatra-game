@@ -203,7 +203,6 @@ export function showEnding(): void {
         s.ended = null; s.flags['endless'] = true;
         if (dayOf(s) >= 25) s.flags['thaw_next'] = true;
         s.where = { at: 'cabin' }; s.scene = null; s.node = null; s.talk = null; s.trade = null;
-        feed(s, 'After', 'h');
         feed(s, 'It is an ordinary morning, and the fire needs wood.', 'q');
         store.save(s, 'auto');
         start(s);

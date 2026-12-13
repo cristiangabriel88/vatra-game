@@ -109,7 +109,7 @@ describe('every person can be talked to and left', () => {
       npcOf(s, n.id).status = 'met';
       const before = s.feed.length;
       beginTalk(s, n.id); s.scene = `talk:${n.id}`;
-      expect(s.feed.length).toBeGreaterThanOrEqual(before + 2);
+      expect(s.feed.length).toBeGreaterThanOrEqual(before + 1);
       const ls = labels(s);
       expect(ls.length).toBeGreaterThan(0);
     });

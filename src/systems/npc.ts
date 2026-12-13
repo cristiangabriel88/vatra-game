@@ -40,12 +40,11 @@ export function isHere(s: GameState, id: string): boolean {
   return s.companion === id || (s.where.at === 'loc' && keptBy(s, id) === s.where.loc);
 }
 
-/** Open a conversation: the person's name, then their greeting for this moment. */
+/** Open a conversation: their greeting for this moment. */
 export function beginTalk(s: GameState, id: string): void {
   setNpc(s, id, 'meet');
   s.talk = id;
   if (s.where.at === 'cabin') s.vars[`guest:${id}`] = dayOf(s);
-  feed(s, nameOf(s, id), 'h');
   // the greeting sees this conversation counted (talks == 1 the first time) and the day of the one before (talked)
   s.vars[`talks:${id}`] = (s.vars[`talks:${id}`] ?? 0) + 1;
   // at the fire they keep, they greet you as its keeper

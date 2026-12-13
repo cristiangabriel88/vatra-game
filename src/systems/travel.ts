@@ -1,5 +1,5 @@
 // Expeditions: setting out, walking a route leg by leg, arriving, and coming home.
-import { LOCATION, LOCATIONS, SCENES } from '../content/index';
+import { LOCATION, LOCATIONS } from '../content/index';
 import { emit } from '../engine/bus';
 import { isDark, testAll } from '../engine/cond';
 import { chance, clamp, feed, phaseOf, seasonOf } from '../engine/state';
@@ -56,7 +56,6 @@ export function depart(s: GameState, locId: string, routeId: string): void {
     const min = crossMinutes(from, locId, r);
     s.where = { at: 'travel', to: locId, route: routeId, leg: 0, legs: legsFor(min), back: false, from, min };
     s.scene = null; s.node = null; s.talk = null;
-    feed(s, 'Across the forest', 'h');
     const named = (n: string): string => n.replace(/^The /, 'the ');
     feed(s, `You leave ${named(LOCATION[from].name)} behind and strike out across the forest for ${named(l.name)}, keeping off the paths.`);
     emit({ type: 'sound', id: 'walk' });
@@ -67,7 +66,6 @@ export function depart(s: GameState, locId: string, routeId: string): void {
   s.where = { at: 'travel', to: locId, route: routeId, leg: 0, legs, back: false };
   s.scene = null; s.node = null;
   s.cabin.barred = false; delete s.flags['door_barred'];
-  feed(s, 'The road', 'h');
   emit({ type: 'sound', id: 'door' });
   feed(s, `You pull the door to and take ${r.name.toLowerCase()}. ${r.desc}`);
   if (underTrees(r)) emit({ type: 'sound', id: 'walk' });
@@ -104,7 +102,6 @@ function arriveHome(s: GameState): void {
   emit({ type: 'sound', id: 'door' });
   s.where = { at: 'cabin' };
   s.scene = null; s.node = null;
-  feed(s, 'Home', 'h');
   // a lamp on the bracket (or the porch lantern) shows through the trees after dusk; one on the sill does not
   const seen = s.cabin.windowLamp && (hasUp(s, 'window_lamp') || hasUp(s, 'porch_lantern')) && ['dusk', 'evening', 'night'].includes(phaseOf(s));
   if (seen) feed(s, hasUp(s, 'window_lamp') ? 'You see your own window lit through the trees long before you reach the door.' : 'You see the lantern on your porch through the trees long before you reach the door.', 'good');
@@ -133,7 +130,6 @@ function arrive(s: GameState, l: LocationDef): void {
   s.visited[l.id] = (s.visited[l.id] ?? 0) + 1;
   s.vars[`visits_${l.id}`] = s.visited[l.id];
   if (l.real && s.visited[l.id] === 1) feed(s, 'This is not where the map puts it. You strike out the forester\'s mark and ink in a truer one.', 'q');
-  if (!SCENES[l.start]?.title) feed(s, l.name, 'h');
   enterScene(s, l.start);
   s.node = l.start;
 }

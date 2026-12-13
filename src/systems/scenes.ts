@@ -153,7 +153,6 @@ export function enterScene(s: GameState, id: string): void {
   if (s.where.at === 'loc' && SCENE_LOC[id] === s.where.loc) s.node = id;
   const enc = ENCOUNTER[id];
   if (enc) noteEncounter(s, enc);
-  if (sc.title) feed(s, sc.title, 'h');
   feed(s, resolveText(s, sc.text));
   const hearth = HEARTH_ROOM[id];
   if (hearth) { const note = hearthNote(s, hearth.loc); if (note) feed(s, note); }

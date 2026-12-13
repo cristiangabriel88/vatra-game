@@ -128,7 +128,10 @@ export const HUB: Scene = {
     },
     {
       label: 'Look at the boards by the fireplace', once: true, if: [feature('room'), day('>=', 6)], time: 10,
-      text: 'You have walked over it for days: a low door set flat in the floor by the fireplace, bound in iron, with a keyhole shaped like a small flame. The boards around it are warm under your hand. No cold air comes up from below.',
+      text: [
+        { if: [any(has('key_frag_a'), has('key_frag_b'), has('key_frag_c'))], t: 'A low iron-bound door, set flat in the floor by the fireplace. It is locked. The keyhole is shaped like a small flame. Your broken piece of key was made for a lock like this. The boards are warm: something below is kept warm.' },
+        { t: 'A low iron-bound door, set flat in the floor by the fireplace. It is locked, and nothing you own fits the keyhole, which is shaped like a small flame. The boards are warm: something below is being kept warm. Somewhere there is a key.' },
+      ],
       fx: [note('basement_door'), set('seen_basement_door'), tense(6), cue('shadow')],
     },
     {

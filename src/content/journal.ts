@@ -17,7 +17,7 @@ export const JOURNAL_CORE: JournalEntry[] = [
   J('the_listener', 'fact', 'What listens', 'The old people had a name for it: Cel-ce-Ascultă. The one who listens. It attends to sound and to names. That is all anyone would ever say.'),
   J('station_ecou', 'place', 'Station Ecou', 'An acoustic research station above the valley. They drilled a shaft to listen downward, and then they played something back into it.'),
   J('you_walked', 'fact', 'I walked', 'I was one of them. I stood up from my own table and walked into the forest with everyone else. I am the one who turned round.'),
-  J('basement_door', 'question', 'The door in the floor', 'A low iron-bound door set flat in the cabin floor by the fireplace, with a keyhole shaped like a small flame. The boards around it are warm.'),
+  J('basement_door', 'question', 'The door in the floor', 'A low iron-bound door set flat in the cabin floor by the fireplace, with a keyhole shaped like a small flame. The boards around it are warm. It is locked. I need a key with a flame cut into its bit; whoever kept this house must have left one somewhere in the valley.'),
   J('attic_found', 'place', 'The attic', 'A hatch above the bed. Dust, roof beams and a tin trunk of a forester\'s things, packed as if he meant to come back for them.'),
   J('handwriting', 'question', 'The handwriting', 'The last pages of the forester\'s journal are not in his hand. I wrote a line beside them to compare. They are in mine.'),
   J('ledger_read', 'fact', 'The keeper\'s record book', 'Two hundred years of names, one keeper after another, each handing the fire to the next. The last line has a date and no name.'),

@@ -428,7 +428,7 @@ export function bodyTrend(s: GameState, act: Activity = 'idle'): { perHour: numb
 }
 
 /** The sun is up and nothing covers it. */
-export const sunOut = (s: GameState): boolean => s.weather === 'clear' && ['morning', 'afternoon'].includes(phaseOf(s));
+export const sunOut = (s: GameState): boolean => (s.weather === 'clear' || s.weather === 'mild') && ['morning', 'afternoon'].includes(phaseOf(s));
 
 function tickBody(s: GameState, f: number, act: Activity): void {
   const st = s.stats;

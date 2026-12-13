@@ -501,6 +501,9 @@ describe('sun on the walk', () => {
     expect(walk('clear', 10) - walk('overcast', 10)).toBeGreaterThan(1);
     expect(walk('clear', 10) - walk('overcast', 10)).toBeLessThan(2);
   });
+  it('a mild day counts as much as a clear one', () => {
+    expect(walk('mild', 14)).toBeCloseTo(walk('clear', 14), 5);
+  });
   it('not before the sun is up', () => {
     expect(walk('clear', 5)).toBeCloseTo(walk('overcast', 5), 5);
   });

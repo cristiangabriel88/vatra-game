@@ -53,7 +53,24 @@ export function initSheets(): void {
     const s = G.s;
     body.replaceChildren(...({ pack, make, cabin, map, journal, people, trade, menu }[id](s).filter(Boolean) as HTMLElement[]));
     body.scrollTop = top;
+    if (id === 'map') fitMap(body);
   });
+  window.addEventListener('resize', () => { if (G.sheet === 'map') fitMap($('sheet').querySelector('.body') as HTMLElement); });
+}
+
+/** Size the map to the room the text under it leaves, so the whole sheet fits without scrolling. */
+function fitMap(body: HTMLElement): void {
+  const svg = body.querySelector('#map') as SVGElement | null;
+  if (!svg) return;
+  svg.style.height = '0px';
+  const cs = getComputedStyle(body);
+  const rest = [...body.children].filter((c) => c !== svg).reduce((a, c) => {
+    const st = getComputedStyle(c);
+    return a + (c as HTMLElement).offsetHeight + parseFloat(st.marginTop) + parseFloat(st.marginBottom);
+  }, 0);
+  const free = body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - rest - 4;
+  const wide = body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  svg.style.height = `${Math.max(200, Math.min(free, wide / 1.25, 640))}px`;
 }
 
 // ----------------------------------------------------------------------- pack

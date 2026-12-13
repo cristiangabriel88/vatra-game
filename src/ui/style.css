@@ -176,6 +176,13 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 .ring .fire.cold { color: var(--dim); }
 .ring .fire.unseen i { border-style: dotted; }
 .ring .note { text-align: center; margin: 4px 0 0; }
+#sheet.map .body { padding-top: 10px; font-size: 0.92em; }
+#sheet.map .ring { margin: 6px 0 0; }
+#sheet.map .detail { margin-top: 8px; padding-top: 8px; }
+#sheet.map .detail p { margin: 0 0 4px; line-height: 1.35; }
+#sheet.map .recipe { padding: 4px 0; }
+#sheet.map .note { line-height: 1.35; }
+#sheet.map .btns { margin-top: 4px; }
 .detail .hearthline { margin: 4px 0 6px; font-style: italic; font-family: var(--italic); }
 .detail .hearthline.lit { color: var(--amber); }
 .detail .hearthline.cold { color: var(--dim); }

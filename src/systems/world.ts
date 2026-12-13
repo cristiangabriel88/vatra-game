@@ -393,6 +393,39 @@ const MEND: Record<Activity, number> = { sleep: 0.6, idle: 0.25, work: 0.08, tra
 /** Rest spent in ten waking minutes: about 3.3 an hour sitting in, 4.8 at chores, 5.7 on the road, 8.4 hauling wood. */
 const RESTCOST: Record<Activity, number> = { idle: 0.55, work: 0.8, travel: 0.95, heavy: 1.4, sleep: 0 };
 
+/** Health gained (or lost, below zero) in ten minutes from the needs and from mending; ailments bleed it hourly on top. */
+function bodyStep(s: GameState, act: Activity): number {
+  const st = s.stats;
+  const hurt = s.mode === 'forgiving' ? 0.7 : 1;
+  // an ailment that bleeds health slows the mending in proportion; a bad one (half a point an hour or more) stops it
+  const bleed = s.ailments.reduce((t, a) => t - Math.min(0, AILMENT[a.id]?.drain?.health ?? 0) * (a.treated ? 0.4 : 1), 0);
+  const mend = Math.max(0, 1 - bleed / 0.5);
+  // it mends only while no need is wearing on it: best asleep, then sitting still, and barely on the move
+  const worn = WEAR_KEYS.some((k) => wear(k, st[k]) > 0);
+  let d = !worn && mend > 0 ? MEND[act] * mend : 0;
+  // a need running low wears the body down, gently at first and harder the closer it gets to empty
+  for (const k of WEAR_KEYS) d -= wear(k, st[k]) * hurt;
+  return d;
+}
+
+/** Where the body is heading, per hour, sitting as you are now, and what is pulling it down. */
+export function bodyTrend(s: GameState, act: Activity = 'idle'): { perHour: number; why: string[] } {
+  const st = s.stats;
+  const hurt = s.mode === 'forgiving' ? 0.7 : 1;
+  let perHour = bodyStep(s, act) * 6;
+  const why: string[] = [];
+  const NAME: Partial<Record<StatKey, string>> = { water: 'thirst', warmth: 'cold', food: 'hunger', rest: 'exhaustion' };
+  for (const k of WEAR_KEYS) if (wear(k, st[k]) * hurt * 6 >= 0.05) why.push(NAME[k]!);
+  for (const a of s.ailments) {
+    const def = AILMENT[a.id];
+    const d = def?.drain?.health ?? 0;
+    if (d >= 0) continue;
+    perHour += d * (a.treated ? 0.4 : 1) * (s.mode === 'forgiving' ? 0.75 : 1);
+    why.push(def!.name.toLowerCase());
+  }
+  return { perHour, why };
+}
+
 function tickBody(s: GameState, f: number, act: Activity): void {
   const st = s.stats;
   const hard = s.mode === 'forgiving' ? 0.85 : 1.12;
@@ -416,16 +449,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
 
   st.warmth += warmthStep(s, act) * f;
 
-  const hurt = s.mode === 'forgiving' ? 0.7 : 1;
-  // nothing wearing the body down: it mends itself, best of all asleep
-  // an ailment that bleeds health slows the mending in proportion; a bad one (half a point an hour or more) stops it
-  const bleed = s.ailments.reduce((t, a) => t - Math.min(0, AILMENT[a.id]?.drain?.health ?? 0) * (a.treated ? 0.4 : 1), 0);
-  const mend = Math.max(0, 1 - bleed / 0.5);
-  // it mends only while no need is wearing on it: best asleep, then sitting still, and barely on the move
-  const worn = WEAR_KEYS.some((k) => wear(k, st[k]) > 0);
-  if (!worn && mend > 0) st.health += MEND[act] * f * mend;
-  // a need running low wears the body down, gently at first and harder the closer it gets to empty
-  for (const k of WEAR_KEYS) st.health -= wear(k, st[k]) * f * hurt;
+  st.health += bodyStep(s, act) * f;
   if (st.rest <= 0) st.mind -= 0.25 * f;
 
   // mind

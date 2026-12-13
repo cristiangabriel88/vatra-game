@@ -11,7 +11,7 @@ import { count, countTag, move, reach } from '../systems/inv';
 import { beginTalk, isHere, nameOf, shortOf } from '../systems/npc';
 import { choicesOf, choose, isRepeat, closeTalk, talkId } from '../systems/scenes';
 import { beginReturn, restOnRoad, turnBack, walkOn } from '../systems/travel';
-import { fireMinutes, grateWords, isSnowing } from '../systems/world';
+import { bodyTrend, fireMinutes, grateWords, isSnowing } from '../systems/world';
 
 /** The backward watch counts the fire down: rounded the way you would read it off a dial. */
 const watchLeft = (m: number): string => (m < 50 ? `${Math.max(5, Math.round(m / 5) * 5)} min` : `${Math.round(m / 30) / 2} h`);
@@ -194,9 +194,20 @@ const WORDS: Record<StatKey, string[]> = {
 const LABEL: Record<StatKey, string> = { food: 'hunger', water: 'thirst', warmth: 'warmth', rest: 'rest', mind: 'mind', health: 'body' };
 export const statWord = (k: StatKey, v: number): string => WORDS[k][v <= 8 ? 0 : v < 22 ? 1 : v < 40 ? 2 : v < 58 ? 3 : v < 85 ? 4 : 5];
 
-function statEl(label: string, word: string, v: number, cls = ''): HTMLElement {
+function statEl(label: string, word: string, v: number, cls = '', trend?: HTMLElement | null, tip?: string): HTMLElement {
   const b = h('b'); b.style.width = `${Math.max(0, Math.min(100, v))}%`;
-  return h('div', { class: `stat ${cls} ${v < (label === 'fire' ? 13 : 25) ? 'low' : ''}` }, h('span', null, label, h('em', null, word)), h('i', null, b));
+  return h('div', { class: `stat ${cls} ${v < (label === 'fire' ? 13 : 25) ? 'low' : ''}`, title: tip }, h('span', null, h('span', null, label, trend ?? null), h('em', null, word)), h('i', null, b));
+}
+
+/** The body's heading as arrows: one for a slow drift, two for fast, three when it is going quickly. */
+function bodyArrow(s: typeof G.s): [HTMLElement | null, string] {
+  const { perHour, why } = bodyTrend(s);
+  const r = Math.round(perHour * 10) / 10;
+  if (Math.abs(r) < 0.1) return [null, why.length ? `holding · ${why.join(', ')}` : 'holding'];
+  const up = r > 0;
+  const n = Math.abs(r) >= 4 ? 3 : Math.abs(r) >= 1.5 ? 2 : 1;
+  const tip = up ? `mending, about +${r} an hour sitting still` : `failing, about ${r} an hour · ${why.join(', ')}`;
+  return [h('b', { class: `trend ${up ? 'up' : 'down'}` }, (up ? '▴' : '▾').repeat(n)), tip];
 }
 
 function renderStatus(): void {
@@ -210,7 +221,11 @@ function renderStatus(): void {
     ['rest', hasFeature(s, 'sleep') || hasFeature(s, 'rest')], ['mind', hasFeature(s, 'mind')],
     ['health', hasFeature(s, 'health') || s.stats.health < 60],
   ];
-  for (const [k, ok] of show) if (ok) box.append(statEl(LABEL[k], statWord(k, s.stats[k]), s.stats[k], `k-${k}`));
+  for (const [k, ok] of show) {
+    if (!ok) continue;
+    const [arrow, tip] = k === 'health' ? bodyArrow(s) : [null, undefined];
+    box.append(statEl(LABEL[k], statWord(k, s.stats[k]), s.stats[k], `k-${k}`, arrow, tip));
+  }
   if (s.ailments.length) box.append(h('div', { id: 'ail' }, s.ailments.map((a) => (AILMENT[a.id]?.name ?? a.id) + (a.treated ? ' (treated)' : '')).join(' · ')));
 }
 

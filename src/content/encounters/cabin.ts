@@ -919,13 +919,13 @@ export const encounters: Encounter[] = [
   {
     id: 'cabin.q_song', title: 'A Song from Somewhere', trig: 'cabin', cat: 'quiet', beats: ['comfort', 'curiosity'], w: 3, cd: 10,
     when: [day('>=', 2), daylight()],
-    text: 'Your hands are busy and your mind is elsewhere when you notice you are singing. A song about a green leaf and a road. You know every verse.',
+    text: 'Your mind is elsewhere when you notice you are singing under your breath. A song about a green leaf and a road. You know every verse.',
     choices: [
       { label: 'Sing it through',
-        text: 'Your voice is rusty and then it is not. You do not know who taught you. Whoever it was sang it while working, the same as you.',
+        text: 'Your voice is rusty and then it is not. You do not know who taught you. Whoever it was sang it without thinking, the way you just did.',
         fx: [st('mind', 5), tense(-3)] },
       { label: 'Hum it low',
-        text: 'You hum it under your breath, for nobody but yourself, and go on with your work.',
+        text: 'You hum it low, for nobody but yourself, until it runs out.',
         fx: [st('mind', 3), tense(-4)] },
     ],
   },

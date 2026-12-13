@@ -131,6 +131,9 @@ export function test(s: GameState, c: Cond): boolean {
     }
     case 'nearHome': { const w = s.where; return w.at === 'travel' && w.back && !w.from && w.legs - w.leg <= 1; }
     case 'defence': return cmp(defence(s), c.op, c.v);
+    case 'part': return cmp(s.cabin.parts[c.p], c.op, c.v);
+    case 'window': return c.in.includes(s.cabin.window);
+    case 'leak': return (s.cabin.leaks ?? []).some((l) => !c.spot || l.spot === c.spot);
     case 'armed': return armedWith(s) >= c.n;
     case 'bright': return lightPower(s) >= c.n;
     case 'worn': { const t = bestTool(s, c.tag); return !!t && (t.c ?? 100) < 90; }

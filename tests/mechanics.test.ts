@@ -351,6 +351,8 @@ describe('conditions', () => {
   });
   it('a well-defended cabin cuts the odds of harm in a night visit', () => {
     const s = fresh();
+    expect(defenceFactor(s)).toBeGreaterThan(1); // rags in the window keep nothing out
+    s.cabin.window = 'glazed';
     expect(defenceFactor(s)).toBe(1);
     s.cabin.barred = true; s.cabin.ashLine = true; s.cabin.windowLamp = true;
     expect(defenceFactor(s)).toBeLessThan(1);

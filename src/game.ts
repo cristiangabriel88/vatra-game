@@ -8,9 +8,10 @@ import { emit } from './engine/bus';
 import { residentsOf, testAll } from './engine/cond';
 import { addJournal, apply, rollLoot, unlockFeature } from './engine/fx';
 import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, rint, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from './engine/state';
-import type { GameState, Job, Part, Recipe, Stack, Upgrade } from './engine/types';
+import type { GameState, Job, LeakSpot, Part, Recipe, Stack, Upgrade, WindowState } from './engine/types';
 import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
-import { add, feedGained, bestTool, lightSource, type Light, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
+import { add, feedGained, bestTool, lightSource, type Light, count, countTag, fixEquip, move, reach, remove, removeTag, wearTag } from './systems/inv';
+import { bedWet, LEAK_WHERE, leakWant, PATCH_CAP, VESSEL, vesselsInUse, workSlow } from './systems/parts';
 import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
 import { darkStage, encounterMul, gapMin, tellFedBy } from './systems/dark';
 import { enterScene, onSceneClosed, trigger } from './systems/scenes';
@@ -371,6 +372,8 @@ function sleptWarm(s: GameState, w0: number, lit0: boolean): string {
   const COLDER = ['The cold is in your joints.', 'Your feet are numb, and it takes a while to stop shivering.', 'You are colder now than when you lay down.'];
   const after = dw >= 4 ? ` ${WARMER[rint(s, 0, 2)]}` : dw <= -12 ? ` ${COLDER[rint(s, 0, 2)]}` : '';
   if (lit) return `The fire burned on while you slept${cover ? `, and ${cover} kept its heat close around you` : ''}.${after}`;
+  const died0 = lit0 ? 'The fire sank to embers while you slept' : 'There was no fire to keep you';
+  if (bedWet(s)) return `${died0}, and the bedding was wet from the roof. It held none of your heat, and you woke again and again.${after}`;
   const died = lit0 ? 'The fire sank to embers while you slept' : 'There was no fire to keep you';
   if (cover && bed >= 0.6) return `${died}, but the bed was warm: under ${cover} your own heat stayed with you.${after}`;
   if (cover || bed >= 0.5) return `${died}. The bed held a little of your heat, not all of it.${after}`;
@@ -467,22 +470,27 @@ export function forage(s: GameState): void {
   feedGained(s, rows);
 }
 
-/** How much each thing you carry will hold on a trip to the water. */
-const VESSEL: Record<string, number> = { tin_can: 1, cup: 1, glass_jar: 1, bottle: 1, canteen: 2, pot: 2, clay_pot: 2, kettle: 3, bucket: 4 };
+/** What everything you carry will hold on a trip to the water: vessels standing under a drip stay where they are. */
 export function vesselCap(s: GameState): number {
   let n = 0;
-  for (const st of reach(s)) n += (VESSEL[st.id] ?? 0) * st.n;
+  for (const [id, cap] of Object.entries(VESSEL)) n += cap * Math.max(0, count(s, id) - (atCabin(s) ? vesselsInUse(s, id) : 0));
   return Math.min(n, 8);
 }
+/** Snow lies to be gathered: always in winter, and for a couple of days after it falls. */
+export const snowLying = (s: GameState): boolean => isSnowing(s.weather) || (seasonOf(s) === 'winter') || dayOf(s) - (s.vars['last_snow'] ?? -99) <= 2;
+export const wellFrozen = (s: GameState): boolean => !!s.flags['well_frozen_today'];
 
 export function fetchWater(s: GameState, from: 'stream' | 'well' | 'snow'): void {
-  if (from !== 'well' && vesselCap(s) < 1) { feed(s, 'You have nothing to carry water in.', 'q'); return; }
+  if (vesselCap(s) < 1) { feed(s, 'You have nothing to carry water in.', 'q'); return; }
   if (from === 'well') {
-    advance(s, 8, 'work');
-    add(s, 'clean_water', 3, { quiet: true });
-    feed(s, 'The winch creaks. The bucket comes up cold and clear: three good measures.', 'q');
-    feedGained(s, [['clean_water', 3]]);
+    if (wellFrozen(s)) { feed(s, 'The well is frozen over. The bucket bounces off the ice.', 'q'); return; }
+    const n = Math.min(4, vesselCap(s));
+    outdoors(s, 12);
+    add(s, 'clean_water', n, { quiet: true });
+    feed(s, `The winch creaks. The bucket comes up cold and clear, and you fill what you brought: ${n === 1 ? 'one measure' : `${n} measures`}.`, 'q');
+    feedGained(s, [['clean_water', n]]);
   } else if (from === 'snow') {
+    if (!snowLying(s)) { feed(s, 'There is no clean snow left lying, only grey slush.', 'q'); return; }
     outdoors(s, 10);
     add(s, 'dirty_water', Math.min(2, vesselCap(s)), { quiet: true });
     feed(s, 'You pack snow into whatever will hold it and set it by the fireplace to melt.', 'q');
@@ -533,7 +541,8 @@ export function craft(s: GameState, id: string, n = 1): void {
   for (let k = 0; k < n; k++) {
     if (!canCraft(s, r)) break;
     pay(s, r.in);
-    const t = r.time * (r.kind === 'cook' && hasUp(s, 'pot_hook') ? 0.67 : 1);
+    // close work in a room with the window boarded and no lamp lit goes slowly
+    const t = r.time * (r.kind === 'cook' && hasUp(s, 'pot_hook') ? 0.67 : 1) * (r.kind === 'cook' ? 1 : workSlow(s));
     advance(s, t, 'work');
     for (const [o, q] of r.out) add(s, o, q, { quiet: true });
     for (const tool of r.tools ?? []) wearTag(s, tool, 1.5);
@@ -565,15 +574,85 @@ export function build(s: GameState, id: string): void {
   emit({ type: 'sound', id: 'creak' });
 }
 
+const WINDOW_RANK: Record<WindowState, number> = { open: 0, rags: 1, boarded: 2, glazed: 3, pane: 4 };
+/** Whether a repair would do anything: a patch cannot take a part past worn, and other work only helps a part not yet tight. */
+export function repairUseful(s: GameState, part: Part, opt: number): boolean {
+  const o = PART_REPAIRS[part]?.opts[opt];
+  if (!o) return false;
+  const v = s.cabin.parts[part];
+  // something better in the window frame is always worth putting in; something worse never is
+  if (o.window && o.window !== s.cabin.window) return WINDOW_RANK[o.window] > WINDOW_RANK[s.cabin.window];
+  return o.q === 'patch' ? v < PATCH_CAP : v < 96;
+}
 export function repairPart(s: GameState, part: Part, opt: number): void {
   const o = PART_REPAIRS[part]?.opts[opt];
-  if (!o || !canPay(s, o.in) || !hasTools(s, o.tools)) return;
+  if (!o || !canPay(s, o.in) || !hasTools(s, o.tools) || !repairUseful(s, part, opt)) return;
   pay(s, o.in);
   if (part === 'roof' || part === 'chimney') outdoors(s, o.time, 'heavy'); else advance(s, o.time, 'work');
   for (const t of o.tools ?? []) wearTag(s, t, 2);
-  s.cabin.parts[part] = clamp(s.cabin.parts[part] + o.gain);
+  const was = s.cabin.parts[part];
+  let v = Math.max(was + o.gain, o.min ?? 0);
+  // a patch holds the part together, no more; and anything nailed over the window replaces whatever was in it
+  if (o.q === 'patch') v = Math.min(v, Math.max(was, PATCH_CAP));
+  s.cabin.parts[part] = clamp(v);
+  s.cabin.fix[part] = o.q;
+  if (o.window) s.cabin.window = o.window;
+  // a roof mended properly stops the drips; a patch stops the worst of them
+  if (part === 'roof') {
+    const want = leakWant(s);
+    if (s.cabin.leaks.length > want) {
+      for (const l of s.cabin.leaks.slice(want)) if ((l.got ?? 0) >= 1) add(s, 'dirty_water', Math.floor(l.got!), { quiet: true, to: 'stash' });
+      s.cabin.leaks = s.cabin.leaks.slice(0, want);
+    }
+  }
   mendMarks(s, part);
-  feed(s, `${o.label}. The ${part} ${part === 'walls' || part === 'windows' ? 'are' : 'is'} sounder for it.`, 'good');
+  const name = PART_REPAIRS[part]?.name.toLowerCase() ?? part;
+  const are = part === 'walls' ? 'are' : 'is';
+  feed(s, o.q === 'patch'
+    ? `${o.label}. It will hold, for now. A patch like this works loose, and the ${name} will not be sound until it is mended properly.`
+    : `${o.label}. The ${name} ${are} sounder for it.`, 'good');
+}
+
+// ---------------------------------------------------------------- the drips
+/** The best free vessel within reach to set under a drip: the biggest. */
+export function dripVessel(s: GameState): string | null {
+  let best: string | null = null;
+  for (const [id, cap] of Object.entries(VESSEL)) if (count(s, id) - vesselsInUse(s, id) > 0 && (!best || cap > VESSEL[best])) best = id;
+  return best;
+}
+export function catchDrip(s: GameState, spot: LeakSpot): void {
+  const l = s.cabin.leaks.find((x) => x.spot === spot), id = dripVessel(s);
+  if (!l || l.under || !id || !atCabin(s)) return;
+  // what stands under a drip stays in the house
+  const i = s.pack.findIndex((x) => x.id === id);
+  if (i >= 0 && s.stash.filter((x) => x.id === id).reduce((n, x) => n + x.n, 0) <= vesselsInUse(s, id)) move(s, 'pack', i, 1);
+  l.under = id; l.got = 0;
+  advance(s, 2, 'idle');
+  feed(s, `You set the ${ITEM[id].name.toLowerCase()} under the drip ${LEAK_WHERE[spot]}. Each drop lands in it with a small hollow note.`, 'q');
+}
+export function emptyDrip(s: GameState, spot: LeakSpot, takeAway = false): void {
+  const l = s.cabin.leaks.find((x) => x.spot === spot);
+  if (!l?.under) return;
+  const n = Math.floor(l.got ?? 0), name = ITEM[l.under].name.toLowerCase();
+  if (n > 0) add(s, 'dirty_water', n, { quiet: true, to: 'stash' });
+  l.got = 0;
+  if (takeAway) { delete l.under; delete l.got; }
+  advance(s, 3, 'idle');
+  feed(s, n > 0 ? `You pour off what the ${name} caught: roof water, grey with soot and bits of moss. It wants boiling.` : `The ${name} has hardly anything in it yet.`, 'q');
+  if (n > 0) feedGained(s, [['dirty_water', n]]);
+}
+/** Hang the bedding by the fire until it is dry. */
+export function dryBedding(s: GameState): void {
+  if (!bedWet(s) || s.fire.heat < 25) return;
+  advance(s, 60, 'work');
+  delete s.vars['bed_wet_until'];
+  feed(s, 'You hang the bedding over a chair by the fire and turn it until it steams and stops steaming. It smells of smoke, but it is dry.', 'good');
+}
+export function breakIce(s: GameState): void {
+  if (!wellFrozen(s)) return;
+  outdoors(s, 20, 'heavy');
+  delete s.flags['well_frozen_today'];
+  feed(s, 'You lower a weighted bucket and drop it again and again until the ice in the well shaft cracks and black water comes up through it.', 'q');
 }
 
 export function mendCost(s: GameState, st: Stack): { ok: boolean; why: string } {
@@ -593,7 +672,7 @@ export function mend(s: GameState, st: Stack): void {
   if (tag !== 'sharpen' && tag !== 'file') removeTag(s, tag, 1);
   const gain = hasUp(s, 'bench_vise') ? 60 : hasUp(s, 'workbench') ? 45 : 30;
   st.c = Math.min(100, st.c + gain);
-  advance(s, 20, 'work');
+  advance(s, 20 * workSlow(s), 'work');
   feed(s, d.light ? `You fill and trim the ${d.name.toLowerCase()}.` : `You mend the ${d.name.toLowerCase()}.`, 'good');
 }
 

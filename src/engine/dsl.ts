@@ -1,6 +1,6 @@
 // Small constructors so content files read like prose rather than object soup.
 import type {
-  Cond, Effect, Feature, Mode, NpcIs, Op, Part, Phase, Season, StatKey, Weather,
+  Cond, Effect, Feature, LeakSpot, Mode, NpcIs, Op, Part, Phase, Season, StatKey, Weather, WindowState,
 } from './types';
 
 // ---- conditions
@@ -42,6 +42,12 @@ export const leg = (dir: 'out' | 'home' | 'any', ...to: string[]): Cond => ({ t:
 /** On the way home with one leg left: close enough to see the window or smell the smoke. */
 export const nearHome = (): Cond => ({ t: 'nearHome' });
 export const defence = (op: Op, n: number): Cond => ({ t: 'defence', op, v: n });
+/** The condition of a part of the cabin, 0..100. */
+export const part = (p: Part, op: Op, n: number): Cond => ({ t: 'part', p, op, v: n });
+/** What fills the window frame. */
+export const win = (...w: WindowState[]): Cond => ({ t: 'window', in: w });
+/** The roof is letting rain through (at this spot). */
+export const leaking = (spot?: LeakSpot): Cond => ({ t: 'leak', spot });
 /** Carrying something with at least this weapon value. */
 export const armed = (n = 1): Cond => ({ t: 'armed', n });
 /** You carry a working light of at least this power: candle 1, torch or oil lamp 2, storm or carbide lamp 3. */
@@ -119,6 +125,8 @@ export const unlock = (k: Feature): Effect => ({ t: 'unlock', k });
 export const say = (text: string): Effect => ({ t: 'log', text });
 export const tense = (d: number): Effect => ({ t: 'tension', d });
 export const dmg = (part: Part, d: number): Effect => ({ t: 'damage', part, d });
+/** Rain comes through the roof at this spot, with a vessel set under it if one is named. */
+export const leak = (spot: LeakSpot, under?: string): Effect => ({ t: 'leak', spot, under });
 export const wearTool = (tag: string, d = 4): Effect => ({ t: 'wear', tag, d });
 export const later = (id: string, days: number): Effect => ({ t: 'schedule', id, days });
 export const ending = (id: string): Effect => ({ t: 'ending', id });

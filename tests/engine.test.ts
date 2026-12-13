@@ -419,6 +419,7 @@ describe('warmth', () => {
 
   it('asleep, the bed keeps your heat, and the morning says so', () => {
     const s = fresh();
+    s.cabin.parts.roof = 80; // a sound roof: no drip on the bed
     advance(s, 10 * 60); // morning: no night visitors to break the sleep
     s.fire.heat = 0; s.fire.fuel = []; s.stats.warmth = 60; s.scene = null;
     expect(warmthStep(s, 'sleep')).toBeGreaterThan(warmthStep(s, 'idle'));

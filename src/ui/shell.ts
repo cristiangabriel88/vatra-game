@@ -12,6 +12,7 @@ import { beginTalk, isHere, nameOf, shortOf } from '../systems/npc';
 import { choicesOf, choose, isRepeat, closeTalk, talkId } from '../systems/scenes';
 import { beginReturn, restOnRoad, turnBack, walkOn } from '../systems/travel';
 import { bodyTrend, fireMinutes, grateWords, isSnowing } from '../systems/world';
+import { bedWet, LEAK_WHERE, VESSEL } from '../systems/parts';
 
 /** The backward watch counts the fire down: rounded the way you would read it off a dial. */
 const watchLeft = (m: number): string => (m < 50 ? `${Math.max(5, Math.round(m / 5) * 5)} min` : `${Math.round(m / 30) / 2} h`);
@@ -418,8 +419,9 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
       dayOf(s) >= 2 && !['evening', 'night'].includes(phaseOf(s)) && { label: `Gather wood ${longStint(hourOf(s))}`, time: 180, fn: () => act(() => game.gatherWood(s, 3)) },
       dayOf(s) >= 2 && !['evening', 'night'].includes(phaseOf(s)) && { label: 'Forage among the trees', time: 60, fn: () => act(() => game.forage(s)) },
       !!s.flags['found_stream'] && { label: 'Fetch water from the stream', time: 25, ok: game.vesselCap(s) > 0, hint: 'You have nothing to carry water in.', fn: () => act(() => game.fetchWater(s, 'stream')) },
-      hasFeature(s, 'well') && { label: 'Draw water from the well', time: 8, fn: () => act(() => game.fetchWater(s, 'well')) },
-      cold && hasFeature(s, 'thirst') && { label: 'Bring in snow to melt', time: 10, fn: () => act(() => game.fetchWater(s, 'snow')) },
+      hasFeature(s, 'well') && !game.wellFrozen(s) && { label: 'Draw water from the well', time: 12, ok: game.vesselCap(s) > 0, hint: 'You have nothing to carry water in.', fn: () => act(() => game.fetchWater(s, 'well')) },
+      hasFeature(s, 'well') && game.wellFrozen(s) && { label: 'Break the ice on the well', time: 20, fn: () => act(() => game.breakIce(s)) },
+      cold && hasFeature(s, 'thirst') && game.snowLying(s) && { label: 'Bring in snow to melt', time: 10, ok: game.vesselCap(s) > 0, hint: 'You have nothing to carry it in.', fn: () => act(() => game.fetchWater(s, 'snow')) },
       hasFeature(s, 'map') && { label: 'Set out…', echo: false, fn: () => { G.sheet = 'map'; render(); } },
     ])));
     if (hasFeature(s, 'map')) put('door', { label: 'Set out…', echo: false, fn: () => { G.sheet = 'map'; render(); } });
@@ -441,6 +443,19 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
     (lampable || c.windowLamp) && dayOf(s) >= 2 && { label: c.windowLamp ? 'Put out the window lamp' : 'Light a lamp in the window', fn: () => act(() => game.toggleLamp(s)) },
     ...lampRows,
   ]);
+  // the drips through the roof: something under each, emptied before it runs over
+  const vessel = game.dripVessel(s);
+  const dripRows = walking(c.leaks.flatMap((l): Opt[] => {
+    const where = LEAK_WHERE[l.spot];
+    if (!l.under) return [{ label: `Set ${vessel ? `the ${ITEM[vessel].name.toLowerCase()}` : 'something'} under the drip ${where}`, ok: !!vessel, hint: 'You have nothing free to catch it in.', fn: () => act(() => game.catchDrip(s, l.spot)) }];
+    const name = ITEM[l.under].name.toLowerCase(), full = (l.got ?? 0) >= (VESSEL[l.under] ?? 1);
+    return [
+      { label: `Empty the ${name} under the drip ${where}${full ? ' (full)' : ''}`, ok: (l.got ?? 0) >= 1, hint: 'Hardly anything in it yet.', fn: () => act(() => game.emptyDrip(s, l.spot)) },
+      { label: `Take the ${name} from under the drip`, fn: () => act(() => game.emptyDrip(s, l.spot, true)) },
+    ];
+  }));
+  if (bedWet(s)) dripRows.push(...walking([{ label: 'Dry the bedding by the fire', time: 60, ok: s.fire.heat >= 25, hint: 'The fire is too low to dry anything.', fn: () => act(() => game.dryBedding(s)) }]));
+  houseRows.push(...dripRows);
   put('door', houseRows[0], houseRows[1]); put('window', houseRows[2]);
   out.push(group('the house', houseRows));
 

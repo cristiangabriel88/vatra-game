@@ -7,9 +7,10 @@ import { PART_REPAIRS } from '../content/recipes';
 import { UPGRADE } from '../content/upgrades';
 import * as store from '../engine/save';
 import { dayOf, feed } from '../engine/state';
-import type { GameState, Ing, ItemDef, Job, Part, Recipe, Slot, Stack } from '../engine/types';
+import type { GameState, Ing, ItemDef, Job, Part, Recipe, Slot, Stack, WindowState } from '../engine/types';
 import * as game from '../game';
-import { canPay, comfort, defence, displaySlots, hasTools, ingHave, ingName } from '../systems/cabin';
+import { canPay, comfort, defence, displaySlots, hasTools, hasUp, ingHave, ingName } from '../systems/cabin';
+import { stateOf } from '../systems/parts';
 import { hearthDays, keeperOf, keptBy } from '../systems/hearths';
 import * as inv from '../systems/inv';
 import { isGuest } from '../engine/cond';
@@ -156,8 +157,24 @@ function make(s: GameState): (HTMLElement | null)[] {
 
 // ---------------------------------------------------------------------- cabin
 const PARTS: Part[] = ['roof', 'walls', 'door', 'windows', 'chimney'];
-const partWord = (v: number): string => (v < 20 ? 'failing' : v < 40 ? 'poor' : v < 60 ? 'worn' : v < 80 ? 'sound' : 'tight');
-const AREAS: Record<string, string> = { hearth: 'fireplace', room: 'room', kitchen: 'kitchen corner', bedroom: 'bed', attic: 'attic', basement: 'under the floor', workshop: 'workshop', yard: 'yard', defence: 'keeping things out', comfort: 'comforts' };
+const WINDOW_WORD: Record<WindowState, string> = { open: 'an empty frame', rags: 'rags in the frame', boarded: 'boarded over', glazed: 'pieced glass', pane: 'a whole pane' };
+/** What a part's state does to you, said plainly, so the reason to mend it is in front of you. */
+function partNote(s: GameState, p: Part): string {
+  const v = s.cabin.parts[p], w = s.cabin.window;
+  if (p === 'roof') {
+    const n = s.cabin.leaks.length;
+    const now = n ? `Leaking in ${n === 1 ? 'one place' : `${n} places`} now. ` : '';
+    return now + (v < 20 ? 'Rain comes through in three places at once, even in a drizzle.' : v < 40 ? 'Rain comes through, over the bed first. Wet bedding sleeps cold.' : v < 60 ? 'It holds in rain, but not in a downpour or a storm.' : 'It keeps the rain out.')
+      + (hasUp(s, 'gutter') ? '' : ' With no gutters, heavy rain runs down the walls.');
+  }
+  if (p === 'windows') return w === 'open' ? 'Wind and snow come straight in, and so can anything else.' : w === 'rags' ? 'Rags let the cold through and keep most of the light out.'
+    : w === 'boarded' ? 'Warm, but dark by day: you cannot read the sky, close work goes slowly without a lamp, and a lamp in the window is not seen.'
+    : w === 'glazed' ? 'Daylight comes in. Pieced glass can split in a hard frost.' : 'Daylight and a clear view of the sky and the yard.';
+  if (p === 'walls') return v < 40 ? 'The wind comes through the gaps between the logs. They count most for keeping the heat in.' : v < 60 ? 'Draughty. The walls count most for keeping the heat in.' : 'They hold the heat.';
+  if (p === 'door') return v < 40 ? 'It hangs loose: a gale throws it open, and it keeps nothing out.' : v >= 80 ? 'It shuts tight and keeps things out.' : 'It shuts.';
+  return v < 40 ? 'Smoke seeps through the cracks into the room when the fire is high, and it draws badly.' : v < 60 ? 'It draws, not well.' : 'It draws well.';
+}
+const AREAS: Record<string, string> = { house: 'the house itself', hearth: 'fireplace', room: 'room', kitchen: 'kitchen corner', bedroom: 'bed', attic: 'attic', basement: 'under the floor', workshop: 'workshop', yard: 'yard', defence: 'keeping things out', comfort: 'comforts' };
 
 function cabin(s: GameState): (HTMLElement | null)[] {
   const out: (HTMLElement | null)[] = [];
@@ -171,12 +188,14 @@ function cabin(s: GameState): (HTMLElement | null)[] {
     const v = s.cabin.parts[p];
     const bar = h('b'); bar.style.width = `${v}%`;
     const opts = PART_REPAIRS[p]?.opts ?? [];
+    const word = `${stateOf(v)}${p === 'windows' ? `, ${WINDOW_WORD[s.cabin.window]}` : ''}${s.cabin.fix[p] === 'patch' ? ', patched' : ''}`;
     out.push(h('div', { class: 'recipe' },
-      h('div', null, PART_REPAIRS[p]?.name ?? p, h('span', { class: 'n', style: 'color:var(--dim)' }, `  ${partWord(v)}`), h('div', { class: `bar ${v < 40 ? 'low' : ''}` }, bar)),
+      h('div', null, PART_REPAIRS[p]?.name ?? p, h('span', { class: 'n', style: 'color:var(--dim)' }, `  ${word}`), h('div', { class: `bar ${v < 40 ? 'low' : ''}` }, bar)),
       h('div', null),
-      ...(v >= 96 ? [] : opts.map((o, i) => h('div', { class: 'need', style: 'grid-column:1/-1;display:flex;justify-content:space-between;gap:12px' },
-        h('span', null, o.label, ': ', cost(s, o.in, o.tools)),
-        h('span', { class: 'btns', style: 'margin:0' }, b('Do it', () => act(() => { stir(0.6); game.repairPart(s, p, i); }), canPay(s, o.in) && hasTools(s, o.tools))))))));
+      h('div', { class: 'need', style: 'grid-column:1/-1' }, partNote(s, p)),
+      ...opts.map((o, i) => [o, i] as const).filter(([, i]) => game.repairUseful(s, p, i)).map(([o, i]) => h('div', { class: 'need', style: 'grid-column:1/-1;display:flex;justify-content:space-between;gap:12px' },
+        h('span', null, o.label, o.q === 'patch' ? h('span', { style: 'color:var(--faint)' }, ' (a patch)') : null, ': ', cost(s, o.in, o.tools)),
+        h('span', { class: 'btns', style: 'margin:0' }, b('Do it', () => act(() => { stir(0.6); game.repairPart(s, p, i); }), canPay(s, o.in) && hasTools(s, o.tools)))))));
   }
   const open = game.upgradesOpen(s);
   if (open.length) {

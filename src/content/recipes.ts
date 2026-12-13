@@ -1,5 +1,5 @@
-import { flag, has, season, up } from '../engine/dsl';
-import type { Ing, Recipe } from '../engine/types';
+import { any, flag, has, season, since, up } from '../engine/dsl';
+import type { Ing, Recipe, WindowState } from '../engine/types';
 
 const i = (id: string, n = 1): Ing => ({ id, n });
 const t = (tag: string, n = 1): Ing => ({ tag, n });
@@ -78,7 +78,7 @@ export const RECIPES: Recipe[] = [
   R('fried_eggs', 'Fry eggs', 'fire', 'cook', [i('egg', 2), t('fat')], [['fried_eggs', 1]], 10, { tools: ['pan'] }),
   R('honey_cake_bake', 'Bake honey cake', 'fire', 'cook', [i('flour'), i('honey'), t('nut')], [['honey_cake', 3]], 90, { secret: true }),
   R('cheese', 'Press cheese', 'fire', 'cook', [i('milk', 3), i('salt')], [['cheese', 1]], 90, { tools: ['pot'] }),
-  R('melt_snow', 'Melt snow', 'fire', 'cook', [], [['clean_water', 2]], 25, { tools: ['pot'], if: [season('firstsnow', 'winter')], desc: 'A pot of snow makes a cup of water.' }),
+  R('melt_snow', 'Melt snow', 'fire', 'cook', [], [['clean_water', 2]], 25, { tools: ['pot'], if: [any(season('winter'), since('last_snow', '<=', 2))], desc: 'A pot of snow makes a cup of water. There has to be snow lying: in winter it always is; before that, only for a day or two after it falls.' }),
 
   // -------------------------------------------------------- preserving
   R('dried_apple', 'Dry apple rings', 'fire', 'preserve', [i('apple', 3)], [['dried_apple', 2]], 120),
@@ -135,27 +135,36 @@ export const RECIPES: Recipe[] = [
 
 export const RECIPE: Record<string, Recipe> = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
 
-/** Cabin part repairs: alternative material sets, first that is affordable is offered. */
-export const PART_REPAIRS: Record<string, { name: string; opts: { in: Ing[]; tools?: string[]; gain: number; time: number; label: string }[] }> = {
+/**
+ * Cabin part repairs: alternative material sets. A patch (`q: 'patch'`) is quick and cheap but cannot bring a part past
+ * worn, and it works loose fast; a proper repair can make it tight. `window`: what the repair puts in the window frame.
+ * `min`: the least the part is brought to (glass set in a frame makes a window whole at once).
+ */
+export interface PartRepair { label: string; in: Ing[]; tools?: string[]; gain: number; time: number; q: 'patch' | 'proper'; window?: WindowState; min?: number }
+export const PART_REPAIRS: Record<string, { name: string; opts: PartRepair[] }> = {
   roof: { name: 'Roof', opts: [
-    { label: 'Nail down new boards', in: [i('board'), i('nails', 4)], tools: ['hammer'], gain: 25, time: 60 },
-    { label: 'Lay bark roof tiles with pitch', in: [i('bark', 4), i('pitch')], gain: 15, time: 60 },
-    { label: 'Tie a tarpaulin over the worst of it', in: [i('tarp'), t('cordage', 2)], gain: 30, time: 45 },
+    { label: 'Nail down new boards', in: [i('board'), i('nails', 4)], tools: ['hammer'], gain: 25, time: 60, q: 'proper' },
+    { label: 'Lay bark roof tiles with pitch', in: [i('bark', 4), i('pitch')], gain: 15, time: 60, q: 'patch' },
+    { label: 'Tie a tarpaulin over the worst of it', in: [i('tarp'), t('cordage', 2)], gain: 30, time: 45, q: 'patch' },
   ] },
   walls: { name: 'Walls', opts: [
-    { label: 'Fill the gaps between the logs with moss and clay', in: [i('moss', 4), i('clay', 2)], gain: 20, time: 60 },
-    { label: 'Board over the gaps', in: [i('board', 2), i('nails', 6)], tools: ['hammer'], gain: 25, time: 50 },
+    { label: 'Fill the gaps between the logs with moss and clay', in: [i('moss', 4), i('clay', 2)], gain: 20, time: 60, q: 'proper' },
+    { label: 'Board over the gaps', in: [i('board', 2), i('nails', 6)], tools: ['hammer'], gain: 25, time: 50, q: 'proper' },
+    { label: 'Stuff moss into the worst of the gaps', in: [i('moss', 3)], gain: 12, time: 30, q: 'patch' },
   ] },
   door: { name: 'Door', opts: [
-    { label: 'Brace the door', in: [i('board'), i('nails', 3)], tools: ['hammer'], gain: 25, time: 40 },
-    { label: 'Rehang it on a new hinge', in: [i('hinge'), i('screws', 2)], tools: ['screwdriver'], gain: 30, time: 40 },
+    { label: 'Brace the door', in: [i('board'), i('nails', 3)], tools: ['hammer'], gain: 25, time: 40, q: 'proper' },
+    { label: 'Rehang it on a new hinge', in: [i('hinge'), i('screws', 2)], tools: ['screwdriver'], gain: 30, time: 40, q: 'proper' },
+    { label: 'Wedge it and tie the latch with cord', in: [t('cordage')], gain: 10, time: 15, q: 'patch' },
   ] },
-  windows: { name: 'Windows', opts: [
-    { label: 'Set glass with pitch', in: [i('glass_shard', 3), i('pitch')], gain: 25, time: 45 },
-    { label: 'Stretch cloth over the gap', in: [t('fabric'), i('nails', 2)], gain: 12, time: 20 },
+  windows: { name: 'Window', opts: [
+    { label: 'Set a whole pane of glass in the frame', in: [i('window_pane'), i('pitch')], gain: 40, time: 45, q: 'proper', window: 'pane', min: 85 },
+    { label: 'Piece glass together in the frame with pitch', in: [i('glass_shard', 3), i('pitch')], gain: 25, time: 60, q: 'proper', window: 'glazed', min: 62 },
+    { label: 'Nail boards over the window', in: [i('board', 2), i('nails', 4)], tools: ['hammer'], gain: 30, time: 30, q: 'patch', window: 'boarded', min: 45 },
+    { label: 'Stuff cloth into the frame', in: [t('fabric'), i('nails', 2)], gain: 12, time: 20, q: 'patch', window: 'rags' },
   ] },
   chimney: { name: 'Chimney', opts: [
-    { label: 'Re-point the stack with clay', in: [i('clay', 2), i('stone')], gain: 22, time: 70 },
-    { label: 'Patch it with brick', in: [i('brick', 2), i('clay')], gain: 30, time: 70 },
+    { label: 'Re-point the stack with clay', in: [i('clay', 2), i('stone')], gain: 22, time: 70, q: 'proper' },
+    { label: 'Patch it with brick', in: [i('brick', 2), i('clay')], gain: 30, time: 70, q: 'proper' },
   ] },
 };

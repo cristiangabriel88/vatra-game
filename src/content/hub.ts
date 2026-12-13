@@ -2,7 +2,7 @@
 // Systemic actions (fire, food, sleep, gathering, crafting) live in game.ts; these are the authored ones.
 import {
   any, confirm, cue, day, discover, feature, fire, flag, forecast, give, has, hasTag, inc, learn, note, phase, set, snd, st, stat, tense,
-  unlock, unset, unsure, up, v, wx, noflag, season,
+  unlock, unset, unsure, up, v, win, wx, noflag, season,
 } from '../engine/dsl';
 import type { Scene } from '../engine/types';
 
@@ -14,8 +14,8 @@ export const HUB: Scene = {
     {
       label: 'Look around', once: true, if: [flag('stoked')], time: 5,
       text: [
-        { if: [wx('drizzle', 'rain', 'downpour', 'storm')], t: 'One room with log walls. A bed with no bedding, a cupboard, a table, the fireplace. Rain runs down the black window. The door has an iron latch. None of it is yours.' },
-        { t: 'One room with log walls. A bed with no bedding, a cupboard, a table, the fireplace. The window is black. The door has an iron latch. None of it is yours.' },
+        { if: [wx('drizzle', 'rain', 'downpour', 'storm')], t: 'One room with log walls. A bed with no bedding, a cupboard, a table, the fireplace. The window has no glass, only rags stuffed in the frame, dark with rain. Over the bed the ceiling has a brown stain. None of it is yours.' },
+        { t: 'One room with log walls. A bed with no bedding, a cupboard, a table, the fireplace. The window has no glass, only rags stuffed in the frame. Over the bed the ceiling has a brown stain. None of it is yours.' },
       ],
       fx: [unlock('room'), unlock('sleep'), note('woke_here')],
     },
@@ -37,6 +37,10 @@ export const HUB: Scene = {
     {
       label: 'Look out of the window', at: 'window', noRepeat: true, if: [feature('room')], time: 2,
       text: [
+        { if: [win('boarded')], t: 'Boards over the window, nailed close. You cannot see out, and nothing outside can see in. You could pry one off, but the cold would come in with the view.' },
+        { if: [win('open', 'rags'), phase('night', 'evening')], t: 'You pull a corner of the rags out of the empty frame. Cold air comes in at once, and the dark smells of wet firs. You can just make out the low shape of a woodshed leaning against the cabin.' },
+        { if: [win('open', 'rags'), flag('found_workbench')], t: 'You look out through the empty frame, the cold on your face. A clearing ringed with firs. The woodshed leans to one side, and on the far wall the lean-to stands open over the workbench.' },
+        { if: [win('open', 'rags')], t: 'You pull the rags aside and look out, the cold on your face. A clearing ringed with firs. The woodshed leans to one side, and on the far wall a lean-to hides under a tarp. A path goes in between the trees.' },
         { if: [phase('night', 'evening'), wx('rain', 'downpour', 'drizzle', 'storm')], t: 'Rain runs down the glass. Outside it is completely dark. You can just make out the first trees, and the low shape of a woodshed leaning against the cabin.' },
         { if: [phase('night', 'evening'), wx('still')], t: 'Nothing moves outside. Not a branch, not a needle. The trees at the edge of the clearing stand very straight, and the woodshed beside the cabin does not even creak.' },
         { if: [phase('night', 'evening'), stat('mind', '<', 35)], t: 'Your own face in the glass, lit by the fire, with the forest behind it. For a moment your reflection moves a little after you do.' },

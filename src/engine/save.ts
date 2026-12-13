@@ -68,6 +68,10 @@ export function migrate(raw: any): GameState | null {
   s.recipes ??= []; s.discovered ??= []; s.visited ??= {}; s.seen ??= {}; s.feed ??= []; s.endings ??= [];
   s.ailments ??= []; s.talk ??= null; s.trade ??= null; s.scene ??= null; s.node ??= null; s.companion ??= null;
   s.cabin.lights ??= {}; s.cabin.marks ??= [];
+  // repair quality, the window and the drips came later: an older house was mended properly, with glass in its window unless it was broken
+  s.cabin.fix ??= { roof: 'proper', walls: 'proper', door: 'proper', windows: 'proper', chimney: 'proper' };
+  s.cabin.window ??= s.cabin.parts.windows < 15 ? 'open' : s.cabin.parts.windows < 30 ? 'rags' : 'glazed';
+  s.cabin.leaks ??= [];
   // the coal bed came later: older saves get one to match how the fire stood
   s.fire.coals ??= s.fire.heat <= 0 ? 0 : s.fire.heat < 13 ? s.fire.heat * 5 : 60;
   // relit hearths came to burn down later: fires lit in an older save get their few days from now

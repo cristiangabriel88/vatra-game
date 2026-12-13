@@ -130,7 +130,8 @@ function guarded(s: GameState, sceneId: string, fx: Effect[] | undefined, rolled
 }
 
 /** How much a well-defended cabin cuts the odds of the bad outcomes of a night visit. */
-export const defenceFactor = (s: GameState): number => Math.max(0.4, 1 - 0.07 * defence(s));
+/** Below 1 the bad outcomes are rarer; a house left open (an empty window frame, a door hanging loose) makes them likelier. */
+export const defenceFactor = (s: GameState): number => Math.min(1.3, Math.max(0.4, 1 - 0.07 * defence(s)));
 
 function rollOutcome(s: GameState, sceneId: string, c: Choice, text: Choice['text']): Outcome {
   if (!c.outcomes?.length) return { w: 1, text: text ?? '', fx: c.fx, goto: c.goto };

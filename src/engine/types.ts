@@ -10,6 +10,12 @@ export type Risk = 'safe' | 'uncertain' | 'risky' | 'desperate';
 export type Beat = 'comfort' | 'curiosity' | 'unease' | 'suspense' | 'danger' | 'relief' | 'discovery';
 export type Op = '>=' | '<=' | '==' | '>' | '<' | '!=';
 export type Part = 'roof' | 'walls' | 'door' | 'windows' | 'chimney';
+/** What fills the window frame: nothing, rags stuffed in, boards nailed over, glass set from shards with pitch, or a whole pane. */
+export type WindowState = 'open' | 'rags' | 'boarded' | 'glazed' | 'pane';
+/** Where rain comes through a bad roof, and what it spoils there. */
+export type LeakSpot = 'bed' | 'shelves' | 'hearth' | 'door';
+/** A drip through the roof. `under`: the vessel set to catch it (an item id) and `got`: how many measures it holds. */
+export interface Leak { spot: LeakSpot; under?: string; got?: number; /** When it started: the first hour only drips, giving you time to act. */ since?: number }
 export type Slot = 'body' | 'feet' | 'hands' | 'head' | 'back' | 'light' | 'hand';
 /** `keep`: keeping a hearth fire away from their own place (see `NpcDef.keeper`). */
 export type NpcStatus = 'unknown' | 'met' | 'home' | 'gone' | 'dead' | 'keep';
@@ -55,6 +61,9 @@ export type Cond =
   | { t: 'leg'; dir: 'out' | 'home' | 'any'; to?: string[] } // on the road: going out, coming home, toward a place
   | { t: 'nearHome' }                       // on the last stretch of the walk home
   | { t: 'defence'; op: Op; v: number }     // how well the cabin is defended (systems/cabin defence)
+  | { t: 'part'; p: Part; op: Op; v: number } // the condition of a part of the cabin, 0..100
+  | { t: 'window'; in: WindowState[] }      // what fills the window frame
+  | { t: 'leak'; spot?: LeakSpot }          // the roof is letting rain in (at this spot)
   | { t: 'bright'; n: number }              // carrying a working light of at least this power (candle 1, torch or oil lamp 2, storm or carbide lamp 3)
   | { t: 'armed'; n: number }               // carrying something with at least this weapon value
   | { t: 'worn'; tag: string }              // the best tool with this tag could do with sharpening or mending
@@ -104,6 +113,7 @@ export type Effect =
   | { t: 'log'; text: string }
   | { t: 'tension'; d: number }
   | { t: 'damage'; part: Part; d: number }        // negative d damages, positive repairs
+  | { t: 'leak'; spot: LeakSpot; under?: string }  // rain comes through the roof here (with a vessel set under it)
   | { t: 'wear'; tag: string; d: number }         // wear down the best tool with this tag
   | { t: 'schedule'; id: string; days: number }   // queue an encounter
   | { t: 'ending'; id: string }
@@ -289,7 +299,7 @@ export interface Recipe {
 export interface Upgrade {
   id: string;
   name: string;
-  area: 'hearth' | 'room' | 'kitchen' | 'bedroom' | 'attic' | 'basement' | 'workshop' | 'yard' | 'defence' | 'comfort';
+  area: 'house' | 'hearth' | 'room' | 'kitchen' | 'bedroom' | 'attic' | 'basement' | 'workshop' | 'yard' | 'defence' | 'comfort';
   desc: string;
   /** Line written to the feed when built. */
   built?: string;
@@ -299,6 +309,8 @@ export interface Upgrade {
   if?: Cond[];
   bonus?: { insul?: number; defence?: number; comfort?: number; storage?: number; dry?: number; water?: number; foodKeep?: number };
   fx?: Effect[];
+  /** An improvement to a part of the cabin: how fast it wears from now on (×) and how much a storm takes from it (×). */
+  part?: { p: Part; decay?: number; storm?: number };
 }
 
 export interface Ailment {
@@ -477,6 +489,10 @@ export interface GameState {
     lights: Record<string, true>;
     /** Traces left in the room by things that happened: scratches, mud, a handprint. Each fades after a few days. */
     marks: { id: string; day: number }[];
+    /** How each part was last mended: a patch (rags, tarp, bark) cannot make it sound and wears out fast; a proper repair can. */
+    fix: Record<Part, 'patch' | 'proper'>;
+    window: WindowState;
+    leaks: Leak[];
   };
   stash: Stack[];
   pack: Stack[];

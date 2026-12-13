@@ -2,7 +2,7 @@
 // The picture keeps no inventory of its own: if it is not in here, it is not drawn.
 import { NPC } from '../content/index';
 import { ITEM } from '../content/items';
-import type { GameState, Job, Part } from '../engine/types';
+import type { GameState, Job, Part, WindowState } from '../engine/types';
 
 /** Fuel kept for the fire is shown as piles, by sort. */
 export type ObjClass = 'logs' | 'sticks' | 'kindling' | 'paper' | 'coal';
@@ -34,6 +34,8 @@ export interface CabinModel {
   marks: string[];
   /** Rain is getting in through the roof. */
   wet: boolean;
+  /** What fills the window frame. */
+  window: WindowState;
 }
 
 /** 0 none · 1 one or two · 2 a few · 3 a modest pile · 4 a stack · 5 more than the place holds. */
@@ -63,7 +65,7 @@ export function deriveCabin(s: GameState): CabinModel {
   const empty: CabinModel = {
     home: false, fire: { heat: 0, banked: false, tint: 'none', logs: 0, ash: 0, soot: 60, smoke: 0, spark: 0 },
     piles: [], rack: [], lamps: [], stored: [], placed: [], people: [], household: [], mourned: [], windowLamp: false, barred: false, ashLine: false, ups: [],
-    parts: { roof: 40, walls: 50, door: 50, windows: 40, chimney: 50 }, marks: [], wet: false,
+    parts: { roof: 40, walls: 50, door: 50, windows: 40, chimney: 50 }, marks: [], wet: false, window: 'glazed',
   };
   if (!home) return empty;
   const ups = [...s.cabin.upgrades].sort();
@@ -137,7 +139,9 @@ export function deriveCabin(s: GameState): CabinModel {
     ups,
     parts: { ...s.cabin.parts },
     marks: (s.cabin.marks ?? []).map((m) => m.id),
-    wet: RAIN.has(s.weather) && s.cabin.parts.roof < 50,
+    // a drip is drawn only where the roof is actually letting the rain through
+    wet: (s.cabin.leaks ?? []).length > 0,
+    window: s.cabin.window ?? 'glazed',
   };
 }
 
@@ -153,6 +157,6 @@ export function signature(m: CabinModel): string {
     m.stored.map((x) => `${x.id}${many(x.n)}${x.c < 30 ? 'w' : ''}`).join(','),
     m.placed.join(','), m.people.map((p) => `${p.id}${p.job ?? ''}`).join(','), m.household.length, m.mourned.join(','),
     m.windowLamp ? 1 : 0, m.barred ? 1 : 0, m.ashLine ? 1 : 0, m.ups.join(','),
-    Object.values(m.parts).map(band).join(''), m.marks.join(','), m.wet ? 1 : 0,
+    Object.values(m.parts).map(band).join(''), m.marks.join(','), m.wet ? 1 : 0, m.window,
   ].join('|');
 }

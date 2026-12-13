@@ -1,7 +1,7 @@
 // Authored spine: the basement, the endings that begin at the cabin, the unique-item scenes, and a few fixed beats.
 import {
   all, any, at, awake, cue, day, ending, feature, fire, flag, give, has, inc, learn, lowMind, noflag, not, note, npc, phase, residents,
-  set, snd, st, take, takeTag, tense, v, wx, later, hasTag, bondUp, dmg, mark, nextWx, season, woke,
+  set, snd, st, take, takeTag, tense, v, wx, later, hasTag, bondUp, dmg, leak, mark, nextWx, season, woke,
 } from '../engine/dsl';
 import type { Encounter, JournalEntry, Scene } from '../engine/types';
 
@@ -276,17 +276,9 @@ export const encounters: Encounter[] = [
     text: 'A drop lands on the back of your hand. Then another. Somewhere above the bed the roof is letting the rain through, one drop at a time.',
     onEnter: [{ t: 'unlock', k: 'cabin' }, { t: 'unlock', k: 'build' }, dmg('roof', -4)],
     choices: [
-      { label: 'Put the cup under it', needs: [has('cup')], hint: 'You have nothing to catch it in.', text: 'Tick. Tick. Tick. By tomorrow there will be some water in it. The roof needs boards and nails, or bark and pitch.', fx: [later('story.drip_cup', 1)] },
-      { label: 'Move the bed', text: 'You drag the frame a hand\'s width. The drip lands on the floorboards instead and starts a dark wet patch there.', fx: [mark('puddle')] },
+      { label: 'Put the cup under it', needs: [has('cup')], hint: 'You have nothing to catch it in.', text: 'Tick. Tick. Tick. A cup will not hold much, and when it runs over the bed gets wet. The roof needs boards and nails. Bark and pitch, or a tarp, would only patch it.', fx: [leak('bed', 'cup')] },
+      { label: 'Move the bed', text: 'You drag the frame a hand\'s width. The drip lands on the floorboards instead and starts a dark wet patch there. Next time it may come through somewhere else.', fx: [mark('puddle')] },
     ],
-  },
-  {
-    id: 'story.drip_cup', trig: 'dawn', cat: 'cabin', beats: ['relief'], w: 0, cd: 0, once: true, awake: true, when: [has('cup')],
-    text: [
-      { if: [woke()], t: 'You wake and look first at the cup you left under the drip. There is a good mouthful of water in it.' },
-      { t: 'The cup you left under the drip has a good mouthful of water in it.' },
-    ],
-    choices: [{ label: 'Keep the water', text: 'It is roof water, with bits of moss in it. You keep it anyway, to boil.', fx: [give('dirty_water', 1)] }],
   },
   {
     id: 'story.deathmark', trig: 'dawn', cat: 'cabin', beats: ['unease'], w: 100, cd: 0, when: [flag('deathmark_pending')],

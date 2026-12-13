@@ -5,9 +5,10 @@ import { isPluralName, ITEM, plural } from '../content/items';
 import { emit } from '../engine/bus';
 import { unlockFeature } from '../engine/fx';
 import { isDark, residentsOf } from '../engine/cond';
-import { atCabin, chance, clamp, DAY, dayOf, feed, hourOf, phaseOf, pickW, rint, rnd, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from '../engine/state';
+import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, pickW, rint, rnd, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from '../engine/state';
 import type { Feature, GameState, ItemDef, Part, Season, StatKey, Weather } from '../engine/types';
-import { bonus, comfort, hasUp, partsAvg } from './cabin';
+import { bonus, comfort, hasUp } from './cabin';
+import { bedWet, boarded, dailyWear, glass, leakHour, roomLit, settleWindow, stormMul, tightness } from './parts';
 import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
 import { darkHourly, darkStage, DARK_DRAIN, onFireDied, residentsTend, streakDawn, tickDark } from './dark';
 import { hearthDawn } from './hearths';
@@ -162,9 +163,17 @@ export function outsideTemp(s: GameState): number {
   const wx: Partial<Record<Weather, number>> = { clear: 1, rain: -1, downpour: -2, storm: -2, wind: -3, gale: -6, frost: -4, snow: -2, blizzard: -9, mild: 5, still: -1 };
   return base[seasonOf(s)] + ph[phaseOf(s)] + (wx[s.weather] ?? 0);
 }
+/** Insulation that holds: moss in the gaps does little while the walls are falling apart, and sealed panes need glass in them. */
+export function insul(s: GameState): number {
+  let x = bonus(s, 'insul');
+  if (hasUp(s, 'chinking') && s.cabin.parts.walls < 60) x -= 2;
+  if (hasUp(s, 'window_seal') && !glass(s)) x -= 1;
+  return x;
+}
 export function roomTemp(s: GameState): number {
-  const pa = partsAvg(s);
-  return outsideTemp(s) + 5 + bonus(s, 'insul') * 1.2 + pa * 0.04 + s.fire.heat * 0.36 * (0.6 + 0.4 * (pa / 100));
+  // a tight house keeps the fire's heat; a draughty one, with the glass gone and gaps in the walls, loses it
+  const tt = tightness(s);
+  return outsideTemp(s) + 5 + insul(s) * 1.2 + 2.4 + (tt - 60) * 0.08 + s.fire.heat * 0.36 * (0.6 + 0.4 * (tt / 100));
 }
 /** The cold as your skin meets it: the air where you are, what you wear, rain or snow on you, a little shelter. */
 export function feltTemp(s: GameState): number {
@@ -187,11 +196,12 @@ export function bedWarmth(s: GameState): number {
   let b = 0.3 + (hasUp(s, 'straw_tick') ? 0.4 : 0) + (hasUp(s, 'bed_frame') ? 0.1 : 0);
   // bedding in the stores or set out in the room both go on the bed
   for (const [id, v] of Object.entries(BEDDING)) b += Math.min(id === 'blanket' ? 2 : 1, count(s, id) + s.cabin.placed.filter((x) => x === id).length) * v;
-  return Math.min(1.5, b);
+  // bedding soaked by the roof keeps half the heat
+  return Math.min(1.5, b) * (bedWet(s) ? 0.5 : 1);
 }
 /** How warm a burning fire can make you: the size of the fire above all, then the room, the night outside and your clothes. */
 export function fireCeiling(s: GameState, act: Activity): number {
-  const c = 20 + s.fire.heat * 1.05 + bonus(s, 'insul') * 3 + (partsAvg(s) - 60) * 0.15 + Math.min(0, outsideTemp(s)) * 0.7
+  const c = 20 + s.fire.heat * 1.05 + insul(s) * 3 + (tightness(s) - 60) * 0.22 + Math.min(0, outsideTemp(s)) * 0.7
     + clothingWarmth(s).warm * 0.4 + (act === 'sleep' ? bedWarmth(s) * 12 : 0);
   return Math.max(0, Math.min(100, c));
 }
@@ -442,6 +452,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     if (hasUp(s, 'bed_frame')) q += 0.15;
     if (hasUp(s, 'straw_tick')) q += 0.15;
     q += st.warmth > 40 ? 0.1 : -0.25;
+    if (atCabin(s) && bedWet(s)) q -= 0.25; // a wet bed: you wake and turn and wake
     // a dark house gives bad dreams: half the good of the sleep
     if (atCabin(s) && darkStage(s) >= 1) q *= darkStage(s) >= 3 ? 0.35 : 0.5;
     st.rest += 2 * f * q * (s.vars['rest_rate'] ?? 100) / 100;
@@ -468,6 +479,9 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     // the longer the ninth fire stays dark, the more the house wears on you, by day as well
     dm -= DARK_DRAIN[darkStage(s)];
     dm += Math.min(3, n) * 0.04;
+    // the window: boards keep the day out, and a room with no daylight wears on you; sun through glass lifts you
+    if (boarded(s) && ['dawn', 'morning', 'afternoon'].includes(phaseOf(s))) dm -= roomLit(s) ? 0.012 : 0.025;
+    else if (glass(s) && sunOut(s)) dm += 0.017;
     if (n === 0 && dayOf(s) > 6) dm -= 0.03;
   } else {
     if (isDark(s)) dm -= 0.45;
@@ -633,13 +647,16 @@ function hourly(s: GameState): void {
   // storms wear the cabin
   const p = s.cabin.parts;
   if (['storm', 'gale', 'blizzard', 'downpour'].includes(s.weather)) {
-    p.roof = clamp(p.roof - 0.7);
+    p.roof = clamp(p.roof - 0.7 * stormMul(s, 'roof'));
     // closed shutters take half the battering off the glass; storm shutters take all of it
-    if (!hasUp(s, 'storm_shutters')) p.windows = clamp(p.windows - (hasUp(s, 'shutters') ? 0.15 : 0.3));
-    p.chimney = clamp(p.chimney - (hasUp(s, 'chimney_cowl') ? 0.1 : 0.3));
+    if (!hasUp(s, 'storm_shutters')) p.windows = clamp(p.windows - (hasUp(s, 'shutters') ? 0.15 : 0.3) * stormMul(s, 'windows'));
+    p.chimney = clamp(p.chimney - (hasUp(s, 'chimney_cowl') ? 0.1 : 0.3) * stormMul(s, 'chimney'));
+    settleWindow(s);
   }
   if (isWet(s.weather)) s.vars['rain_hours'] = (s.vars['rain_hours'] ?? 0) + 1;
-  if (isSnowing(s.weather)) s.vars['snow_hours'] = (s.vars['snow_hours'] ?? 0) + 1;
+  if (isSnowing(s.weather)) { s.vars['snow_hours'] = (s.vars['snow_hours'] ?? 0) + 1; s.vars['last_snow'] = dayOf(s); }
+  leakHour(s);
+  fabricHour(s);
   // tension eases with time
   const d = s.director;
   d.tension = clamp(d.tension - (atCabin(s) && s.fire.heat >= 13 ? 0.9 : 0.4));
@@ -667,6 +684,40 @@ function hourly(s: GameState): void {
     feed(s, 'Smoke rolls back out of the fireplace and hangs under the beams. The chimney is choking.', 'bad');
     s.stats.mind = clamp(s.stats.mind - 2);
     if (chance(s, 0.2)) addAilment(s, 'lungs');
+  }
+}
+
+/** What the state of the house does to you each hour: snow through an empty window, a door the gale throws open,
+ *  smoke from a cracked chimney, glass split by the frost. */
+function fabricHour(s: GameState): void {
+  const home = atCabin(s), p = s.cabin.parts, w = s.weather, win = s.cabin.window;
+  // an empty frame in a snowstorm: snow drives in across the floor and onto the bed
+  if (win === 'open' && isSnowing(w) && home) {
+    s.stats.warmth = clamp(s.stats.warmth - (w === 'blizzard' ? 3 : 1));
+    s.fire.coals = Math.max(0, s.fire.coals - 2);
+    setMark(s, 'snow_bed');
+    feed(s, 'Snow is blowing in through the empty window, across the floor and onto the foot of the bed.', 'bad');
+  }
+  // glass set from shards with pitch splits in a hard frost; a double window keeps the cold off it
+  if (win === 'glazed' && outsideTemp(s) < -6 && !hasUp(s, 'double_window') && chance(s, 0.03)) {
+    p.windows = clamp(p.windows - 8);
+    setMark(s, 'pane_crack');
+    if (home) feed(s, 'A sharp crack from the window. The frost has split one of the pieced panes, corner to corner.', 'bad');
+    settleWindow(s);
+  }
+  // a door hanging loose is thrown open by the wind
+  if (home && p.door < 40 && ['gale', 'storm', 'blizzard'].includes(w) && !hasUp(s, 'storm_door') && chance(s, 0.2)) {
+    s.fire.coals = Math.max(0, s.fire.coals - 8);
+    s.stats.warmth = clamp(s.stats.warmth - 3);
+    setMark(s, w === 'blizzard' ? 'snow_bed' : 'mud');
+    feed(s, 'A gust throws the door open against the wall. The fire flattens and the cold comes straight in before you can get it shut and wedged.', 'bad');
+  }
+  // a cracked chimney leaks smoke into the room whenever the fire is high
+  if (home && p.chimney < 40 && s.fire.heat > 30 && !hasUp(s, 'lime_mortar') && chance(s, 0.3)) {
+    s.stats.mind = clamp(s.stats.mind - 1);
+    s.fire.soot = Math.min(100, s.fire.soot + 2);
+    feed(s, 'Smoke seeps out through the cracks in the chimney breast and hangs under the beams. Your eyes sting.', 'bad');
+    if (chance(s, 0.05)) addAilment(s, 'lungs');
   }
 }
 
@@ -719,6 +770,7 @@ function dawn(s: GameState): void {
   // the thaw comes on day 45, or the morning after you choose to go on past an ending in winter
   if (!s.flags['thaw'] && (day >= 45 || s.flags['thaw_next'])) {
     s.flags['thaw'] = true;
+    s.vars['thaw_day'] = day;
     delete s.flags['thaw_next'];
     if (home) feed(s, 'The thaw has come. Water runs off the roof all morning, and the snow in the clearing sinks into grey slush.');
   }
@@ -748,9 +800,15 @@ function dawn(s: GameState): void {
     let dry = 2 + bonus(s, 'dry');
     for (const [damp, ok] of DAMP) { if (dry <= 0) break; dry -= stashSwap(s, damp, ok, dry); }
   }
-  // rain barrels and snow
+  // rain barrels and snow: without gutters a barrel catches only what runs off above it; with them, the whole roof
   const barrels = bonus(s, 'water');
-  if (barrels > 0 && (rain >= 2 || (s.vars['snow_hours'] ?? 0) >= 3)) add(s, rain >= 2 ? 'rain_water' : 'dirty_water', Math.min(6, barrels + Math.floor(rain / 3)), { quiet: true, to: 'stash' });
+  const gutter = hasUp(s, 'gutter');
+  if (barrels > 0 && (rain >= 2 || (s.vars['snow_hours'] ?? 0) >= 3)) {
+    const n = Math.round((barrels + Math.floor(rain / 3)) * (gutter ? 1.6 : 0.6));
+    add(s, rain >= 2 ? 'rain_water' : 'dirty_water', Math.min(gutter ? 10 : 4, Math.max(1, n)), { quiet: true, to: 'stash' });
+  }
+  // rain off a roof with no gutters runs down the walls and rots the bottom logs
+  if (rain >= 3 && !gutter) s.cabin.parts.walls = clamp(s.cabin.parts.walls - (s.cabin.parts.roof < 40 ? 0.6 : 0.2));
   s.vars['rain_hours'] = 0;
   s.vars['snow_hours'] = 0;
 
@@ -779,13 +837,15 @@ function dawn(s: GameState): void {
   }
   if (hasUp(s, 'herb_beam') && day % 4 === 0) { add(s, 'herbs', 1, { quiet: true, to: 'stash' }); if (home) feedGained(s, [['herbs', 1]]); }
 
-  // slow decay
-  s.cabin.parts.roof = clamp(s.cabin.parts.roof - 0.4);
-  s.cabin.parts.walls = clamp(s.cabin.parts.walls - 0.15);
+  // slow decay: patches work loose fast; improvements slow the wear
+  for (const pt of ['roof', 'walls', 'door', 'windows', 'chimney'] as Part[]) s.cabin.parts[pt] = clamp(s.cabin.parts[pt] - dailyWear(s, pt));
+  settleWindow(s);
   s.fire.ash = Math.min(40, s.fire.ash);
 
   streakDawn(s);
   for (const k of Object.keys(s.flags)) if (k.endsWith('_today')) delete s.flags[k];
+  // on a hard winter morning the well freezes over, unless it has a lid
+  if (hasFeature(s, 'well') && !hasUp(s, 'well_cover') && (seasonOf(s) === 'winter' || (seasonOf(s) === 'firstsnow' && outsideTemp(s) < -4)) && chance(s, 0.4)) s.flags['well_frozen_today'] = true;
   delete s.flags['bell_rung_dusk'];
   hearthDawn(s);
   npcDawn(s);

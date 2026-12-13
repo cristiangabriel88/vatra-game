@@ -6,6 +6,7 @@ import { UPGRADE } from '../content/upgrades';
 import { add, feedGained, listItems, remove, removeTag, wearTag } from '../systems/inv';
 import { feedHearth, onHearthLit } from '../systems/hearths';
 import { beginTalk, bondAdd, keepAt, remember, restock, setNpc } from '../systems/npc';
+import { canSeeSky, openLeak, settleWindow } from '../systems/parts';
 import { addAilment, advance, cureAilment, forecast, nudgeFire, planNext, setMark, setWeather } from '../systems/world';
 import { emit } from './bus';
 import { clamp, dayOf, feed, hourOf, pickW, rint } from './state';
@@ -130,7 +131,8 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
         feed(s, 'The page is back in your journal, in your own hand. You remember writing it.', 'good');
         break;
       }
-      case 'forecast': feed(s, forecast(s), 'q'); break;
+      case 'forecast': feed(s, canSeeSky(s) ? forecast(s) : 'Through the boards over the window there is no sky to read.', 'q'); break;
+      case 'leak': openLeak(s, e.spot, e.under); break;
       case 'confirm': {
         const n = s.journal.filter((j) => j.unsure).length;
         for (const j of s.journal) delete j.unsure;
@@ -145,7 +147,7 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
         s.director.tension = clamp(s.director.tension + e.d);
         if (e.d >= 10) s.director.lastDanger = dayOf(s);
         break;
-      case 'damage': s.cabin.parts[e.part] = clamp(s.cabin.parts[e.part] + e.d); unlockFeature(s, 'cabin'); break;
+      case 'damage': s.cabin.parts[e.part] = clamp(s.cabin.parts[e.part] + e.d); if (e.part === 'windows') settleWindow(s); unlockFeature(s, 'cabin'); break;
       case 'mark': setMark(s, e.id, e.on); break;
       case 'wear': { const msg = wearTag(s, e.tag, e.d); if (msg) feed(s, msg, 'bad'); break; }
       case 'schedule': s.sched.push({ id: e.id, day: dayOf(s) + e.days }); break;

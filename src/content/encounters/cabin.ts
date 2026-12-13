@@ -3,7 +3,7 @@ import type { Encounter, JournalEntry } from '../../engine/types';
 import {
   afterDark, any, cue, day, daylight, dmg, fire, fireAdd, fireColor, flag, give, has, hasTag, hurt, inc,
   later, loot, lowMind, noflag, not, note, npc, phase, residents, season, set, setv, since, sleepOn, snd, st, stamp,
-  take, takeTag, tense, time, unset, unmark, mark, up, v, wearTool, woke, worn, wx, sparky } from '../../engine/dsl';
+  take, takeTag, tense, time, unset, unmark, mark, part, up, v, wearTool, woke, worn, wx, sparky } from '../../engine/dsl';
 
 export const journal: JournalEntry[] = [
   { id: 'cabin_helper', tab: 'question', title: 'Who works at night', text: 'Something in this house sharpens, splits kindling and mends while I sleep, and takes bread for it. I have heard it at the table in the dark, drawing a blade along a wet stone.' },
@@ -601,8 +601,39 @@ export const encounters: Encounter[] = [
     ],
     choices: [
       { label: 'Take the water', time: 5,
-        text: 'Water off the roof, clean and cold. You pour it off to drink and set the vessel back under the drip.',
-        fx: [give('rain_water')] },
+        text: 'Water off the roof, grey with soot and bits of moss. You pour it off to boil and set the vessel back under the drip.',
+        fx: [give('dirty_water')] },
+    ],
+  },
+  {
+    id: 'cabin.roof_load', title: 'The Weight of the Snow', trig: 'cabin', cat: 'cabin', beats: ['unease', 'danger'], w: 8, cd: 3,
+    when: [part('roof', '<', 40), v('snow_hours', '>=', 4), season('firstsnow', 'winter'), noflag('roof_gives_due')],
+    onEnter: [snd('creak'), tense(6)],
+    text: 'The ceiling over the bed has a belly in it that was not there before. The rafters tick as the snow settles on them. The roof is carrying more than it can.',
+    choices: [
+      { label: 'Go up and clear the snow off', risk: 'risky', time: 60, outcomes: [
+        { w: 5, mods: [{ if: [has('ladder')], mul: 1.5 }, { if: [residents('>=', 1)], mul: 1.3 }],
+          text: 'An hour on the roof with a board for a shovel, the snow sliding off in slabs. The belly in the ceiling eases back. You come in white to the eyebrows.',
+          fx: [st('warmth', -10), st('rest', -8), tense(-5)] },
+        { w: 2,
+          text: 'The snow goes, and so do your feet. You come off the edge of the roof into the drift and land badly. The ceiling is safe. Your ankle is not.',
+          fx: [hurt('sprain'), st('health', -5), st('warmth', -12), st('rest', -8)] },
+      ] },
+      { label: 'Prop the ceiling from inside', needs: [has('board')], hint: 'It wants a stout board for a prop.', time: 30,
+        text: 'You wedge a board under the sagging beam and drive it tight. It will hold this snow. The roof itself is still rotten.',
+        fx: [take('board'), st('rest', -4), tense(-3)] },
+      { label: 'Leave it', text: 'It has held this long. You move the bed out from under the worst of it, and try not to listen.',
+        fx: [set('roof_gives_due'), later('cabin.roof_gives', 1)] },
+    ],
+  },
+  {
+    id: 'cabin.roof_gives', title: 'The Roof Gives', trig: 'cabin', cat: 'cabin', beats: ['danger'], w: 0, cd: 0, when: [season('firstsnow', 'winter')],
+    onEnter: [unset('roof_gives_due'), snd('crack'), dmg('roof', -18), dmg('walls', -4), mark('snow_bed'), st('warmth', -10), st('mind', -6), tense(12)],
+    text: 'A crack like a shot, then a long tearing sound. Part of the roof comes down at the foot of the bed: snow, rotten boards and splinters, and grey sky through the hole.',
+    choices: [
+      { label: 'Shovel it out and stop the hole', time: 60,
+        text: 'You shovel the snow out of the door and stuff the hole with whatever is to hand. It will keep the worst out. The roof needs boards and nails, and soon.',
+        fx: [st('warmth', -6), st('rest', -6)] },
     ],
   },
   {

@@ -12,8 +12,10 @@ import { count, reach } from '../src/systems/inv';
 import { choicesOf, choose, closeTalk, enterScene } from '../src/systems/scenes';
 import { beginReturn, depart, knownLocations, routesOf, walkOn } from '../src/systems/travel';
 import { fireMinutes } from '../src/systems/world';
+import { bedWet, VESSEL } from '../src/systems/parts';
 
-type Bot = 'homebody' | 'explorer' | 'reckless' | 'neglect';
+/** `shack` lives like a homebody but never mends or improves the house, and lets the drips fall where they fall. */
+type Bot = 'homebody' | 'explorer' | 'reckless' | 'neglect' | 'shack';
 /** The neglect bot lives like a homebody but, from day 5, lets the fire go for three days in every six. */
 const neglecting = (s: GameState, bot: Bot): boolean => bot === 'neglect' && dayOf(s) >= 5 && dayOf(s) % 6 >= 3;
 let cause = '';
@@ -85,6 +87,14 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
     game.sleep(s);
     return;
   }
+  // the drips: something under each, emptied when full; wet bedding dried by the fire
+  if (bot !== 'shack') {
+    for (const l of s.cabin.leaks) {
+      if (!l.under && game.dripVessel(s)) { game.catchDrip(s, l.spot); return; }
+      if (l.under && (l.got ?? 0) >= (VESSEL[l.under] ?? 1)) { game.emptyDrip(s, l.spot); return; }
+    }
+    if (bedWet(s) && s.fire.heat >= 25 && ph !== 'night') { game.dryBedding(s); return; }
+  }
   if (!hasFeature(s, 'outside') || ph === 'night') { game.wait(s, 60); return; }
   // a woodpile of a couple of days' burning: an open fireplace eats thirty kilos a day in winter
   const wood = fuels.reduce((a, f) => a + ITEM[f.id].w * f.n, 0);
@@ -92,14 +102,20 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   if (count(s, 'dirty_water') + count(s, 'clean_water') < 4 && s.flags['found_stream']) { game.fetchWater(s, 'stream'); return; }
   const foodStock = reach(s).reduce((a, x) => a + (ITEM[x.id].food?.food ?? 0) * x.n, 0);
   if (foodStock < 90 && dayOf(s) >= 2 && ph !== 'evening') { game.forage(s); return; }
-  for (const p of ['roof', 'walls', 'door', 'windows', 'chimney'] as const) {
-    if (s.cabin.parts[p] >= 55) continue;
-    const i = PART_REPAIRS[p].opts.findIndex((o) => canPay(s, o.in) && hasTools(s, o.tools));
-    if (i >= 0) { game.repairPart(s, p, i); return; }
+  if (bot !== 'shack') {
+    for (const p of ['roof', 'walls', 'door', 'windows', 'chimney'] as const) {
+      const glassless = p === 'windows' && !['glazed', 'pane'].includes(s.cabin.window);
+      if (s.cabin.parts[p] >= 55 && !glassless) continue;
+      // a proper repair first; a patch only on something in a bad way
+      const opts = PART_REPAIRS[p].opts.map((o, i) => ({ o, i })).filter(({ o, i }) => canPay(s, o.in) && hasTools(s, o.tools) && game.repairUseful(s, p, i)
+        && (o.q === 'proper' || s.cabin.parts[p] < 40) && !(glassless && s.cabin.parts[p] >= 55 && o.q === 'patch'));
+      const pick = opts.find(({ o }) => o.q === 'proper') ?? opts[0];
+      if (pick) { game.repairPart(s, p, pick.i); return; }
+    }
   }
-  const up = game.upgradesOpen(s).find((u) => game.canBuild(s, u));
+  const up = game.upgradesOpen(s).find((u) => game.canBuild(s, u) && (bot !== 'shack' || u.area !== 'house'));
   if (up && r() < 0.5) { game.build(s, up.id); return; }
-  const goP = bot === 'homebody' || bot === 'neglect' ? 0.04 : bot === 'explorer' ? 0.5 : 0.7;
+  const goP = bot === 'homebody' || bot === 'neglect' || bot === 'shack' ? 0.04 : bot === 'explorer' ? 0.5 : 0.7;
   if (hasFeature(s, 'map') && (ph === 'morning' || ph === 'dawn' || (bot === 'reckless' && ph === 'afternoon')) && st.food > 40 && st.water > 40 && st.health > 45 && r() < goP) {
     const locs = knownLocations(s);
     if (locs.length) {
@@ -120,7 +136,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
 }
 import * as invMod from '../src/systems/inv';
 
-interface Result { maxDark: number; darkH: number; bot: Bot; seed: number; day: number; dead: boolean; cause: string; ended: string | null; seen: number; stall: boolean; err: string; residents: number; visited: number; ups: number; journal: number; minMind: number }
+interface Result { maxDark: number; darkH: number; bot: Bot; seed: number; day: number; dead: boolean; cause: string; ended: string | null; seen: number; stall: boolean; err: string; residents: number; visited: number; ups: number; journal: number; minMind: number; warmth: number; rest: number; wetBedH: number; chills: number; tight: number }
 
 function run(seed: number, bot: Bot, days: number): Result {
   let rs = (seed * 2654435761) >>> 0;
@@ -128,7 +144,7 @@ function run(seed: number, bot: Bot, days: number): Result {
   const s = newGame(seed, MODE);
   game.begin(s);
   cause = '';
-  let err = '', stallN = 0, stall = false, minMind = 100, locSteps = 0, maxDark = 0, darkMin = 0;
+  let err = '', stallN = 0, stall = false, minMind = 100, locSteps = 0, maxDark = 0, darkMin = 0, warmSum = 0, restSum = 0, home = 0, wetBed = 0, chills = 0;
   for (let step = 0; step < 20000 && dayOf(s) <= days && !s.flags['dead'] && !s.ended; step++) {
     const t0 = s.t;
     const before = `${s.scene}|${s.where.at}`;
@@ -147,15 +163,17 @@ function run(seed: number, bot: Bot, days: number): Result {
     minMind = Math.min(minMind, s.stats.mind);
     maxDark = Math.max(maxDark, s.vars['dark_stage'] ?? 0);
     if (s.vars['dark_since'] !== undefined) darkMin += s.t - t0;
+    if (atCabin(s)) { const dt = s.t - t0; warmSum += s.stats.warmth * dt; restSum += s.stats.rest * dt; home += dt; if (bedWet(s)) wetBed += dt; }
+    if (s.ailments.some((a) => (a.id === 'chill' || a.id === 'lungs') && a.since > t0 - 1 && a.since <= s.t)) chills++;
     if (s.t === t0 && before === `${s.scene}|${s.where.at}`) { if (++stallN > 400) { stall = true; err = `stall at ${before}`; break; } } else stallN = 0;
   }
-  return { maxDark, darkH: darkMin / 60, bot, seed, day: dayOf(s), dead: !!s.flags['dead'], cause, ended: s.ended, seen: Object.keys(s.seen).length, stall, err, residents: Object.values(s.npcs).filter((n) => n.status === 'home').length, visited: Object.keys(s.visited).length, ups: s.cabin.upgrades.length, journal: s.journal.length, minMind };
+  return { maxDark, darkH: darkMin / 60, bot, seed, day: dayOf(s), dead: !!s.flags['dead'], cause, ended: s.ended, seen: Object.keys(s.seen).length, stall, err, residents: Object.values(s.npcs).filter((n) => n.status === 'home').length, visited: Object.keys(s.visited).length, ups: s.cabin.upgrades.length, journal: s.journal.length, minMind, warmth: warmSum / Math.max(1, home), rest: restSum / Math.max(1, home), wetBedH: wetBed / 60, chills, tight: (s.cabin.parts.roof + s.cabin.parts.walls + s.cabin.parts.windows + s.cabin.parts.door) / 4 };
 }
 
 const runs = Number(process.argv[2] ?? 200), days = Number(process.argv[3] ?? 40);
 // npm run sim -- 200 40 hard
 const MODE = (process.argv[4] ?? 'forgiving') as Mode;
-const bots: Bot[] = ['homebody', 'explorer', 'reckless', 'neglect'];
+const bots: Bot[] = ['homebody', 'explorer', 'reckless', 'neglect', 'shack'];
 const all: Result[] = [];
 const t0 = Date.now();
 for (let i = 0; i < runs; i++) all.push(run(1000 + i * 7919, bots[i % bots.length], days));
@@ -168,6 +186,7 @@ for (const b of bots) {
   for (const d of dead) { const k = d.cause.length > 40 ? d.cause.slice(0, 40) : d.cause; by[k] = (by[k] ?? 0) + 1; }
   console.log(`\n${b}: ${rs.length} runs · died ${dead.length} (${Math.round((dead.length / rs.length) * 100)}%) · died by day 30: ${dead.filter((x) => x.day <= 30).length} · by day 10: ${dead.filter((x) => x.day <= 10).length} · endings ${rs.filter((x) => x.ended).length}`);
   console.log(`  avg day reached ${avg(rs.map((x) => x.day))} · encounters seen ${avg(rs.map((x) => x.seen))} · places ${avg(rs.map((x) => x.visited))} · residents ${avg(rs.map((x) => x.residents))} · upgrades ${avg(rs.map((x) => x.ups))} · journal ${avg(rs.map((x) => x.journal))} · lowest mind ${avg(rs.map((x) => x.minMind))}`);
+  console.log(`  at home: avg warmth ${avg(rs.map((x) => x.warmth))} · avg rest ${avg(rs.map((x) => x.rest))} · hours on a wet bed ${avg(rs.map((x) => x.wetBedH))} · chills and bad lungs ${avg(rs.map((x) => x.chills))} · house at the end ${avg(rs.map((x) => x.tight))}`);
   console.log(`  dark: avg hours ${avg(rs.map((x) => x.darkH))} · worst stage reached ${avg(rs.map((x) => x.maxDark))} · reached stage 4 in ${rs.filter((x) => x.maxDark >= 4).length} runs`);
   console.log(`  causes: ${Object.entries(by).sort((a, c) => c[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`);
   const ends: Record<string, number> = {};

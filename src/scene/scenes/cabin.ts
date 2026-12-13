@@ -194,7 +194,7 @@ export function paintCabin(s: Surf, g: Geo, m: CabinModel, notches: number): Pai
       if (mk.has('pane_resin')) { for (const [g2, st] of [[s.c, 'rgba(196,128,36,0.9)'], [s.r, gray(0.75)]] as [CanvasRenderingContext2D, string][]) { g2.strokeStyle = st; g2.lineWidth = u * 0.4; g2.beginPath(); g2.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g2.lineTo(pts[i], pts[i + 1]); g2.stroke(); } }
       else { s.c.strokeStyle = 'rgba(200,208,212,0.55)'; s.c.lineWidth = Math.max(1, u * 0.12); s.c.beginPath(); s.c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) s.c.lineTo(pts[i], pts[i + 1]); s.c.stroke(); }
       markHot(mk.has('pane_resin') ? 'pane_resin' : 'pane_crack', { x: win.x, y: win.y + ph, w: pw, h: ph });
-    } else if (m.parts.windows < 50) {
+    } else if (m.parts.windows < 50 && (m.window === 'glazed' || m.window === 'pane')) {
       s.c.strokeStyle = 'rgba(196,204,208,0.32)'; s.c.lineWidth = Math.max(1, u * 0.1); s.c.beginPath();
       let px = win.x + win.w - u * 0.6, py = win.y + u * 1.4; s.c.moveTo(px, py);
       for (let i = 0; i < 7; i++) { px -= pw * (0.09 + 0.06 * hash(i + 70)); py += ph * (0.1 + 0.07 * hash(i + 71)) * (i % 2 ? 0.5 : 1.2); s.c.lineTo(px, py); }
@@ -208,7 +208,25 @@ export function paintCabin(s: Surf, g: Geo, m: CabinModel, notches: number): Pai
       s.c.fillStyle = 'rgba(30,26,22,0.55)'; s.c.fillRect(x0 + u, y0 + u * 0.6, w0 - u * 2, u * 0.7);
       markHot('pane_paper', { x: x0, y: y0, w: w0, h: h0 });
     }
-    if (m.parts.windows < 30) fill(s, poly(win.x, win.y + win.h * 0.56, win.x + win.w * 0.5, win.y + win.h * 0.5, win.x + win.w * 0.5, win.y + win.h * 0.78, win.x, win.y + win.h * 0.84), { col: 'rgb(80,62,44)', mat: 'wood', sx: u * 40, sy: u * 6, lift: 0.9 });
+    // what fills the frame: rags stuffed into it, or boards nailed across it
+    if (m.window === 'rags') {
+      // cloth bunched into the empty frame, filling all but a ragged gap at the top: dark, sodden, folded
+      const RAG: [number, number, number][] = [[74, 64, 54], [60, 54, 50], [82, 66, 50], [66, 62, 58]];
+      const bands = 4;
+      for (let i = 0; i < bands; i++) {
+        const y0 = win.y + win.h * (0.2 + 0.2 * i) - u * 0.4 * hash(i + 2), y1 = Math.min(win.y + win.h, y0 + win.h * 0.26);
+        const pts: number[] = [win.x, y1];
+        for (let k = 0; k <= 6; k++) pts.push(win.x + (win.w * k) / 6, y0 + u * 0.9 * (hash(i * 7 + k) - 0.5) + (k % 2 ? u * 0.5 : 0));
+        pts.push(win.x + win.w, y1);
+        fill(s, poly(...pts), { col: rgb(RAG[i % 4]), mat: 'cloth', sx: u * 3, sy: u * 3, lift: 0.4 + 0.05 * i });
+        groove(s, [win.x + win.w * 0.1, y0 + win.h * 0.12, win.x + win.w * 0.55, y0 + win.h * 0.1 + u * 0.4, win.x + win.w * 0.9, y0 + win.h * 0.14], Math.max(1, u * 0.18), 0.3, 0.25);
+      }
+    } else if (m.window === 'boarded') {
+      for (let i = 0; i < 4; i++) {
+        const y = win.y - u * 0.6 + i * (win.h + u * 1.2) / 4;
+        fill(s, poly(win.x - u * 1.2, y + u * 0.3 * (i % 2), win.x + win.w + u * 1.2, y, win.x + win.w + u * 1.2, y + (win.h + u * 1.2) / 4 - u * 0.4, win.x - u * 1.2, y + (win.h + u * 1.2) / 4 - u * 0.4 + u * 0.3 * (i % 2)), { col: 'rgb(84,64,44)', mat: 'wood', sx: u * 40, sy: u * 6, lift: 0.88 });
+      }
+    } else if (m.parts.windows < 30) fill(s, poly(win.x, win.y + win.h * 0.56, win.x + win.w * 0.5, win.y + win.h * 0.5, win.x + win.w * 0.5, win.y + win.h * 0.78, win.x, win.y + win.h * 0.84), { col: 'rgb(80,62,44)', mat: 'wood', sx: u * 40, sy: u * 6, lift: 0.9 });
     // sash bars, and a bead of pitch round every pane once they are sealed
     fill(s, rect(win.x + pw - u * 0.45, win.y, u * 0.9, win.h), { col: 'rgb(52,40,30)', lift: 0.8 });
     fill(s, rect(win.x, win.y + ph - u * 0.45, win.w, u * 0.9), { col: 'rgb(52,40,30)', lift: 0.8 });

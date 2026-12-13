@@ -8,7 +8,7 @@ import * as game from '../src/game';
 import { PART_REPAIRS } from '../src/content/recipes';
 import { defence, fabricDefence, homeRank } from '../src/systems/cabin';
 import { buyPrice, sellPrice, setNpc } from '../src/systems/npc';
-import { choicesOf, choose } from '../src/systems/scenes';
+import { choicesOf, choose, enterScene } from '../src/systems/scenes';
 import { add, count } from '../src/systems/inv';
 import { bedWet, hasGutter, leakHour, PATCH_CAP, tightness, workSlow } from '../src/systems/parts';
 import { advance, bedWarmth, fireCeiling, residentsIdle, roomTemp } from '../src/systems/world';
@@ -314,5 +314,102 @@ describe('looking harder', () => {
     const s = fresh();
     s.cabin.upgrades.push('rain_barrel', 'old_gutter');
     expect(hasGutter(s)).toBe(true);
+  });
+});
+
+describe('mice', () => {
+  const dawnAt = (s: GameState): void => { at(s, 4, 5.5); s.weather = 'clear'; s.weatherUntil = s.t + 900; s.scene = null; advance(s, 60); };
+
+  it('come in through poor walls and a loose door, and die off in a sound house with a new floor', () => {
+    const s = fresh();
+    s.cabin.parts.walls = 30; s.cabin.parts.door = 30; s.cabin.pests = 20;
+    dawnAt(s);
+    expect(s.cabin.pests).toBeGreaterThan(20);
+    const t = fresh();
+    t.cabin.parts.walls = 80; t.cabin.parts.door = 80; t.cabin.upgrades.push('floorboards'); t.cabin.pests = 20;
+    dawnAt(t);
+    expect(t.cabin.pests).toBeLessThan(20);
+  });
+
+  it('eat the stores, and fewer with a meat safe', () => {
+    let a = 0, b = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      for (const safe of [false, true]) {
+        const s = fresh(seed);
+        s.cabin.pests = 70; s.cabin.parts.walls = 30;
+        if (safe) s.cabin.upgrades.push('meat_safe');
+        add(s, 'flour', 10, { quiet: true, to: 'stash' });
+        dawnAt(s);
+        const lost = 10 - count(s, 'flour');
+        if (safe) b += lost; else a += lost;
+      }
+    }
+    expect(a).toBeGreaterThan(0);
+    expect(b).toBeLessThan(a);
+  });
+
+  it('a cat and traps keep them down', () => {
+    const s = fresh(), t = fresh();
+    for (const x of [s, t]) { x.cabin.parts.walls = 50; x.cabin.pests = 50; }
+    t.flags['cat'] = true;
+    add(t, 'mouse_trap', 2, { quiet: true, to: 'stash' });
+    dawnAt(s); dawnAt(t);
+    expect(t.cabin.pests!).toBeLessThan(s.cabin.pests!);
+  });
+
+  it('many mice break your sleep', () => {
+    const a = fresh(), b = fresh();
+    for (const s of [a, b]) { at(s, 3, 13); s.weather = 'clear'; s.weatherUntil = s.t + 900; s.stats.rest = 20; s.stats.warmth = 70; s.fire.heat = 40; }
+    b.cabin.pests = 70;
+    advance(a, 60, 'sleep'); advance(b, 60, 'sleep');
+    expect(b.stats.rest).toBeLessThan(a.stats.rest);
+  });
+});
+
+describe('what neglect brings on', () => {
+  it('a stray cat stays only in a sound house', () => {
+    for (const good of [true, false]) {
+      const s = fresh();
+      at(s, 4, 11); s.weather = 'clear';
+      if (good) { for (const p of ['roof', 'walls', 'door', 'windows', 'chimney'] as const) { s.cabin.parts[p] = 85; s.cabin.fix[p] = 'proper'; } s.cabin.window = 'pane'; }
+      else { s.cabin.parts.roof = 59; s.cabin.fix.roof = 'proper'; }
+      s.cabin.pests = 40;
+      add(s, 'raw_meat', 1, { quiet: true, to: 'stash' });
+      enterScene(s, 'house.stray_cat');
+      const c = choicesOf(s, 'house.stray_cat').find((x) => /meat/.test(x.c.label))!;
+      choose(s, 'house.stray_cat', c.i);
+      expect(!!s.flags['cat']).toBe(good);
+      expect(s.cabin.pests!).toBeLessThan(40);
+    }
+  });
+
+  it('a rotten log giving way opens the house to the night until the walls are mended', () => {
+    const s = fresh();
+    s.cabin.window = 'glazed';
+    const d0 = fabricDefence(s);
+    apply(s, [{ t: 'flag', k: 'wall_hole', v: true }]);
+    expect(fabricDefence(s)).toBe(d0 - 2);
+    s.cabin.parts.walls = 50;
+    give(s, 'board', 2); give(s, 'nails', 6); give(s, 'hammer');
+    game.repairPart(s, 'walls', opt('walls', /Board over/));
+    expect(s.flags['wall_hole']).toBeUndefined();
+  });
+
+  it('water on a chimney fire puts the fire out with it', () => {
+    const s = fresh();
+    s.fire.heat = 60; s.fire.soot = 90;
+    add(s, 'clean_water', 2, { quiet: true });
+    enterScene(s, 'house.chimney_fire');
+    const c = choicesOf(s, 'house.chimney_fire').find((x) => /water/.test(x.c.label))!;
+    choose(s, 'house.chimney_fire', c.i);
+    expect(s.fire.heat).toBe(0);
+    expect(s.fire.soot).toBeLessThan(90);
+  });
+
+  it('a carpenter who saw a poor house costs you at the traders for a while', () => {
+    const s = fresh();
+    const was = buyPrice(s, 'vasile', 'storm_lamp');
+    apply(s, [{ t: 'stamp', k: 'bad_word' }]);
+    expect(buyPrice(s, 'vasile', 'storm_lamp')).toBeGreaterThan(was);
   });
 });

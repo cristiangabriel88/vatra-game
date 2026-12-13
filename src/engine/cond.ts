@@ -1,6 +1,6 @@
 import { NPC } from '../content/index';
 import { ITEM } from '../content/items';
-import { beds, defence } from '../systems/cabin';
+import { beds, defence, HOME_RANKS, homeRank } from '../systems/cabin';
 import { hearthDays, keeperOf, keptBy } from '../systems/hearths';
 import { bestTool, carriedLight, countTag, count, lightSource, reach } from '../systems/inv';
 import { atCabin, dayOf, hasFeature, hourOf, phaseOf, seasonOf } from './state';
@@ -134,6 +134,9 @@ export function test(s: GameState, c: Cond): boolean {
     case 'part': return cmp(s.cabin.parts[c.p], c.op, c.v);
     case 'window': return c.in.includes(s.cabin.window);
     case 'leak': return (s.cabin.leaks ?? []).some((l) => !c.spot || l.spot === c.spot);
+    case 'rank': return cmp(HOME_RANKS.indexOf(homeRank(s)), c.op, c.v);
+    case 'pests': return cmp(s.cabin.pests ?? 0, c.op, c.v);
+    case 'soot': return cmp(s.fire.soot, c.op, c.v);
     case 'armed': return armedWith(s) >= c.n;
     case 'bright': return lightPower(s) >= c.n;
     case 'worn': { const t = bestTool(s, c.tag); return !!t && (t.c ?? 100) < 90; }

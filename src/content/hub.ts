@@ -1,7 +1,7 @@
 // The cabin's own story choices: the opening, and the things the house reveals over time.
 // Systemic actions (fire, food, sleep, gathering, crafting) live in game.ts; these are the authored ones.
 import {
-  any, bright, confirm, cue, day, discover, feature, fire, flag, forecast, give, has, hasTag, inc, learn, note, phase, set, snd, st, stat, tense,
+  any, bright, confirm, cue, mice, day, discover, feature, fire, flag, forecast, give, has, hasTag, inc, learn, note, phase, set, snd, st, stat, tense,
   unlock, unset, unsure, up, v, win, wx, noflag, season,
 } from '../engine/dsl';
 import type { Scene } from '../engine/types';
@@ -91,7 +91,12 @@ export const HUB: Scene = {
     {
       label: 'Shift the whole woodpile', once: true, if: [feature('outside'), day('>=', 4), phase('dawn', 'morning', 'afternoon')], time: 60,
       text: 'An hour of hauling. Under the bottom layer of logs: a roll of tar paper and two lengths of old gutter, flattened under the weight. And a mouse nest of chewed sacking, still warm. It is not far from the woodpile to your stores.',
-      fx: [give('tar_paper'), give('rusted_gutter'), st('rest', -8), st('warmth', -4)],
+      fx: [give('tar_paper'), give('rusted_gutter'), set('mouse_nest'), st('rest', -8), st('warmth', -4)],
+    },
+    {
+      label: 'Burn out the mouse nest from the woodpile', once: true, if: [flag('mouse_nest'), feature('outside')], time: 15,
+      text: 'You carry the nest out on a shovel, sacking and droppings and all, and burn it at the edge of the clearing. Something small runs out of it into the grass. There will be fewer of them now.',
+      fx: [unset('mouse_nest'), mice(-15)],
     },
     {
       label: 'Search the far eaves of the attic with a light', once: true, if: [flag('attic_open')], time: 30,

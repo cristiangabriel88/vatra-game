@@ -90,7 +90,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   // the drips: something under each, emptied when full; wet bedding dried by the fire
   if (bot !== 'shack') {
     for (const l of s.cabin.leaks) {
-      if (!l.under && game.dripVessel(s)) { game.catchDrip(s, l.spot); return; }
+      if ((!l.under || l.under === 'floor') && game.dripVessel(s)) { game.catchDrip(s, l.spot); return; }
       if (l.under && (l.got ?? 0) >= (VESSEL[l.under] ?? 1)) { game.emptyDrip(s, l.spot); return; }
     }
     if (bedWet(s) && s.fire.heat >= 25 && ph !== 'night') { game.dryBedding(s); return; }

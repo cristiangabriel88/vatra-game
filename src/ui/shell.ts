@@ -447,7 +447,7 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
   const vessel = game.dripVessel(s);
   const dripRows = walking(c.leaks.flatMap((l): Opt[] => {
     const where = LEAK_WHERE[l.spot];
-    if (!l.under) return [{ label: `Set ${vessel ? `the ${ITEM[vessel].name.toLowerCase()}` : 'something'} under the drip ${where}`, ok: !!vessel, hint: 'You have nothing free to catch it in.', fn: () => act(() => game.catchDrip(s, l.spot)) }];
+    if (!l.under || l.under === 'floor') return [{ label: `Set ${vessel ? `the ${ITEM[vessel].name.toLowerCase()}` : 'something'} under the drip ${where}`, ok: !!vessel, hint: 'You have nothing free to catch it in.', fn: () => act(() => game.catchDrip(s, l.spot)) }];
     const name = ITEM[l.under].name.toLowerCase(), full = (l.got ?? 0) >= (VESSEL[l.under] ?? 1);
     return [
       { label: `Empty the ${name} under the drip ${where}${full ? ' (full)' : ''}`, ok: (l.got ?? 0) >= 1, hint: 'Hardly anything in it yet.', fn: () => act(() => game.emptyDrip(s, l.spot)) },

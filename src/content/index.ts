@@ -9,6 +9,7 @@ import * as travelE from './encounters/travel';
 import * as forageE from './encounters/forage';
 import * as peopleE from './encounters/people';
 import * as darkE from './encounters/dark';
+import * as houseE from './encounters/house';
 import * as storyE from './story';
 
 import * as blind from './locations/blind';
@@ -44,7 +45,7 @@ import { keeperContent } from './keepers';
 
 type Mod = { encounters?: Encounter[]; journal?: JournalEntry[]; location?: LocationDef; npc?: NpcDef; scenes?: Scene[] };
 const mods: Mod[] = [
-  cabinE, radioE, nightE, dawnE, travelE, forageE, peopleE, darkE, storyE,
+  cabinE, radioE, nightE, dawnE, travelE, forageE, peopleE, darkE, houseE, storyE,
   blind, tower, weir, cemetery, farm, village, shrine, halt, tunnel, train, sawmill, mine, station, hollow,
   ilinca, bogdan, radu, tudora, costin, anca, simion, lia, vasile, dorin, petra, nobody,
 ];

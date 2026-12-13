@@ -48,6 +48,12 @@ export const part = (p: Part, op: Op, n: number): Cond => ({ t: 'part', p, op, v
 export const win = (...w: WindowState[]): Cond => ({ t: 'window', in: w });
 /** The roof is letting rain through (at this spot). */
 export const leaking = (spot?: LeakSpot): Cond => ({ t: 'leak', spot });
+/** How good a home the cabin is: 0 shelter, 1 hut, 2 cabin, 3 home. */
+export const rank = (op: Op, n: number): Cond => ({ t: 'rank', op, v: n });
+/** Mice in the house, 0..100. */
+export const pests = (op: Op, n: number): Cond => ({ t: 'pests', op, v: n });
+/** Soot in the chimney, 0..100. */
+export const soot = (op: Op, n: number): Cond => ({ t: 'soot', op, v: n });
 /** Carrying something with at least this weapon value. */
 export const armed = (n = 1): Cond => ({ t: 'armed', n });
 /** You carry a working light of at least this power: candle 1, torch or oil lamp 2, storm or carbide lamp 3. */
@@ -127,6 +133,20 @@ export const tense = (d: number): Effect => ({ t: 'tension', d });
 export const dmg = (part: Part, d: number): Effect => ({ t: 'damage', part, d });
 /** Rain comes through the roof at this spot, with a vessel set under it if one is named. */
 export const leak = (spot: LeakSpot, under?: string): Effect => ({ t: 'leak', spot, under });
+/** Set the best free vessel under the drip at this spot. */
+export const catchAt = (spot: LeakSpot): Effect => ({ t: 'catch', spot });
+/** Put this in the window frame. */
+export const setWindow = (to: WindowState): Effect => ({ t: 'window', to });
+/** More mice in the house, or fewer. */
+export const mice = (d: number): Effect => ({ t: 'pests', d });
+/** The chimney's soot burned or swept down to this. */
+export const sootTo = (to: number): Effect => ({ t: 'soot', to });
+/** Someone mends the worst part of the house properly. */
+export const mendWorst = (gain: number): Effect => ({ t: 'mendWorst', gain });
+/** The drips are stopped for now. */
+export const stopLeaks = (): Effect => ({ t: 'stopLeaks' });
+/** The bed is dragged out from under the drip: the water lands on the floor. */
+export const bedAside = (): Effect => ({ t: 'bedAside' });
 export const wearTool = (tag: string, d = 4): Effect => ({ t: 'wear', tag, d });
 export const later = (id: string, days: number): Effect => ({ t: 'schedule', id, days });
 export const ending = (id: string): Effect => ({ t: 'ending', id });

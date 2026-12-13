@@ -11,7 +11,7 @@ import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, 
 import type { GameState, Job, LeakSpot, Part, Recipe, Stack, Upgrade, WindowState } from './engine/types';
 import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
 import { add, feedGained, bestTool, lightSource, type Light, count, countTag, fixEquip, move, reach, remove, removeTag, wearTag } from './systems/inv';
-import { bedWet, LEAK_WHERE, leakWant, PATCH_CAP, VESSEL, vesselsInUse, workSlow } from './systems/parts';
+import { bedWet, dripVessel, LEAK_WHERE, leakWant, PATCH_CAP, VESSEL, vesselsInUse, workSlow } from './systems/parts';
 import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
 import { darkStage, encounterMul, gapMin, tellFedBy } from './systems/dark';
 import { enterScene, onSceneClosed, trigger } from './systems/scenes';
@@ -596,6 +596,8 @@ export function repairPart(s: GameState, part: Part, opt: number): void {
   if (o.q === 'patch') v = Math.min(v, Math.max(was, PATCH_CAP));
   s.cabin.parts[part] = clamp(v);
   s.cabin.fix[part] = o.q;
+  // the hole where the bottom log rotted out is closed once the walls are sound again
+  if (part === 'walls' && s.cabin.parts.walls >= 60) delete s.flags['wall_hole'];
   if (o.window) s.cabin.window = o.window;
   // a roof mended properly stops the drips; a patch stops the worst of them
   if (part === 'roof') {
@@ -614,15 +616,10 @@ export function repairPart(s: GameState, part: Part, opt: number): void {
 }
 
 // ---------------------------------------------------------------- the drips
-/** The best free vessel within reach to set under a drip: the biggest. */
-export function dripVessel(s: GameState): string | null {
-  let best: string | null = null;
-  for (const [id, cap] of Object.entries(VESSEL)) if (count(s, id) - vesselsInUse(s, id) > 0 && (!best || cap > VESSEL[best])) best = id;
-  return best;
-}
+export { dripVessel };
 export function catchDrip(s: GameState, spot: LeakSpot): void {
   const l = s.cabin.leaks.find((x) => x.spot === spot), id = dripVessel(s);
-  if (!l || l.under || !id || !atCabin(s)) return;
+  if (!l || (l.under && l.under !== 'floor') || !id || !atCabin(s)) return;
   // what stands under a drip stays in the house
   const i = s.pack.findIndex((x) => x.id === id);
   if (i >= 0 && s.stash.filter((x) => x.id === id).reduce((n, x) => n + x.n, 0) <= vesselsInUse(s, id)) move(s, 'pack', i, 1);
@@ -632,7 +629,7 @@ export function catchDrip(s: GameState, spot: LeakSpot): void {
 }
 export function emptyDrip(s: GameState, spot: LeakSpot, takeAway = false): void {
   const l = s.cabin.leaks.find((x) => x.spot === spot);
-  if (!l?.under) return;
+  if (!l?.under || l.under === 'floor') return;
   const n = Math.floor(l.got ?? 0), name = ITEM[l.under].name.toLowerCase();
   if (n > 0) add(s, 'dirty_water', n, { quiet: true, to: 'stash' });
   l.got = 0;

@@ -6,7 +6,7 @@ import { UPGRADE } from '../content/upgrades';
 import { add, feedGained, listItems, remove, removeTag, wearTag } from '../systems/inv';
 import { feedHearth, onHearthLit } from '../systems/hearths';
 import { beginTalk, bondAdd, keepAt, remember, restock, setNpc } from '../systems/npc';
-import { canSeeSky, openLeak, settleWindow } from '../systems/parts';
+import { canSeeSky, dripVessel, mendWorstPart, openLeak, setWindowState, settleWindow, stopLeaks } from '../systems/parts';
 import { addAilment, advance, cureAilment, forecast, nudgeFire, planNext, setMark, setWeather } from '../systems/world';
 import { emit } from './bus';
 import { clamp, dayOf, feed, hourOf, pickW, rint } from './state';
@@ -133,6 +133,13 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
       }
       case 'forecast': feed(s, canSeeSky(s) ? forecast(s) : 'Through the boards over the window there is no sky to read.', 'q'); break;
       case 'leak': openLeak(s, e.spot, e.under); break;
+      case 'catch': { const id = dripVessel(s); if (id) openLeak(s, e.spot, id); break; }
+      case 'window': setWindowState(s, e.to); break;
+      case 'pests': s.cabin.pests = clamp((s.cabin.pests ?? 0) + e.d); break;
+      case 'soot': s.fire.soot = e.to; break;
+      case 'mendWorst': mendWorstPart(s, e.gain); break;
+      case 'stopLeaks': stopLeaks(s); break;
+      case 'bedAside': { const l = openLeak(s, 'bed'); if (!l.under) { l.under = 'floor'; l.got = 0; } break; }
       case 'confirm': {
         const n = s.journal.filter((j) => j.unsure).length;
         for (const j of s.journal) delete j.unsure;

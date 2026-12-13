@@ -13,6 +13,7 @@ import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEqui
 import { darkHourly, darkStage, DARK_DRAIN, onFireDied, residentsTend, streakDawn, tickDark } from './dark';
 import { hearthDawn } from './hearths';
 import { npcDawn, setNpc, shortOf } from './npc';
+import { pestDawn, pestSleep } from './pests';
 
 /** `heavy` is hard labour outdoors: felling and hauling wood. */
 export type Activity = 'idle' | 'work' | 'heavy' | 'sleep' | 'travel';
@@ -453,7 +454,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     if (hasUp(s, 'straw_tick')) q += 0.15;
     q += st.warmth > 40 ? 0.1 : -0.25;
     if (atCabin(s) && bedWet(s)) q -= 0.25; // a wet bed: you wake and turn and wake
-    if (atCabin(s)) q += RANK_SLEEP[homeRank(s)]; // a sound house sleeps better than a shelter
+    if (atCabin(s)) q += RANK_SLEEP[homeRank(s)] - pestSleep(s); // a sound house sleeps better than a shelter; mice in the walls wake you
     // a dark house gives bad dreams: half the good of the sleep
     if (atCabin(s) && darkStage(s) >= 1) q *= darkStage(s) >= 3 ? 0.35 : 0.5;
     st.rest += 2 * f * q * (s.vars['rest_rate'] ?? 100) / 100;
@@ -889,6 +890,7 @@ function dawn(s: GameState): void {
   if (hasFeature(s, 'well') && !hasUp(s, 'well_cover') && (seasonOf(s) === 'winter' || (seasonOf(s) === 'firstsnow' && outsideTemp(s) < -4)) && chance(s, 0.4)) s.flags['well_frozen_today'] = true;
   delete s.flags['bell_rung_dusk'];
   hearthDawn(s);
+  pestDawn(s);
   houseDawn(s);
   npcDawn(s);
   emit({ type: 'dawn' });

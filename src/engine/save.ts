@@ -72,6 +72,7 @@ export function migrate(raw: any): GameState | null {
   s.cabin.fix ??= { roof: 'proper', walls: 'proper', door: 'proper', windows: 'proper', chimney: 'proper' };
   s.cabin.window ??= s.cabin.parts.windows < 15 ? 'open' : s.cabin.parts.windows < 30 ? 'rags' : 'glazed';
   s.cabin.leaks ??= [];
+  s.cabin.pests ??= 5;
   // the coal bed came later: older saves get one to match how the fire stood
   s.fire.coals ??= s.fire.heat <= 0 ? 0 : s.fire.heat < 13 ? s.fire.heat * 5 : 60;
   // relit hearths came to burn down later: fires lit in an older save get their few days from now

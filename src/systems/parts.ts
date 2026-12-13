@@ -4,7 +4,7 @@ import { ITEM } from '../content/items';
 import { UPGRADE } from '../content/upgrades';
 import { atCabin, chance, clamp, dayOf, feed, phaseOf, rint } from '../engine/state';
 import type { GameState, Leak, LeakSpot, Part, Weather, WindowState } from '../engine/types';
-import { add } from './inv';
+import { add, count } from './inv';
 
 export type PartState = 'failing' | 'poor' | 'worn' | 'sound' | 'tight';
 export const stateOf = (v: number): PartState => (v < 20 ? 'failing' : v < 40 ? 'poor' : v < 60 ? 'worn' : v < 80 ? 'sound' : 'tight');
@@ -79,6 +79,28 @@ export const VESSEL: Record<string, number> = { tin_can: 1, cup: 1, glass_jar: 1
 
 /** Vessels of this kind standing under drips. */
 export const vesselsInUse = (s: GameState, id: string): number => (s.cabin.leaks ?? []).filter((l) => l.under === id).length;
+/** The best free vessel within reach to set under a drip: the biggest. */
+export function dripVessel(s: GameState): string | null {
+  let best: string | null = null;
+  for (const [id, cap] of Object.entries(VESSEL)) if (count(s, id) - vesselsInUse(s, id) > 0 && (!best || cap > VESSEL[best])) best = id;
+  return best;
+}
+/** Put something in the window frame: rags and boards are patches, glass is a proper repair. */
+export function setWindowState(s: GameState, to: WindowState): void {
+  s.cabin.window = to;
+  s.cabin.fix.windows = to === 'glazed' || to === 'pane' ? 'proper' : 'patch';
+  if (to === 'boarded') s.cabin.parts.windows = Math.max(s.cabin.parts.windows, 45);
+  if (to === 'rags') s.cabin.parts.windows = Math.max(s.cabin.parts.windows, 15);
+}
+/** Someone with the skill and the materials mends the worst part of the house properly. */
+export function mendWorstPart(s: GameState, gain: number): Part {
+  const p = s.cabin.parts;
+  const worst = (Object.keys(p) as Part[]).sort((a, b) => p[a] - p[b])[0];
+  p[worst] = clamp(p[worst] + gain);
+  s.cabin.fix[worst] = 'proper';
+  if (worst === 'windows' && !glass(s)) s.cabin.window = 'glazed';
+  return worst;
+}
 
 /** The first days of the thaw: snow melting on the roof comes through every weak place, as rain does. */
 export const thawing = (s: GameState): boolean => !!s.flags['thaw'] && dayOf(s) - (s.vars['thaw_day'] ?? -99) < 3 && s.weather !== 'frost';
@@ -168,6 +190,8 @@ export function leakHour(s: GameState): void {
   const heavy = s.weather === 'downpour' || s.weather === 'storm';
   const used: Record<string, number> = {};
   for (const l of L) {
+    // the bed dragged aside: the drip lands on the boards
+    if (l.under === 'floor') { const ms = (s.cabin.marks ??= []), m = ms.find((x) => x.id === 'puddle'); if (m) m.day = dayOf(s); else ms.push({ id: 'puddle', day: dayOf(s) }); continue; }
     if (l.under) {
       // a vessel taken away from under the drip, or out of the house, catches nothing
       used[l.under] = (used[l.under] ?? 0) + 1;
@@ -182,6 +206,13 @@ export function leakHour(s: GameState): void {
     // a new drip only darkens the boards at first: there is time to set something under it
     if (s.t - (l.since ?? -999) >= 60) leakHarm(s, l);
   }
+}
+
+/** The drips stop for now: what was caught goes to the stores. */
+export function stopLeaks(s: GameState): void {
+  const water = (s.cabin.leaks ?? []).reduce((n, l) => n + (l.under && l.under !== 'floor' ? Math.floor(l.got ?? 0) : 0), 0);
+  if (water > 0) add(s, 'dirty_water', water, { quiet: true, to: 'stash' });
+  s.cabin.leaks = [];
 }
 
 /** The bedding is wet from the roof. */

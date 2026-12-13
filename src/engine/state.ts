@@ -108,7 +108,7 @@ export function newGame(seed: number, mode: Mode): GameState {
       upgrades: [], placed: [], ashLine: false, windowLamp: false, barred: false, lights: {}, marks: [],
       // the roof has been patched with bark over the bed and is letting go; the glass is gone and rags fill the frame
       fix: { roof: 'patch', walls: 'proper', door: 'proper', windows: 'patch', chimney: 'proper' },
-      window: 'rags', leaks: [],
+      window: 'rags', leaks: [], pests: 5,
     },
     stash: [{ id: 'twigs', n: 3 }, { id: 'branches', n: 3 }, { id: 'newspaper', n: 2 }],
     pack: [{ id: 'thin_coat', n: 1, c: 70 }, { id: 'old_boots', n: 1, c: 55 }],

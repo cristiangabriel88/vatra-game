@@ -11,6 +11,7 @@ import type { GameState, Ing, ItemDef, Job, Part, Recipe, Slot, Stack, WindowSta
 import * as game from '../game';
 import { canPay, comfort, defence, displaySlots, hasTools, HOME_RANKS, homeRank, type HomeRank, ingHave, ingName } from '../systems/cabin';
 import { hasGutter, stateOf } from '../systems/parts';
+import { pestWord } from '../systems/pests';
 import { hearthDays, keeperOf, keptBy } from '../systems/hearths';
 import * as inv from '../systems/inv';
 import { isGuest } from '../engine/cond';
@@ -191,6 +192,8 @@ function cabin(s: GameState): (HTMLElement | null)[] {
     home: 'It is a home: the best sleep, the steadiest mind, and the fairest dealing from traders.',
   };
   out.push(h('p', { class: 'note' }, `${RANK_SAY[rank]}${next ? ` Mend and improve it a little more and it will be a ${next}.` : ''}`));
+  const px = s.cabin.pests ?? 0;
+  if (px >= 15) out.push(h('p', { class: 'note' }, `Mice: ${pestWord(s)}. They come in through gaps in the walls, under a loose door and up through the old floor, and they eat the stores${px >= 30 ? ' and keep you awake' : ''}. Sound walls, a new floor, traps or a cat keep them down.`));
   out.push(sec('fabric of the house', rank));
   for (const p of PARTS) {
     const v = s.cabin.parts[p];

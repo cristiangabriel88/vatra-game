@@ -238,7 +238,12 @@ export function giftValue(s: GameState, id: string, itemId: string): number {
 
 // ---- barter
 /** Word gets round that you keep a good house: people deal more fairly with someone who is plainly staying. */
-const standing = (s: GameState): number => { const r = s.vars['home_rank'] ?? 0; return r >= 3 ? 0.1 : r >= 2 ? 0.05 : 0; };
+const standing = (s: GameState): number => {
+  const r = s.vars['home_rank'] ?? 0;
+  // a carpenter who saw a poor house tells the valley about it, and for a while it costs you
+  const talk = s.vars['bad_word'] !== undefined && dayOf(s) - s.vars['bad_word'] < 6 ? -0.1 : 0;
+  return (r >= 3 ? 0.1 : r >= 2 ? 0.05 : 0) + talk;
+};
 export function buyPrice(s: GameState, id: string, itemId: string): number {
   const m = (NPC[id]?.trader?.markup ?? 1.3) * (1 - standing(s));
   return Math.max(1, Math.round((ITEM[itemId]?.v ?? 1) * m));

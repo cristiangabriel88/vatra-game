@@ -29,7 +29,7 @@ export function gloom(s: GameState): number {
 
 export function comfort(s: GameState): number {
   // daylight through glass is a comfort; boards and rags shut it out
-  let c = bonus(s, 'comfort') + (s.cabin.window === 'pane' ? 2 : s.cabin.window === 'glazed' ? 1 : 0);
+  let c = bonus(s, 'comfort') + (s.cabin.window === 'pane' ? 2 : s.cabin.window === 'glazed' ? 1 : 0) + (s.flags['cat'] ? 2 : 0);
   const shelf = hasUp(s, 'memorial_shelf');
   for (const id of s.cabin.placed) c += (ITEM[id]?.comfort ?? 1) * (shelf && mourned(s, id) ? 2 : 1);
   return c - gloom(s);
@@ -84,7 +84,7 @@ export function defence(s: GameState): number {
 /** What the door and the window themselves add or take away: a door that hangs loose and an empty frame let things in. */
 export function fabricDefence(s: GameState): number {
   const door = s.cabin.parts.door, win = s.cabin.window;
-  return (door < 20 ? -2 : door < 40 ? -1 : door >= 80 ? 1 : 0) + (win === 'open' ? -2 : win === 'rags' ? -1 : 0);
+  return (door < 20 ? -2 : door < 40 ? -1 : door >= 80 ? 1 : 0) + (win === 'open' ? -2 : win === 'rags' ? -1 : 0) + (s.flags['wall_hole'] ? -2 : 0);
 }
 
 export const displaySlots = (s: GameState): number => 4 + bonus(s, 'storage');

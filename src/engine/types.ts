@@ -64,6 +64,9 @@ export type Cond =
   | { t: 'part'; p: Part; op: Op; v: number } // the condition of a part of the cabin, 0..100
   | { t: 'window'; in: WindowState[] }      // what fills the window frame
   | { t: 'leak'; spot?: LeakSpot }          // the roof is letting rain in (at this spot)
+  | { t: 'rank'; op: Op; v: number }        // how good a home the cabin is: 0 shelter, 1 hut, 2 cabin, 3 home
+  | { t: 'pests'; op: Op; v: number }       // how many mice are in the house, 0..100
+  | { t: 'soot'; op: Op; v: number }        // soot in the chimney, 0..100
   | { t: 'bright'; n: number }              // carrying a working light of at least this power (candle 1, torch or oil lamp 2, storm or carbide lamp 3)
   | { t: 'armed'; n: number }               // carrying something with at least this weapon value
   | { t: 'worn'; tag: string }              // the best tool with this tag could do with sharpening or mending
@@ -114,6 +117,13 @@ export type Effect =
   | { t: 'tension'; d: number }
   | { t: 'damage'; part: Part; d: number }        // negative d damages, positive repairs
   | { t: 'leak'; spot: LeakSpot; under?: string }  // rain comes through the roof here (with a vessel set under it)
+  | { t: 'catch'; spot: LeakSpot }                 // set the best free vessel under the drip at this spot
+  | { t: 'window'; to: WindowState }               // put this in the window frame
+  | { t: 'pests'; d: number }                      // more mice (or fewer, below zero)
+  | { t: 'soot'; to: number }                      // the chimney's soot burned or swept down to this
+  | { t: 'mendWorst'; gain: number }               // someone mends the worst part of the house properly
+  | { t: 'stopLeaks' }                             // the drips are stopped for now (what was caught goes to the stores)
+  | { t: 'bedAside' }                              // the bed is dragged out from under the drip
   | { t: 'wear'; tag: string; d: number }         // wear down the best tool with this tag
   | { t: 'schedule'; id: string; days: number }   // queue an encounter
   | { t: 'ending'; id: string }
@@ -493,6 +503,8 @@ export interface GameState {
     fix: Record<Part, 'patch' | 'proper'>;
     window: WindowState;
     leaks: Leak[];
+    /** Mice in the house, 0..100. */
+    pests?: number;
   };
   stash: Stack[];
   pack: Stack[];

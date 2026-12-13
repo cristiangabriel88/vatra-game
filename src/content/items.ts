@@ -374,6 +374,9 @@ export const ITEMS: ItemDef[] = [
   U('priest_stole', 'The Priest\'s Stole', 0.2, 0, 'Black silk, silver crosses, darned many times by a clumsy hand.', { wear: { slot: 'head', warm: 1, mat: 'cloth' }, read: 'priest_stole', comfort: 2 }),
 ];
 
+// 'edible': anything a starving person would take, raw or cooked; not tobacco, and not what would poison them
+for (const d of ITEMS) if (d.food && (d.food.food ?? 0) > 0 && d.food.verb !== 'smoke' && (d.food.risk ?? 0) < 0.5) (d.tags ??= []).push('edible');
+
 export const ITEM: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const item = (id: string): ItemDef => {
   const d = ITEM[id];

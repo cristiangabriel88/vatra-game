@@ -513,9 +513,9 @@ export const encounters: Encounter[] = [
       { label: 'Bring them in and feed them', needs: [hasTag('meal')], hint: 'You would need something cooked.',
         text: `He eats very slowly, to make it last. She lets him have most of it and says she isn't hungry. When they go, he holds your hand in both of his and says a blessing so old you only know the tune.`,
         fx: [takeTag('meal', 1), st('mind', 6), tense(-3), set('people_fed_table'), later('people.hungry_gift', 6)] },
-      { label: 'Hand something out to them', needs: [hasTag('preserved')], hint: 'Anything that keeps in a pocket.',
-        text: `She divides it on the spot, the bigger half to him, and they both pretend she hasn't. "God see it," she says. They go off down the path holding each other up.`,
-        fx: [takeTag('preserved', 1), st('mind', 3), set('people_fed_door'), later('people.hungry_gift', 6)] },
+      { label: 'Hand something out to them', needs: [hasTag('edible')], hint: 'Anything at all to eat.',
+        text: `Whatever it is, he takes it in both hands. She divides it on the spot, the bigger half to him, and they both pretend she hasn't. "God see it," she says. They go off down the path holding each other up.`,
+        fx: [takeTag('edible', 1), st('mind', 3), set('people_fed_door'), later('people.hungry_gift', 6)] },
       { label: 'Tell them you have nothing',
         text: [
           { if: [fire('>=', 13)], t: `"No. Well." She puts her father's hat back on for him. They don't argue. As they turn away, neither of them looks up at your chimney, which is smoking.` },

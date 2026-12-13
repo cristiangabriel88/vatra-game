@@ -215,11 +215,13 @@ function renderStatus(): void {
   const box = $('status');
   box.replaceChildren();
   if (!s.flags['stoked']) return;
-  if (s.where.at === 'cabin') box.append(statEl('fire', game.fireWord(s), s.fire.heat, s.fire.heat >= 13 ? 'fire' : ''));
+  // every bar, once it has appeared, stays for good: the fire too, away from home
+  box.append(statEl('fire', game.fireWord(s), s.fire.heat, s.fire.heat >= 13 ? 'fire' : ''));
+  const all = dayOf(s) >= 3; // from the third day on every bar shows, saves from before this rule included
   const show: [StatKey, boolean][] = [
-    ['warmth', hasFeature(s, 'warmth')], ['food', hasFeature(s, 'hunger')], ['water', hasFeature(s, 'thirst')],
-    ['rest', hasFeature(s, 'sleep') || hasFeature(s, 'rest')], ['mind', hasFeature(s, 'mind')],
-    ['health', hasFeature(s, 'health') || s.stats.health < 60],
+    ['warmth', all || hasFeature(s, 'warmth')], ['food', all || hasFeature(s, 'hunger')], ['water', all || hasFeature(s, 'thirst')],
+    ['rest', all || hasFeature(s, 'sleep') || hasFeature(s, 'rest')], ['mind', all || hasFeature(s, 'mind')],
+    ['health', all || hasFeature(s, 'health')],
   ];
   for (const [k, ok] of show) {
     if (!ok) continue;

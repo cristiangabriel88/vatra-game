@@ -3,9 +3,10 @@ import { AILMENT } from '../content/ailments';
 import { MARKS } from '../content/marks';
 import { ITEM } from '../content/items';
 import { emit } from '../engine/bus';
+import { unlockFeature } from '../engine/fx';
 import { isDark, residentsOf } from '../engine/cond';
 import { atCabin, chance, clamp, DAY, dayOf, feed, hourOf, phaseOf, pickW, rint, rnd, seasonOf } from '../engine/state';
-import type { GameState, ItemDef, Part, Season, StatKey, Weather } from '../engine/types';
+import type { Feature, GameState, ItemDef, Part, Season, StatKey, Weather } from '../engine/types';
 import { bonus, comfort, hasUp, partsAvg } from './cabin';
 import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
 import { darkHourly, darkStage, DARK_DRAIN, onFireDied, residentsTend, streakDawn, tickDark } from './dark';
@@ -450,6 +451,8 @@ function tickBody(s: GameState, f: number, act: Activity): void {
   st.warmth += warmthStep(s, act) * f;
 
   st.health += bodyStep(s, act) * f;
+  // the body bar appears the first time it slips, and stays
+  if (st.health < 60) unlockFeature(s, 'health');
   if (st.rest <= 0) st.mind -= 0.25 * f;
 
   // mind
@@ -694,11 +697,15 @@ function stashSwap(s: GameState, from: string, to: string, n: number): number {
   return moved;
 }
 
+const BODY_FEATURES: Feature[] = ['warmth', 'hunger', 'thirst', 'rest', 'mind', 'health'];
+
 function dawn(s: GameState): void {
   const day = dayOf(s);
   s.lastDay = day;
   const home = atCabin(s);
   feed(s, `Day ${day}`, 'h');
+  // by the third morning every bar of the body is showing, whatever has or has not happened yet, and none ever leaves
+  if (day >= 3) for (const k of BODY_FEATURES) unlockFeature(s, k);
   fadeMarks(s);
   // the thaw comes on day 45, or the morning after you choose to go on past an ending in winter
   if (!s.flags['thaw'] && (day >= 45 || s.flags['thaw_next'])) {

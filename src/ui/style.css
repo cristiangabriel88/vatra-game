@@ -197,6 +197,9 @@ label.opt { display: flex; justify-content: space-between; align-items: center; 
 #modal.title .box { animation: fade 1.6s ease both; }
 #modal .credit { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); font-size: 0.72em; letter-spacing: 0.14em; color: var(--dim); opacity: 0.45; text-decoration: none; transition: opacity .3s; }
 #modal .credit:hover { opacity: 0.9; }
+.credit-line { text-align: center; margin-top: 48px; }
+.credit-line a { font-size: 0.72em; letter-spacing: 0.14em; color: var(--dim); opacity: 0.45; text-decoration: none; transition: opacity .3s; }
+.credit-line a:hover { opacity: 0.9; }
 #modal .box { max-width: 34em; text-align: center; }
 #modal h1 { font-weight: 400; letter-spacing: 0.5em; font-size: 2.6em; margin: 0 0 0 0.5em; color: #eadcb8; text-shadow: 0 0 40px rgba(217, 144, 61, .35); }
 #modal h2 { font-weight: 400; font-variant: small-caps; letter-spacing: 0.3em; color: var(--amber); margin: 0 0 18px; }

@@ -536,6 +536,7 @@ function menu(s: GameState): (HTMLElement | null)[] {
   const seen = store.loadEndings();
   out.push(sec('endings', `${seen.length} of ${ENDINGS.length}`));
   out.push(h('p', { class: 'note' }, ENDINGS.map((e) => (seen.includes(e.id) ? e.title : e.secret ? '· · ·' : '?')).join('   ')));
+  out.push(h('div', { class: 'credit-line' }, h('a', { href: 'https://cristiangabriel.dev', target: '_blank', rel: 'noopener' }, 'cristiangabriel.dev')));
   return out;
 }
 

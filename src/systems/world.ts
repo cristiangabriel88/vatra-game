@@ -6,7 +6,7 @@ import { emit } from '../engine/bus';
 import { addJournal, unlockFeature } from '../engine/fx';
 import { isDark, residentsOf } from '../engine/cond';
 import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, pickW, rint, rnd, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from '../engine/state';
-import type { Feature, GameState, ItemDef, Part, Season, StatKey, Weather } from '../engine/types';
+import type { Feature, GameState, ItemDef, Part, Season, Slot, Stack, StatKey, Weather } from '../engine/types';
 import { bonus, comfort, hasUp, HOME_RANKS, homeRank, type HomeRank } from './cabin';
 import { bedWet, boarded, dailyWear, glass, hasGutter, leakHour, roomLit, settleWindow, stormMul, tightness } from './parts';
 import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
@@ -14,6 +14,7 @@ import { darkHourly, darkStage, DARK_DRAIN, onFireDied, residentsTend, streakDaw
 import { hearthDawn } from './hearths';
 import { npcDawn, setNpc, shortOf } from './npc';
 import { pestDawn, pestSleep } from './pests';
+import { anyFrozen, canWet, exposed, fireHere, MAT, WET_SLOTS, wetness, wornStack } from './wet';
 
 /** `heavy` is hard labour outdoors: felling and hauling wood. */
 export type Activity = 'idle' | 'work' | 'heavy' | 'sleep' | 'travel';
@@ -181,8 +182,9 @@ export function feltTemp(s: GameState): number {
   const cw = clothingWarmth(s);
   const inside = atCabin(s) && !s.flags['outdoors'];
   let t = (inside ? roomTemp(s) : outsideTemp(s)) + cw.warm * 0.55;
-  if (!inside && (isWet(s.weather) || isSnowing(s.weather))) t -= Math.max(0, 7 - cw.rain * 0.9);
-  if (inside && s.t < (s.vars['wet_until'] ?? 0)) t -= 4; // came home wet: an hour before your clothes are dry
+  // rain or snow on face and neck; what soaks into your clothes is counted below
+  if (!inside && (isWet(s.weather) || isSnowing(s.weather))) t -= Math.max(0, 3 - cw.rain * 0.4);
+  t -= wetness(s) * 6 + (anyFrozen(s) ? 2 : 0); // wet clothes draw the heat out of you as they dry
   if (!atCabin(s) && s.where.at === 'loc') t += 2; // some shelter among walls
   return t;
 }
@@ -229,6 +231,91 @@ export function warmthStep(s: GameState, act: Activity): number {
   }
   // embers, a dead hearth, or out in the weather: warmth runs out steadily; work makes some of it back
   return -chill(felt) * hard * (act === 'heavy' ? 0.4 : act === 'work' ? 0.45 : act === 'travel' ? 0.65 : 1);
+}
+
+// ----------------------------------------------------------------- wet clothes
+// Values per ten minutes, in points of wetness (0..100). See systems/wet.ts for the stuff things are made of.
+const SOAK: Partial<Record<Weather, number>> = { drizzle: 5, rain: 14, downpour: 25, storm: 28, snow: 2, blizzard: 4 };
+const SLOT_SOAK: Partial<Record<Slot, number>> = { body: 1, head: 1.1, hands: 0.8, feet: 0.6 };
+/** How much rain a garment lets through: an oiled coat almost none, town cloth nearly all. */
+const shed = (d: ItemDef): number => Math.max(0.08, 1 - (d.wear?.rain ?? 0) / 10);
+const sinceRain = (s: GameState): number => s.t - (s.vars['last_rain_t'] ?? -1e9);
+const lower = (d: ItemDef): string => d.name.replace(/^The /, 'the ').toLowerCase();
+const isAre = (d: ItemDef): string => (isPluralName(d.name) ? 'are' : 'is');
+
+/** Water in, water out: rain and wet ground soak what you wear; body heat, air and above all a fire dry it. */
+export function tickWet(s: GameState, f: number, act: Activity): void {
+  if (isWet(s.weather)) s.vars['last_rain_t'] = s.t;
+  const out = exposed(s);
+  const fire = fireHere(s);
+  const inside = atCabin(s) && !s.flags['outdoors'];
+  const outT = outsideTemp(s);
+  const air = inside ? roomTemp(s) : outT;
+  let soak = out ? SOAK[s.weather] ?? 0 : 0;
+  if (soak && isSnowing(s.weather) && outT > -1) soak *= 2; // wet snow melts into you
+  // grass and mud after rain, slush in a thaw: the feet take it
+  const wetGround = out && !soak && (sinceRain(s) < 360 || ((isSnowing(s.weather) || seasonOf(s) === 'winter' || dayOf(s) - (s.vars['last_snow'] ?? -99) <= 2) && outT > 0));
+
+  // the air: warm and moving air takes water fast, cold or damp air hardly at all
+  let A = Math.min(1.2, Math.max(0.1, (air + 5) / 20));
+  if (!inside && !fire) {
+    if (s.weather === 'mist' || s.weather === 'fog' || sinceRain(s) < 180) A *= 0.5;
+    if (s.weather === 'wind') A *= 1.4;
+    if (s.weather === 'gale') A *= 1.6;
+    if (sunOut(s)) A *= 1.3;
+  } else if (!fire) A *= 0.8;
+  const F = fire > 0 ? 1.5 + fire * 0.07 : 0;
+  // your own heat: a warm body dries what it wears, a cold one barely
+  const w = s.stats.warmth;
+  const B = (w >= 58 ? 1.2 : w >= 40 ? 0.8 : w >= 22 ? 0.35 : 0.12) * (act === 'work' || act === 'heavy' || act === 'travel' ? 1.3 : 1);
+  const freezing = air < -2 && !fire;
+  const thawing = fire > 0 || air > 2;
+
+  const dry = (st: Stack, d: ItemDef, rate: number): void => {
+    st.wet = (st.wet ?? 0) - rate * MAT[d.wear!.mat!].dry * (st.frozen ? 0.1 : 1) * f;
+    if (st.wet < 0.5) { delete st.wet; delete st.frozen; }
+  };
+  const ice = (st: Stack, d: ItemDef, worn: boolean): void => {
+    if (st.frozen && thawing) { delete st.frozen; if (worn) feed(s, `Your ${lower(d)} ${isAre(d)} thawing. ${isPluralName(d.name) ? 'They steam' : 'It steams'} in the warmth.`, 'q'); }
+    else if (!st.frozen && freezing && (st.wet ?? 0) >= 25) { st.frozen = true; if (worn) feed(s, `Your ${lower(d)} ${isPluralName(d.name) ? 'have' : 'has'} frozen stiff.`, 'q'); }
+  };
+
+  const worn = new Set<Stack>();
+  for (const [slot] of WET_SLOTS) {
+    const st = wornStack(s, slot);
+    const d = st && ITEM[st.id];
+    if (!st || !d || !canWet(d)) continue;
+    worn.add(st);
+    const before = st.wet ?? 0;
+    let gain = soak * shed(d) * (SLOT_SOAK[slot] ?? 1);
+    if (slot === 'feet' && wetGround) gain += 3 * shed(d);
+    if (gain > 0) st.wet = Math.min(100, before + gain * f);
+    else if (before > 0) dry(st, d, (B + A * 0.5 + F) * (slot === 'feet' ? 0.35 : 1)); // boots on your feet: no air gets in, they stay wet for days
+    ice(st, d, true);
+    const now = st.wet ?? 0;
+    if (slot === 'body' && before < 50 && now >= 50) feed(s, isSnowing(s.weather) ? `The snow has melted into your ${lower(d)}. It hangs on you, cold and heavy.` : `The rain has come through your ${lower(d)}. It hangs on you, cold and heavy.`, 'q');
+    if (slot === 'feet' && before < 50 && now >= 50) feed(s, `Your ${lower(d)} ${isAre(d)} full of water.`, 'q');
+    if (slot === 'body' && before > 0 && now === 0) feed(s, `Your ${lower(d)} ${isAre(d)} dry again.`, 'q');
+  }
+  // things not worn: hung up by a fire, carried in the pack, lying about the cabin
+  // on the road, whatever was hung up to dry is on your back again
+  if (s.where.at === 'travel' && s.pack.some((st) => st.hung)) {
+    for (const st of s.pack) delete st.hung;
+    feed(s, 'You took your things down from by the fire when you left. They are in your pack.', 'q');
+  }
+  const line = atCabin(s) && hasUp(s, 'drying_line') ? 1.3 : 1;
+  for (const st of s.pack) {
+    const d = ITEM[st.id];
+    if (!st.wet || worn.has(st) || !canWet(d)) continue;
+    dry(st, d, st.hung ? (A * 0.8 + F * 2.2) * line : A * 0.4);
+    ice(st, d, false);
+  }
+  if (atCabin(s)) for (const st of s.stash) {
+    const d = ITEM[st.id];
+    if (!st.wet || !canWet(d)) continue;
+    dry(st, d, A * 0.6 + F * 0.6);
+    ice(st, d, false);
+  }
 }
 
 // ------------------------------------------------------------------------ fire
@@ -458,6 +545,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     if (hasUp(s, 'straw_tick')) q += 0.15;
     q += st.warmth > 40 ? 0.1 : -0.25;
     if (atCabin(s) && bedWet(s)) q -= 0.25; // a wet bed: you wake and turn and wake
+    if (wetness(s) > 0.3) q -= 0.2; // asleep in wet clothes
     if (atCabin(s)) q += RANK_SLEEP[homeRank(s)] - pestSleep(s); // a sound house sleeps better than a shelter; mice in the walls wake you
     // a dark house gives bad dreams: half the good of the sleep
     if (atCabin(s) && darkStage(s) >= 1) q *= darkStage(s) >= 3 ? 0.35 : 0.5;
@@ -627,7 +715,7 @@ function coolDown(s: GameState): void {
   if (any) feed(s, 'What you heated has gone cold.', 'q');
 }
 
-function hourly(s: GameState): void {
+function hourly(s: GameState, act: Activity = 'idle'): void {
   // ailments
   const nurse = s.npcs['ilinca']?.status === 'home' ? 1.5 : 1;
   for (let i = s.ailments.length - 1; i >= 0; i--) {
@@ -649,7 +737,10 @@ function hourly(s: GameState): void {
   }
   coolDown(s);
   // cold sickness
-  if (s.stats.warmth < 12 && chance(s, s.mode === 'forgiving' ? 0.06 : 0.11)) addAilment(s, outsideTemp(s) < -6 && !s.equip.hands && !atCabin(s) ? 'frostnip' : 'chill');
+  // wet and cold together is how a chill takes hold; asleep in wet clothes, twice as likely
+  const wet = wetness(s), wetMul = (wet > 0.35 ? 1.5 : 1) * (wet > 0.3 && act === 'sleep' ? 2 : 1);
+  if (s.stats.warmth < 12 && chance(s, (s.mode === 'forgiving' ? 0.06 : 0.11) * wetMul)) addAilment(s, outsideTemp(s) < -6 && !s.equip.hands && !atCabin(s) ? 'frostnip' : 'chill');
+  else if (wet > 0.35 && s.stats.warmth < 30 && chance(s, (s.mode === 'forgiving' ? 0.04 : 0.07) * wetMul)) addAilment(s, 'chill');
   // storms wear the cabin
   const p = s.cabin.parts;
   if (['storm', 'gale', 'blizzard', 'downpour'].includes(s.weather)) {
@@ -916,9 +1007,10 @@ export function advance(s: GameState, minutes: number, act: Activity = 'idle'): 
       tickFire(s, f);
       tickDark(s);
       if (s.t >= s.weatherUntil) nextWeather(s);
+      tickWet(s, f, act);
       tickBody(s, f, act);
       tickLight(s, f);
-      if (Math.floor(prev / 60) !== Math.floor(s.t / 60)) hourly(s);
+      if (Math.floor(prev / 60) !== Math.floor(s.t / 60)) hourly(s, act);
       if (Math.floor((prev - 360) / DAY) !== Math.floor((s.t - 360) / DAY)) dawn(s);
     });
     if (s.stats.health <= 0) {

@@ -1,7 +1,7 @@
 // The game's verbs. The interface calls these; each changes the state and returns.
 import { AILMENT } from './content/ailments';
 import { JLINKS, NPC, SCENES } from './content/index';
-import { ITEM, itOf, plural } from './content/items';
+import { isPluralName, ITEM, itOf, plural } from './content/items';
 import { PART_REPAIRS, RECIPE, RECIPES } from './content/recipes';
 import { UPGRADE, UPGRADES } from './content/upgrades';
 import { emit } from './engine/bus';
@@ -17,6 +17,7 @@ import { darkStage, encounterMul, gapMin, tellFedBy } from './systems/dark';
 import { enterScene, onSceneClosed, trigger } from './systems/scenes';
 import { type Activity, addAilment, advance, bedWarmth, cureAilment, GRATE_KG, grateLoad, isSnowing, isWet, litOf, mendMarks, setMark } from './systems/world';
 import { MARKS } from './content/marks';
+import { canWet, fireHere, wornStack } from './systems/wet';
 
 const outdoors = (s: GameState, minutes: number, act: Activity = 'work'): void => {
   s.flags['outdoors'] = true;
@@ -497,6 +498,13 @@ export function fetchWater(s: GameState, from: 'stream' | 'well' | 'snow'): void
     feedGained(s, [['dirty_water', Math.min(2, vesselCap(s))]]);
   } else {
     outdoors(s, 25);
+    // the bank is mud and the good water is a step out: the boots go in
+    const boots = wornStack(s, 'feet'), bd = boots && ITEM[boots.id];
+    if (boots && bd && canWet(bd)) {
+      const before = boots.wet ?? 0;
+      boots.wet = Math.min(100, before + 40 * Math.max(0.05, 1 - (bd.wear?.rain ?? 0) / 8));
+      if (boots.wet - before >= 15) feed(s, `You step in to reach the clean water and the stream comes in over your ${bd.name.toLowerCase()}.`, 'q');
+    }
     const n = vesselCap(s);
     if (count(s, 'tuning_fork') > 0) {
       // the fork hums loudest over the spring that comes up clean through the stones
@@ -793,3 +801,20 @@ export function linkEntries(s: GameState, a: string, b: string): boolean {
 }
 
 export { hasFeature, bestTool };
+
+// ------------------------------------------------------------- wet clothes
+/** Take a wet thing off and hang it by the fire where you are: it dries about twice as fast as on you. */
+export function hangToDry(s: GameState, st: Stack): void {
+  const d = ITEM[st.id];
+  if (!st.wet || !canWet(d) || fireHere(s) <= 0 || !s.pack.includes(st)) return;
+  const slot = d.wear!.slot;
+  if (s.equip[slot] === st.id && wornStack(s, slot) === st) delete s.equip[slot];
+  st.hung = true;
+  const pl = isPluralName(d.name);
+  feed(s, `You take off the ${d.name.toLowerCase()} and hang ${pl ? 'them' : 'it'} close to the fire. Steam starts to come off ${pl ? 'them' : 'it'}.`, 'q');
+}
+export function takeDown(s: GameState, st: Stack): void {
+  if (!st.hung) return;
+  delete st.hung;
+  feed(s, `You take the ${ITEM[st.id].name.toLowerCase()} down from by the fire.`, 'q');
+}

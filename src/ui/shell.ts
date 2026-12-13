@@ -13,6 +13,7 @@ import { choicesOf, choose, isRepeat, closeTalk, talkId } from '../systems/scene
 import { beginReturn, restOnRoad, turnBack, walkOn } from '../systems/travel';
 import { bodyTrend, fireMinutes, grateWords, isSnowing } from '../systems/world';
 import { bedWet, LEAK_WHERE, VESSEL } from '../systems/parts';
+import { anyFrozen, wetness } from '../systems/wet';
 
 /** The backward watch counts the fire down: rounded the way you would read it off a dial. */
 const watchLeft = (m: number): string => (m < 50 ? `${Math.max(5, Math.round(m / 5) * 5)} min` : `${Math.round(m / 30) / 2} h`);
@@ -195,9 +196,9 @@ const WORDS: Record<StatKey, string[]> = {
 const LABEL: Record<StatKey, string> = { food: 'hunger', water: 'thirst', warmth: 'warmth', rest: 'rest', mind: 'mind', health: 'body' };
 export const statWord = (k: StatKey, v: number): string => WORDS[k][v <= 8 ? 0 : v < 22 ? 1 : v < 40 ? 2 : v < 58 ? 3 : v < 85 ? 4 : 5];
 
-function statEl(label: string, word: string, v: number, cls = '', tip?: string): HTMLElement {
+function statEl(label: string, word: string, v: number, cls = '', tip?: string, extra?: HTMLElement | null): HTMLElement {
   const b = h('b'); b.style.width = `${Math.max(0, Math.min(100, v))}%`;
-  return h('div', { class: `stat ${cls} ${v < (label === 'fire' ? 13 : 25) ? 'low' : ''}`, title: tip }, h('span', null, h('span', null, label), h('em', null, word)), h('i', null, b));
+  return h('div', { class: `stat ${cls} ${v < (label === 'fire' ? 13 : 25) ? 'low' : ''}`, title: tip }, h('span', null, h('span', null, label), h('em', null, word, extra ?? null)), h('i', null, b));
 }
 
 /** The body's heading, told on hover: mending, holding or failing, and why. */
@@ -223,7 +224,9 @@ function renderStatus(): void {
   ];
   for (const [k, ok] of show) {
     if (!ok) continue;
-    box.append(statEl(LABEL[k], statWord(k, s.stats[k]), s.stats[k], `k-${k}`, k === 'health' ? bodyTip(s) : undefined));
+    // wet clothes show beside the warmth, in blue
+    const wet = k === 'warmth' ? (anyFrozen(s) ? 'frozen' : wetness(s) >= 0.3 ? 'wet' : '') : '';
+    box.append(statEl(LABEL[k], statWord(k, s.stats[k]), s.stats[k], `k-${k}`, k === 'health' ? bodyTip(s) : wet ? `your clothes are ${wet}` : undefined, wet ? h('span', { class: 'wet' }, ` · ${wet}`) : null));
   }
   if (s.ailments.length) box.append(h('div', { id: 'ail' }, s.ailments.map((a) => (AILMENT[a.id]?.name ?? a.id) + (a.treated ? ' (treated)' : '')).join(' · ')));
 }

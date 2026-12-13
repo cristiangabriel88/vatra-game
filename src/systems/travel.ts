@@ -6,7 +6,7 @@ import { chance, clamp, feed, phaseOf, seasonOf } from '../engine/state';
 import type { GameState, LocationDef, RouteDef } from '../engine/types';
 import { hasUp } from './cabin';
 import { darkStage, tellFedBy } from './dark';
-import { capacity, clothingWarmth, packWeight } from './inv';
+import { capacity, packWeight } from './inv';
 import { shortOf } from './npc';
 import { enterScene, trigger } from './scenes';
 import { advance, isSnowing, isWet, setMark, sunOut, travelSlow } from './world';
@@ -111,14 +111,7 @@ function arriveHome(s: GameState): void {
   s.stats.mind = clamp(s.stats.mind + (s.fire.heat >= 13 ? 6 : 1) + (seen ? 3 : 0));
   s.director.tension = clamp(s.director.tension - 12);
   if (s.companion) s.companion = null;
-  if (isWet(s.weather) || isSnowing(s.weather)) {
-    setMark(s, 'mud');
-    // soaked through: an hour before you are dry, unless there is a line under the roof for the wet things
-    if (clothingWarmth(s).rain < 5.5) {
-      if (hasUp(s, 'drying_line')) feed(s, 'You hang your wet things on the line under the roof and put on what is dry.', 'q');
-      else { s.vars['wet_until'] = s.t + 60; feed(s, 'You are wet through. It will be an hour before your clothes dry and you feel warm again.', 'q'); }
-    }
-  }
+  if (isWet(s.weather) || isSnowing(s.weather)) setMark(s, 'mud'); // what got into your clothes on the road dries in its own time (tickWet)
   tellFedBy(s);
   // the ninth fire went dark while you were gone: something has been in the house, and it may still be here
   if (darkStage(s) >= 1) trigger(s, 'home');

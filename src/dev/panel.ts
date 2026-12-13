@@ -12,6 +12,7 @@ import { add } from '../systems/inv';
 import { setNpc } from '../systems/npc';
 import { eligible, startEncounter, wantedBeats } from '../systems/scenes';
 import { advance, setWeather } from '../systems/world';
+import { canWet, WET_SLOTS, wornStack } from '../systems/wet';
 import { $, G, act, h, onRender, render } from '../ui/core';
 
 let open = false;
@@ -45,6 +46,7 @@ function draw(): void {
       btn('all recipes', () => run(() => { for (const r of RECIPES) if (!s.recipes.includes(r.id)) s.recipes.push(r.id); })),
       btn('all upgrades', () => run(() => { for (const u of UPGRADES) if (!s.cabin.upgrades.includes(u.id)) s.cabin.upgrades.push(u.id); })),
       btn('starter kit', () => run(() => { for (const [id, n] of [['hatchet', 1], ['folding_knife', 1], ['matches', 10], ['birch_log', 20], ['clean_water', 10], ['canned_beans', 6], ['rope', 2], ['tallow_lamp', 1], ['board', 8], ['nails', 30], ['hammer', 1]] as [string, number][]) { try { add(s, id, n, { quiet: true }); } catch { /* id absent */ } } })),
+      btn('soak me', () => run(() => { for (const [slot] of WET_SLOTS) { const st = wornStack(s, slot); if (st && canWet(ITEMS.find((d) => d.id === st.id))) st.wet = 90; } })),
       btn('close scene', () => run(() => { s.scene = null; s.talk = null; s.trade = null; })),
       btn('kill fire', () => run(() => { s.fire.fuel = []; s.fire.coals = 0; s.fire.heat = 0.3; s.flags['stoked'] = true; advance(s, 10); })),
       btn('dark +12h', () => run(() => { if (s.vars['dark_since'] !== undefined) { s.vars['dark_since'] -= 720; advance(s, 10); } })),

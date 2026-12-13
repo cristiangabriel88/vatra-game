@@ -25,6 +25,8 @@ export type Job = 'rest' | 'wood' | 'forage' | 'water' | 'cook' | 'mend' | 'watc
 export type Mode = 'forgiving' | 'hard' | 'permadeath';
 
 /** Visual backdrop for the scene canvas. */
+export type Mat = 'cloth' | 'wadding' | 'wool' | 'felt' | 'leather' | 'fleece' | 'oilskin' | 'rubber';
+
 export type SceneKind =
   | 'cabin' | 'clearing' | 'forest' | 'deepforest' | 'village' | 'tower' | 'rail' | 'tunnel'
   | 'water' | 'mine' | 'shrine' | 'station' | 'grave' | 'farm' | 'sawmill' | 'train' | 'cellar' | 'void';
@@ -271,7 +273,8 @@ export interface ItemDef {
     cools?: string;
   };
   med?: { cures?: string[]; health?: number; mind?: number; rest?: number };
-  wear?: { slot: Slot; warm?: number; rain?: number; carry?: number };
+  /** mat: what it is made of, which decides how it takes rain and dries (see systems/wet.ts). */
+  wear?: { slot: Slot; warm?: number; rain?: number; carry?: number; mat?: Mat };
   light?: { power: number };
   /** Bonus in a stand-off when carried. */
   weapon?: number;
@@ -450,7 +453,8 @@ export interface JournalLink { a: string; b: string; text: string; fx?: Effect[]
 export interface EndingDef { id: string; title: string; text: Text[]; secret?: boolean; stay?: { label: string; desc: string } }
 
 // --------------------------------------------------------------------- state
-export interface Stack { id: string; n: number; c?: number; age?: number }
+/** wet: 0..100 for clothing soaked by the weather; frozen: wet and frozen stiff; hung: taken off and hung by a fire to dry. */
+export interface Stack { id: string; n: number; c?: number; age?: number; wet?: number; frozen?: true; hung?: true }
 
 export interface FireState {
   /** 0 dead, 1..12 embers, 13+ flame. */

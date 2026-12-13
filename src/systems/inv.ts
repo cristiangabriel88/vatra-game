@@ -2,6 +2,7 @@ import { isPocket, ITEM, item, plural } from '../content/items';
 import { emit } from '../engine/bus';
 import { atCabin, feed, hourOf, rnd } from '../engine/state';
 import type { GameState, ItemDef, Slot, Stack } from '../engine/types';
+import { warmKept, waterKg } from './wet';
 
 /** Everything the player can reach right now: the pack, plus the cabin's stores when at home. */
 export function reach(s: GameState): Stack[] {
@@ -162,7 +163,8 @@ function worstTool(s: GameState, tag: string): Stack | null {
   return worst;
 }
 
-export const stackWeight = (st: Stack): number => (ITEM[st.id]?.w ?? 0) * st.n;
+/** What a stack weighs, with the water in it if it is wet. */
+export const stackWeight = (st: Stack): number => (ITEM[st.id]?.w ?? 0) * st.n + waterKg(st);
 export const packWeight = (s: GameState): number => s.pack.reduce((a, st) => a + stackWeight(st), 0);
 
 export function capacity(s: GameState): number {
@@ -210,6 +212,9 @@ export function equip(s: GameState, slot: Slot, id: string | null): void {
     move(s, 'stash', i, 1);
   }
   s.equip[slot] = id;
+  // whatever was hung up to dry comes down when you put it on
+  const st = s.pack.find((x) => x.id === id);
+  if (st?.hung) delete st.hung;
 }
 
 export function slotFor(d: ItemDef): Slot | null {
@@ -226,7 +231,7 @@ export function clothingWarmth(s: GameState): { warm: number; rain: number } {
     const st = s.pack.find((x) => x.id === id);
     const d = ITEM[id];
     const f = st?.c !== undefined ? 0.5 + st.c / 200 : 1;
-    warm += (d?.wear?.warm ?? 0) * f;
+    warm += (d?.wear?.warm ?? 0) * f * warmKept(st, d); // wet cloth keeps less of your heat
     rain += (d?.wear?.rain ?? 0) * f;
   }
   return { warm, rain };

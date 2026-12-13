@@ -9,6 +9,7 @@
   --moss: #2f4a3a;
   --amber: #d9903d;
   --rust: #b0573f;
+  --blue: #7f9fba;
   --glow: 0.3;
   --scale: 1;
   --serif: 'EB Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
@@ -136,6 +137,8 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 .row .n { color: var(--dim); font-size: 0.85em; white-space: nowrap; }
 .row.u > span:first-child { font-style: italic; font-family: var(--italic); }
 .row.worn > span:first-child::after { content: ' ·'; color: var(--amber); }
+.wet { color: var(--blue); }
+.row .wet { font-size: 0.85em; }
 .detail { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .detail h3 { margin: 0 0 4px; font-weight: 400; font-size: 1.1em; color: #f0e4c6; }
 .detail p { margin: 0 0 8px; color: var(--dim); }

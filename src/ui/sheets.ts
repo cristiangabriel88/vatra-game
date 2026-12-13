@@ -13,6 +13,7 @@ import { canPay, comfort, defence, displaySlots, hasTools, HOME_RANKS, homeRank,
 import { hasGutter, stateOf } from '../systems/parts';
 import { pestWord } from '../systems/pests';
 import { hearthDays, keeperOf, keptBy } from '../systems/hearths';
+import { canWet, fireHere, warmKept, wetLabel } from '../systems/wet';
 import * as inv from '../systems/inv';
 import { isGuest } from '../engine/cond';
 import { beginTalk, buyPrice, isHere, nameOf, npcOf, sellPrice, shortOf, stockOf } from '../systems/npc';
@@ -84,8 +85,8 @@ function pack(s: GameState): (HTMLElement | null)[] {
       const d = ITEM[st.id];
       const on = sel?.from === from && sel.id === st.id;
       return h('button', { class: `row ${on ? 'sel' : ''} ${d.unique ? 'u' : ''} ${worn(s, st.id) && from === 'pack' ? 'worn' : ''}`, onclick: () => { sel = { from, id: st.id }; render(); } },
-        h('span', null, d.name + (st.n > 1 ? ` ×${st.n}` : '')),
-        h('span', { class: 'n' }, kg(d.w * st.n)));
+        h('span', null, d.name + (st.n > 1 ? ` ×${st.n}` : ''), wetLabel(st) ? h('span', { class: 'wet' }, ` ${wetLabel(st)}`) : null),
+        h('span', { class: 'n' }, kg(inv.stackWeight(st))));
     });
   };
   const w = inv.packWeight(s), cap = inv.capacity(s);
@@ -103,14 +104,15 @@ function pack(s: GameState): (HTMLElement | null)[] {
     if (st.c !== undefined) meta.push(`condition ${Math.round(st.c)}%`);
     const fr = freshness(st, d); if (fr) meta.push(fr);
     if (d.wear?.warm) meta.push(`warmth ${d.wear.warm}`);
-    if (d.wear?.rain) meta.push('keeps rain off');
+    if (d.wear?.rain) meta.push(d.wear.rain >= 6 ? 'keeps rain off' : d.wear.rain >= 3 ? 'keeps some rain off' : 'lets rain through');
+    const wetNote = wetLabel(st) ? `${wetLabel(st)} · keeps ${Math.round(100 * warmKept(st, d))}% of its warmth` : '';
     if (d.wear?.carry) meta.push(`carries ${d.wear.carry} kg more`);
     if (d.fuel) meta.push(`burns ${game.burnTime(d.fuel.burn)}`, d.fuel.tinder ? 'catches at once' : d.fuel.catch >= 30 ? 'needs a hot fire' : d.fuel.catch >= 10 ? 'slow to catch' : 'catches quickly');
     if (d.light) meta.push('gives light');
     if (d.comfort) meta.push('a comfort to have about');
     const m = d.dur && d.repair ? game.mendCost(s, st) : null;
     const go = (fn: () => void): (() => void) => () => act(fn);
-    out.push(h('div', { class: 'detail top' }, h('h3', null, d.name), h('p', null, d.desc), h('div', { class: 'meta' }, meta.join(' · ')),
+    out.push(h('div', { class: 'detail top' }, h('h3', null, d.name), h('p', null, d.desc), h('div', { class: 'meta' }, meta.join(' · '), wetNote ? h('span', { class: 'wet' }, ` · ${wetNote}`) : null),
       h('div', { class: 'btns' },
         d.food ? b({ eat: 'Eat', drink: 'Drink', smoke: 'Smoke' }[game.verbOf(d.id)], go(() => game.eat(s, d.id))) : null,
         d.med && (!d.food || d.tags?.includes('antiseptic')) ? b(d.food ? `Clean a wound with ${itOf(d.id)}` : 'Use', go(() => game.useMed(s, d.id))) : null,
@@ -118,6 +120,8 @@ function pack(s: GameState): (HTMLElement | null)[] {
         d.use ? b(d.use.label, () => { G.sheet = null; act(() => game.useItem(s, d.id)); }, !s.scene, s.scene ? 'Not in the middle of this.' : '') : null,
         slot ? b(eq ? (slot === 'light' || slot === 'hand' ? 'Put away' : 'Take off') : slot === 'light' ? 'Carry as your light' : slot === 'hand' ? 'Carry in hand' : 'Put on', go(() => inv.equip(s, slot, eq ? null : d.id))) : null,
         d.comfort && home ? b(`Give ${itOf(d.id)} a place in the room`, go(() => { stir(0.6); game.placeItem(s, d.id); })) : null,
+        st.hung && from === 'pack' ? b('Take down', go(() => game.takeDown(s, st))) : null,
+        !st.hung && st.wet && from === 'pack' && canWet(d) ? b('Hang by the fire to dry', go(() => game.hangToDry(s, st)), fireHere(s) > 0, fireHere(s) > 0 ? '' : 'There is no fire here to dry it by.') : null,
         m ? b('Mend', go(() => game.mend(s, st)), m.ok, m.why) : null,
         d.fuel && home && s.flags['stoked'] ? b('Put on the fire', go(() => game.stoke(s, d.id))) : null,
         home ? b(from === 'pack' ? 'Leave in the cabin' : 'Take with you', go(() => inv.move(s, from, idx, 1))) : null,

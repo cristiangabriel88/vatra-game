@@ -52,7 +52,7 @@ const STAGE_LINE = [
   '',
   'The cold has gone all the way through the room. The corners have started making small sounds, sounds a warm house does not make.',
   'There is ice on the inside of the window. The ash on the hearthstone has been disturbed, and you did not touch it.',
-  'Nothing in the cabin is where you left it. Doors you shut stand open. The dark in the corners stays there even by day.',
+  'Things in the cabin will not stay where you put them. A door you shut stands open. The dark in the corners stays there, whatever the light.',
   'Every sound in the valley stops at once. In the silence, something at the edge of the clearing is listening for your breathing.',
 ];
 const STAGE_SOUND = ['', 'creak', 'breath', 'scratch', 'silence'];
@@ -150,6 +150,8 @@ export function darkHourly(s: GameState): void {
 /** What a cold house lets in: `n` things taken, spoiled, opened, marked or broken. */
 export function violate(s: GameState, n: number): string[] {
   const done: string[] = [];
+  // say it the way you would come to know it: on waking, or sitting right there and only now seeing it
+  const asleep = s.vars['rest_rate'] !== undefined;
   const ways = ['steal', 'spoil', 'door', 'mark', 'break'];
   for (let i = 0; i < n; i++) {
     const way = ways[rint(s, 0, ways.length - 1)];
@@ -160,7 +162,7 @@ export function violate(s: GameState, n: number): string[] {
         const k = Math.min(st.n, rint(s, 1, 3));
         st.n -= k;
         if (st.n <= 0) s.stash.splice(s.stash.indexOf(st), 1);
-        done.push(`some of the ${ITEM[st.id].name.toLowerCase()} is gone from your stores`);
+        done.push(`something has been at the ${ITEM[st.id].name.toLowerCase()} in your stores`);
         continue;
       }
     }
@@ -169,7 +171,7 @@ export function violate(s: GameState, n: number): string[] {
       if (food.length) {
         const st = food[rint(s, 0, food.length - 1)];
         s.stash.splice(s.stash.indexOf(st), 1);
-        done.push(`the ${ITEM[st.id].name.toLowerCase()} has gone grey and soft overnight`);
+        done.push(`grey mould has taken the ${ITEM[st.id].name.toLowerCase()}${asleep ? ' while you slept' : ', faster than any mould can grow'}`);
         continue;
       }
     }
@@ -182,14 +184,14 @@ export function violate(s: GameState, n: number): string[] {
     if (way === 'break') {
       const part: Part = (['walls', 'door', 'windows'] as Part[])[rint(s, 0, 2)];
       s.cabin.parts[part] = clamp(s.cabin.parts[part] - 4);
-      done.push(part === 'walls' ? 'moss has been pulled out from between the logs' : part === 'door' ? 'there are scratches deep in the door' : 'a pane has a new crack');
+      done.push(part === 'walls' ? 'moss has been pulled out from between the logs' : part === 'door' ? (asleep ? 'there are scratches deep in the door' : 'there are scratches deep in the door, and you heard nothing') : 'a pane has a new crack');
       if (part === 'walls') setMark(s, 'moss');
       continue;
     }
     const marks: [string, string][] = [
       ['frost_inside', 'ice ferns have grown on the inside of the glass'],
       ['ash_prints', 'small bare prints cross the ash on the hearthstone'],
-      ['chair_turned', 'the chair has been turned to face the bed'],
+      ['chair_turned', asleep ? 'the chair has been turned to face the bed' : 'the chair has been turned to face the bed, and you never saw it move'],
       ['jars_turned', 'every jar on the shelf has been turned to the wall'],
     ];
     const [m, line] = marks[rint(s, 0, marks.length - 1)];

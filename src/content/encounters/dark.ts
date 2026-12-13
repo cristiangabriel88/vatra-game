@@ -28,7 +28,7 @@ export const journal: JournalEntry[] = [
   { id: 'dark_flue', tab: 'question', title: 'A voice down the chimney', text: 'A voice said my name down the cold chimney. It sounded like someone I have spoken to in this valley, and it wanted an answer.' },
   { id: 'dark_knock_inside', tab: 'question', title: 'Knocking from inside', text: 'Three knocks came from inside the cupboard, polite, as if something wanted to be let out into my house.' },
   { id: 'dark_rime', tab: 'question', title: 'The Rime-Writer', text: 'When the fire is out, something writes on the inside of the window with a fingertip. It is writing a name, a few letters at a time. I think the name is mine.' },
-  { id: 'dark_lodger', tab: 'question', title: 'The Lodger', text: 'Something lies down behind me in bed when the fire is out. It is colder than the room and it does not breathe. It always stays behind me.' },
+  { id: 'dark_lodger', tab: 'question', title: 'The Lodger', text: 'When the fire is out, something lies down in bed at my back while I sleep on my side. It is colder than the room and it does not breathe. It always stays behind me.' },
   { id: 'dark_guest', tab: 'question', title: 'The Cold Guest', text: 'A thin grey guest sits by my dead hearth and asks to warm its hands at mine. It does not argue when I refuse. It waits.' },
   { id: 'dark_kindred', tab: 'question', title: 'The ones who walked', text: 'People stood in the clearing in the clothes they wore in October, facing my dark cabin. They wanted to sit by a fire. I think they are the ones who walked during the Hush.' },
   { id: 'dark_hunted', tab: 'fact', title: 'The second night', text: 'After two days without a fire, something comes every night and listens for breathing. Blood on the threshold, or burning something I love, buys one night at a time. Only the fire ends it.' },
@@ -138,7 +138,7 @@ export const encounters: Encounter[] = [
     id: 'dark.lodger', title: 'The Lodger', trig: 'night', cat: 'dark', beats: ['danger', 'suspense'], w: 5, cd: 4,
     when: [cold, stage(2), woke()],
     onEnter: [snd('breath'), tense(10)],
-    text: 'You wake because the bed has tipped. Something has lain down behind you, along your back, very carefully. It is colder than the room, and it is not breathing.',
+    text: 'You are lying on your side, facing the wall, and you wake because the mattress has sunk behind you. Something has lain down at your back, between you and the room, and fitted itself to the shape of you: shoulders, spine, the backs of your knees. It did it very carefully. It is colder than the room, and it is not breathing.',
     choices: [
       {
         label: 'Lie still until it goes', risk: 'risky',

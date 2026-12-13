@@ -28,7 +28,7 @@ export function travelFactor(s: GameState): number {
 export const routeMinutes = (s: GameState, r: RouteDef): number => Math.round((r.min * travelFactor(s)) / 5) * 5;
 
 /** The cabin on the forester's map (0..100 map units). */
-export const HOME = { x: 48, y: 56 };
+export const HOME = { x: 28, y: 52 };
 /** Where a place truly is: the walk goes there, whatever the ink says. */
 const placeOf = (l: LocationDef): { x: number; y: number } => l.real ?? l.ink;
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot((a.x - b.x) * 1.25, a.y - b.y);

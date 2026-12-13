@@ -9,7 +9,7 @@ export const location: LocationDef = {
   name: 'The Forest Shrine',
   blurb: 'A roofed wooden cross older than the church, in a ring of nine posts, where the birds still sing.',
   kind: 'shrine',
-  ink: { x: 24, y: 56 },
+  ink: { x: 50, y: 52 },
   routes: [
     { id: 'deep_path', name: 'The deep path', desc: 'A narrow way under old fir and beech, marked by piles of stones no higher than a boot. The trees stand close and the light is green.', min: 120, risk: 2, tags: ['deep'] },
   ],

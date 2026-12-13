@@ -20,7 +20,7 @@ export const location: LocationDef = {
   name: 'Farmhouse Dobre',
   blurb: 'A long white farmhouse among plum trees, with a goat, some bees and one photographer still living there.',
   kind: 'farm',
-  ink: { x: 70, y: 76 },
+  ink: { x: 66, y: 72 },
   routes: [
     { id: 'lane', name: 'The farm lane', desc: 'A rutted cart lane between hazel hedges. Easy walking, open to the sky.', min: 100, risk: 1, tags: ['road'] },
     { id: 'farm_stream', name: 'Along the stream', desc: 'Down the stream bank from the dam, through alders and wet meadow. Longer, but there is water all the way.', min: 115, risk: 1, tags: ['water'] },

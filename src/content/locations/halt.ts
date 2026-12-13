@@ -22,8 +22,8 @@ export const location: LocationDef = {
   name: 'Halt Km 41',
   blurb: 'A one-platform railway halt on line 417, where the signal still shows green to nobody.',
   kind: 'rail',
-  ink: { x: 52, y: 24 },
-  real: { x: 58, y: 28 },
+  ink: { x: 50, y: 24 },
+  real: { x: 56, y: 28 },
   routes: [
     { id: 'ridge_path', name: 'The ridge path', desc: 'Over the bare shoulder of the ridge, then down through beech to the line.', min: 120, risk: 1, tags: ['ridge'] },
     { id: 'north_stream', name: 'North along the stream', desc: 'Follow the water up until the drain pipe, where the railway crosses it.', min: 140, risk: 1, tags: ['water'] },

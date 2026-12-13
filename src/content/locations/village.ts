@@ -9,7 +9,7 @@ export const location: LocationDef = {
   name: 'Tăcuta',
   blurb: 'An empty village where the tables are still laid and nothing has been taken, because everyone left at once, on foot.',
   kind: 'village',
-  ink: { x: 76, y: 56 },
+  ink: { x: 72, y: 52 },
   routes: [
     { id: 'cart_road', name: 'The cart road', desc: 'The old road down the valley, two ruts and a grass crown, past roadside crosses and fallen fences.', min: 110, risk: 1, tags: ['road'] },
     { id: 'by_cemetery', name: 'By the cemetery wall', desc: 'A back way under old firs, along the cemetery wall and in behind the church. Longer, and darker at noon than it should be.', min: 125, risk: 2, tags: ['road', 'deep'] },

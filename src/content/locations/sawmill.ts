@@ -12,7 +12,7 @@ export const location: LocationDef = {
   name: 'The Sawmill',
   blurb: 'A forestry sawmill gone grey, its great blade stopped halfway through a log.',
   kind: 'sawmill',
-  ink: { x: 30, y: 76 },
+  ink: { x: 34, y: 72 },
   routes: [
     { id: 'logging_road_s', name: 'The logging road', desc: 'A rutted track south, wide enough for a timber lorry and long since given back to thorn bushes.', min: 130, risk: 1, tags: ['road'] },
     { id: 'through_cut', name: 'Through the old cut', desc: 'Straight across the clear-fell, stump to stump, where the young growth closes overhead.', min: 110, risk: 2, tags: ['deep'] },

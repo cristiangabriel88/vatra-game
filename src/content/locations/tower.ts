@@ -17,7 +17,7 @@ export const location: LocationDef = {
   name: 'The Ranger Tower',
   blurb: 'A fire-watch tower on tarred legs above the firs, with a keeper\'s hut at its foot.',
   kind: 'tower',
-  ink: { x: 36, y: 36 },
+  ink: { x: 34, y: 32 },
   routes: [
     { id: 'firebreak', name: 'The firebreak', desc: 'Straight up the cleared strip along the ridge. Quick, steep, and open to the wind.', min: 90, risk: 1, tags: ['ridge', 'forest'] },
     { id: 'logging_road', name: 'The old logging road', desc: 'Long easy bends through cut-over ground, the ruts grown in with birch.', min: 125, risk: 0, tags: ['road'] },

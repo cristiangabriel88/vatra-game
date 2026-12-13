@@ -12,7 +12,7 @@ export const location: LocationDef = {
   name: 'The Clearing That Is Not There',
   blurb: 'A round clearing the surveyors drew and the forester did not, a thumb\'s width from the cabin and much further on foot.',
   kind: 'void',
-  ink: { x: 44, y: 46 },
+  ink: { x: 35, y: 47 },
   if: [has('surveyor_map')],
   routes: [
     {

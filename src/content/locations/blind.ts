@@ -19,7 +19,7 @@ export const location: LocationDef = {
   name: "The Hunter's Blind",
   blurb: 'A plank hide in an old beech, a snare line, and a fire ring somebody keeps swept.',
   kind: 'forest',
-  ink: { x: 41, y: 50 },
+  ink: { x: 30, y: 40 },
   routes: [
     { id: 'deer_path', name: 'The deer path', desc: 'A narrow trod through beech and hazel, kept open by hooves.', min: 35, risk: 0, tags: ['forest'] },
   ],

@@ -16,7 +16,7 @@ export const location: LocationDef = {
   name: 'The Dam and the Mill House',
   blurb: 'A stone dam, a deep green pool, and a mill whose wheel has stopped mid-turn.',
   kind: 'water',
-  ink: { x: 60, y: 70 },
+  ink: { x: 50, y: 80 },
   routes: [
     { id: 'stream_path', name: 'The stream path', desc: 'Down along the water, crossing it twice on stones. Impassable when the stream is up.', min: 50, risk: 1, tags: ['water'], if: [not(wx('downpour', 'storm'))] },
     { id: 'weir_ridge', name: 'Over the ridge', desc: 'The long dry way round, over the beech ridge and down through the miller\'s orchard.', min: 75, risk: 0, tags: ['ridge'] },

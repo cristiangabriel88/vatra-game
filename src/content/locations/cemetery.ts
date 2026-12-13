@@ -11,7 +11,7 @@ export const location: LocationDef = {
   name: 'The Overgrown Cemetery',
   blurb: 'Blue-painted crosses under little roofs, sinking into thorn bushes, and one row far too new.',
   kind: 'grave',
-  ink: { x: 66, y: 48 },
+  ink: { x: 66, y: 32 },
   routes: [
     { id: 'cart_track', name: 'The cart track', desc: 'The hearse road: two ruts and a grass crown, winding up from the valley floor.', min: 70, risk: 1, tags: ['road'] },
     { id: 'through_firs', name: 'Through the firs', desc: 'Straight over through the old plantation, where the trunks stand too close for light.', min: 55, risk: 2, tags: ['deep'] },

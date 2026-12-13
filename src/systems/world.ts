@@ -427,6 +427,9 @@ export function bodyTrend(s: GameState, act: Activity = 'idle'): { perHour: numb
   return { perHour, why };
 }
 
+/** The sun is up and nothing covers it. */
+export const sunOut = (s: GameState): boolean => s.weather === 'clear' && ['morning', 'afternoon'].includes(phaseOf(s));
+
 function tickBody(s: GameState, f: number, act: Activity): void {
   const st = s.stats;
   const hard = s.mode === 'forgiving' ? 0.85 : 1.12;
@@ -471,6 +474,8 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     if (s.companion) dm += 0.06;
     if (s.weather === 'still') dm -= 0.25;
     if (s.weather === 'fog') dm -= 0.05;
+    // walking under a clear sky in full daylight lifts you a little on the way
+    if (act === 'travel' && sunOut(s)) dm += 0.2;
   }
   if (st.food < 20) dm -= 0.08;
   if (st.rest < 15) dm -= 0.1;

@@ -488,3 +488,20 @@ describe('body condition', () => {
     }
   });
 });
+
+describe('sun on the walk', () => {
+  const walk = (weather: GameState['weather'], h: number): number => {
+    const s = fresh(); fed(s); s.stats.mind = 60; at(s, 2, h);
+    s.weather = weather; s.weatherUntil = s.t + 600;
+    s.where = { at: 'travel', to: LOCATIONS[0].id, route: LOCATIONS[0].routes[0].id, leg: 0, legs: 3, back: false };
+    advance(s, 60, 'travel');
+    return s.stats.mind;
+  };
+  it('a clear sky in daylight lifts the mind a little while walking', () => {
+    expect(walk('clear', 10) - walk('overcast', 10)).toBeGreaterThan(1);
+    expect(walk('clear', 10) - walk('overcast', 10)).toBeLessThan(2);
+  });
+  it('not before the sun is up', () => {
+    expect(walk('clear', 5)).toBeCloseTo(walk('overcast', 5), 5);
+  });
+});

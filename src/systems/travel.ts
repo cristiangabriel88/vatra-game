@@ -9,7 +9,7 @@ import { darkStage, tellFedBy } from './dark';
 import { capacity, clothingWarmth, packWeight } from './inv';
 import { shortOf } from './npc';
 import { enterScene, trigger } from './scenes';
-import { advance, isSnowing, isWet, setMark, travelSlow } from './world';
+import { advance, isSnowing, isWet, setMark, sunOut, travelSlow } from './world';
 
 export function knownLocations(s: GameState): LocationDef[] {
   return LOCATIONS.filter((l) => s.discovered.includes(l.id) && testAll(s, l.if));
@@ -186,6 +186,7 @@ function fillerLines(s: GameState, r: RouteDef): string[] {
   const snowy = isSnowing(s.weather) || ['firstsnow', 'winter'].includes(seasonOf(s));
   if (night) lines.push(isDark(s) ? 'You keep your eyes on the ground just ahead of your feet.' : 'Your light swings, and the shadows swing with it.', 'Something small moves off in the dark and goes still.');
   if (snowy) lines.push('Snow creaks under your boots.', 'Your breath smokes in front of you.');
+  if (sunOut(s)) lines.push(underTrees(r) ? 'Sun comes down through the branches in long bars. It is good to be out in it.' : 'The sun is on your face. For a while you think about nothing at all.');
   if (underTrees(r)) {
     lines.push('The path goes on between the trunks.');
     if (!snowy) lines.push('Fir needles, roots, the smell of cold earth.');

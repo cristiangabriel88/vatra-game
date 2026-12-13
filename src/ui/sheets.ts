@@ -403,7 +403,12 @@ function map(s: GameState): (HTMLElement | null)[] {
   const key = mapSel ?? '';
   const now = h('div', { class: `pane${key !== paneKey && paneLast ? ' in' : ''}` }, ...pane);
   const info = h('div', { class: 'mapinfo' });
-  if (key !== paneKey && paneLast) { paneLast.className = 'pane out'; info.append(paneLast); }
+  if (key !== paneKey && paneLast) {
+    // while the two panes cross, the box holds still with no scrollbar; then the old one goes, and a bar shows only if the new one is too long
+    const old = paneLast;
+    old.className = 'pane out'; info.classList.add('fading'); info.append(old);
+    setTimeout(() => { old.remove(); info.classList.remove('fading'); }, 420);
+  }
   info.append(now);
   paneKey = key; paneLast = now;
   out.push(info);

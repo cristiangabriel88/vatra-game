@@ -32,10 +32,14 @@ const cost = (s: GameState, ins: Ing[], tools?: string[]): HTMLElement => {
 };
 const kg = (x: number): string => `${Math.round(x * 10) / 10} kg`;
 
+let shown: string | null = null;
+
 export function initSheets(): void {
   onRender(() => {
     const el = $('sheet');
     const id = G.sheet;
+    // a sheet opened afresh starts with nothing picked out
+    if (id !== shown) { sel = null; shown = id; }
     el.classList.toggle('open', !!id);
     el.classList.toggle('map', id === 'map');
     if (!id) return;
@@ -62,23 +66,28 @@ const freshness = (st: Stack, d: ItemDef): string => {
 
 function pack(s: GameState): (HTMLElement | null)[] {
   const home = s.where.at === 'cabin';
+  const rowsOf = (from: 'pack' | 'stash'): Stack[] =>
+    s[from].filter((st) => filter === 'all' || catOf(ITEM[st.id]) === filter).sort((x, y) => ITEM[x.id].name.localeCompare(ITEM[y.id].name));
+  // something is always picked out, so the top of the sheet keeps its place: the first thing carried, else the first in the cabin
+  const shownFrom = (from: 'pack' | 'stash'): boolean => from === 'pack' || home;
+  if (!sel || !shownFrom(sel.from) || !rowsOf(sel.from).some((st) => st.id === sel!.id)) {
+    const first = rowsOf('pack')[0] ?? (home ? rowsOf('stash')[0] : undefined);
+    sel = first ? { from: rowsOf('pack')[0] ? 'pack' : 'stash', id: first.id } : null;
+  }
   const list = (from: 'pack' | 'stash'): HTMLElement[] => {
-    const rows = s[from].filter((st) => filter === 'all' || catOf(ITEM[st.id]) === filter);
-    rows.sort((x, y) => ITEM[x.id].name.localeCompare(ITEM[y.id].name));
+    const rows = rowsOf(from);
     if (!rows.length) return [h('p', { class: 'note' }, 'Nothing.')];
     return rows.map((st) => {
       const d = ITEM[st.id];
       const on = sel?.from === from && sel.id === st.id;
-      return h('button', { class: `row ${on ? 'sel' : ''} ${d.unique ? 'u' : ''} ${worn(s, st.id) && from === 'pack' ? 'worn' : ''}`, onclick: () => { sel = on ? null : { from, id: st.id }; render(); } },
+      return h('button', { class: `row ${on ? 'sel' : ''} ${d.unique ? 'u' : ''} ${worn(s, st.id) && from === 'pack' ? 'worn' : ''}`, onclick: () => { sel = { from, id: st.id }; render(); } },
         h('span', null, d.name + (st.n > 1 ? ` ×${st.n}` : '')),
-        h('span', { class: 'n' }, st.c !== undefined ? `${Math.round(st.c)}%` : freshness(st, d) === 'on the turn' ? 'turning' : ''));
+        h('span', { class: 'n' }, kg(d.w * st.n)));
     });
   };
   const w = inv.packWeight(s), cap = inv.capacity(s);
-  const out: (HTMLElement | null)[] = [chips(CATS, filter, (k) => { filter = k; })];
+  const out: (HTMLElement | null)[] = [];
   const carried = h('div', null, h('h3', null, h('span', null, 'carried'), h('span', { class: w > cap ? 'miss' : '' }, `${kg(w)} of ${kg(cap)}`)), ...list('pack'));
-  out.push(home ? h('div', { class: 'cols' }, carried, h('div', null, h('h3', null, h('span', null, 'in the cabin'), h('span', null, `${s.stash.length} kinds`)), ...list('stash'))) : carried);
-  if (w > cap) out.push(h('p', { class: 'note' }, 'You are carrying more than you comfortably can. The road will be slower.'));
 
   const idx = sel ? s[sel.from].findIndex((x) => x.id === sel!.id) : -1;
   if (sel && idx >= 0) {
@@ -98,7 +107,7 @@ function pack(s: GameState): (HTMLElement | null)[] {
     if (d.comfort) meta.push('a comfort to have about');
     const m = d.dur && d.repair ? game.mendCost(s, st) : null;
     const go = (fn: () => void): (() => void) => () => act(fn);
-    out.push(h('div', { class: 'detail' }, h('h3', null, d.name), h('p', null, d.desc), h('div', { class: 'meta' }, meta.join(' · ')),
+    out.push(h('div', { class: 'detail top' }, h('h3', null, d.name), h('p', null, d.desc), h('div', { class: 'meta' }, meta.join(' · ')),
       h('div', { class: 'btns' },
         d.food ? b({ eat: 'Eat', drink: 'Drink', smoke: 'Smoke' }[game.verbOf(d.id)], go(() => game.eat(s, d.id))) : null,
         d.med && (!d.food || d.tags?.includes('antiseptic')) ? b(d.food ? 'Clean a wound with it' : 'Use', go(() => game.useMed(s, d.id))) : null,
@@ -114,6 +123,10 @@ function pack(s: GameState): (HTMLElement | null)[] {
       ),
       m && !m.ok ? h('p', { class: 'note' }, m.why) : null));
   }
+  // the description and what can be done sit on top; the things themselves below
+  out.push(chips(CATS, filter, (k) => { filter = k; }));
+  out.push(home ? h('div', { class: 'cols' }, carried, h('div', null, h('h3', null, h('span', null, 'in the cabin'), h('span', null, `${s.stash.length} kinds`)), ...list('stash'))) : carried);
+  if (w > cap) out.push(h('p', { class: 'note' }, 'You are carrying more than you comfortably can. The road will be slower.'));
   return out;
 }
 

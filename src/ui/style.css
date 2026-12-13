@@ -139,6 +139,7 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 .detail h3 { margin: 0 0 4px; font-weight: 400; font-size: 1.1em; color: #f0e4c6; }
 .detail p { margin: 0 0 8px; color: var(--dim); }
 .detail .meta { font-size: 0.84em; color: var(--faint); font-variant: small-caps; letter-spacing: 0.08em; }
+.detail.top { min-height: 10.5em; box-sizing: border-box; margin: 0 0 14px; padding: 0 0 12px; border-top: 0; border-bottom: 1px solid var(--line); }
 .btns { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; }
 .btns button { border-bottom: 1px solid var(--line); }
 .btns button:hover:not([disabled]) { border-bottom-color: var(--amber); color: #f0e4c6; }

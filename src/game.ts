@@ -1,7 +1,7 @@
 // The game's verbs. The interface calls these; each changes the state and returns.
 import { AILMENT } from './content/ailments';
 import { JLINKS, NPC, SCENES } from './content/index';
-import { ITEM } from './content/items';
+import { ITEM, itOf, plural } from './content/items';
 import { PART_REPAIRS, RECIPE, RECIPES } from './content/recipes';
 import { UPGRADE, UPGRADES } from './content/upgrades';
 import { emit } from './engine/bus';
@@ -89,12 +89,13 @@ export function stoke(s: GameState, id: string): void {
     unlockFeature(s, 'warmth');
   } else {
     const strong = flame && fi.heat >= 30;
-    const line = damp ? 'It hisses and steams. It has to dry out on the flames before it will burn.'
-      : f.tinder ? (f.spark ? 'It catches with a crack and a spray of sparks.' : 'It flares up at once.')
-      : !flame ? 'It sits on the coals and smokes. With no flame under it, it will be slow to catch; kindling would help.'
-      : f.catch >= 10 && !strong ? 'It lies on the small flames, blackening. A fire this low will take a long while to get it going.'
-      : f.catch >= 10 ? 'The flames lick up round it. It will take a little while to catch properly.'
-      : f.spark ? 'It catches with a crack and a spray of sparks.' : 'The fire takes it.';
+    const pl = plural(id);
+    const line = damp ? (pl ? 'They hiss and steam. They have to dry out on the flames before they will burn.' : 'It hisses and steams. It has to dry out on the flames before it will burn.')
+      : f.tinder ? (f.spark ? (pl ? 'They catch with a crack and a spray of sparks.' : 'It catches with a crack and a spray of sparks.') : pl ? 'They flare up at once.' : 'It flares up at once.')
+      : !flame ? (pl ? 'They sit on the coals and smoke. With no flame under them, they will be slow to catch; kindling would help.' : 'It sits on the coals and smokes. With no flame under it, it will be slow to catch; kindling would help.')
+      : f.catch >= 10 && !strong ? (pl ? 'They lie on the small flames, blackening. A fire this low will take a long while to get them going.' : 'It lies on the small flames, blackening. A fire this low will take a long while to get it going.')
+      : f.catch >= 10 ? (pl ? 'The flames lick up round them. They will take a little while to catch properly.' : 'The flames lick up round it. It will take a little while to catch properly.')
+      : f.spark ? (pl ? 'They catch with a crack and a spray of sparks.' : 'It catches with a crack and a spray of sparks.') : `The fire takes ${itOf(id)}.`;
     feed(s, `${d.name}. ${line}`, 'q');
   }
   if (id === 'book_poems' || id === 'book_tales' || id === 'book_almanac') { s.flags['burned_a_book'] = true; s.stats.mind = clamp(s.stats.mind - 3); }
@@ -566,17 +567,18 @@ export function repairPart(s: GameState, part: Part, opt: number): void {
   for (const t of o.tools ?? []) wearTag(s, t, 2);
   s.cabin.parts[part] = clamp(s.cabin.parts[part] + o.gain);
   mendMarks(s, part);
-  feed(s, `${o.label}. The ${part} is sounder for it.`, 'good');
+  feed(s, `${o.label}. The ${part} ${part === 'walls' || part === 'windows' ? 'are' : 'is'} sounder for it.`, 'good');
 }
 
 export function mendCost(s: GameState, st: Stack): { ok: boolean; why: string } {
   const d = ITEM[st.id];
-  if (!d?.repair || st.c === undefined) return { ok: false, why: 'It cannot be mended.' };
-  if (st.c >= 96) return { ok: false, why: 'It needs nothing.' };
+  const pl = plural(st.id);
+  if (!d?.repair || st.c === undefined) return { ok: false, why: pl ? 'They cannot be mended.' : 'It cannot be mended.' };
+  if (st.c >= 96) return { ok: false, why: pl ? 'They need nothing.' : 'It needs nothing.' };
   const tag = d.repair;
-  if (tag === 'sharpen') return countTag(s, 'sharpen') > 0 || hasUp(s, 'grindstone') ? { ok: true, why: 'Sharpen it' } : { ok: false, why: 'Needs a sharpening stone or file.' };
-  if (tag === 'file') return countTag(s, 'file') > 0 ? { ok: true, why: 'Dress it with a file' } : { ok: false, why: 'Needs a file.' };
-  return countTag(s, tag) > 0 ? { ok: true, why: `Uses one ${tag}` } : { ok: false, why: `Needs something for it: ${tag}.` };
+  if (tag === 'sharpen') return countTag(s, 'sharpen') > 0 || hasUp(s, 'grindstone') ? { ok: true, why: `Sharpen ${itOf(st.id)}` } : { ok: false, why: 'Needs a sharpening stone or file.' };
+  if (tag === 'file') return countTag(s, 'file') > 0 ? { ok: true, why: `Dress ${itOf(st.id)} with a file` } : { ok: false, why: 'Needs a file.' };
+  return countTag(s, tag) > 0 ? { ok: true, why: `Uses one ${tag}` } : { ok: false, why: `Needs something for ${itOf(st.id)}: ${tag}.` };
 }
 export function mend(s: GameState, st: Stack): void {
   const d = ITEM[st.id];
@@ -614,12 +616,13 @@ export function toggleCabinLight(s: GameState, id: string): void {
   const name = d.name.toLowerCase();
   if (s.cabin.lights[id]) { delete s.cabin.lights[id]; feed(s, `You put out the ${name}.`, "q"); return; }
   const st = s.stash.find((x) => x.id === id && (x.c ?? 0) > 0);
-  if (!st) { feed(s, s.stash.some((x) => x.id === id) ? `The ${name} is spent.` : `The ${name} is not set down here. Leave it in the cabin first.`, "q"); return; }
+  const pl = plural(id);
+  if (!st) { feed(s, s.stash.some((x) => x.id === id) ? `The ${name} ${pl ? 'are' : 'is'} spent.` : `The ${name} ${pl ? 'are' : 'is'} not set down here. Leave ${itOf(id)} in the cabin first.`, "q"); return; }
   const light = lightSource(s);
   if (!light) { feed(s, "Nothing to light it from: no flame in the grate, nothing to strike.", "q"); return; }
   if (light !== 'fire' && light !== 'ember') spendLight(s, light);
   s.cabin.lights[id] = true;
-  feed(s, `You light the ${name}. It lights the corners the fire does not reach.`, "q");
+  feed(s, `You light the ${name}. ${pl ? 'They light' : 'It lights'} the corners the fire does not reach.`, "q");
 }
 export function toggleBar(s: GameState): void {
   s.cabin.barred = !s.cabin.barred;
@@ -661,7 +664,7 @@ export function giveGift(s: GameState, npc: string, id: string): void {
   bondAdd(s, npc, v);
   const nm = shortOf(s, npc);
   const it = ITEM[id].name.toLowerCase();
-  feed(s, v >= 4 ? `${nm} turns the ${it} over in their hands and smiles. It is a good gift.` : v > 0 ? `${nm} thanks you for the ${it}.` : v < 0 ? `${nm} takes the ${it} and puts it aside without looking at it. They did not want it.` : `${nm} takes the ${it} with a nod.`, 'q');
+  feed(s, v >= 4 ? `${nm} turns the ${it} over in their hands and smiles. It is a good gift.` : v > 0 ? `${nm} thanks you for the ${it}.` : v < 0 ? `${nm} takes the ${it} and puts ${itOf(id)} aside without looking at ${itOf(id)}. They did not want ${itOf(id)}.` : `${nm} takes the ${it} with a nod.`, 'q');
   if (v >= 4) remember(s, npc, `You gave them ${ITEM[id].name.toLowerCase()}.`);
 }
 export function setJob(s: GameState, npc: string, job: Job): void {

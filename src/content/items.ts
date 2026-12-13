@@ -377,6 +377,18 @@ export const item = (id: string): ItemDef => {
   return d;
 };
 
+/** A name that is a plural ("Branches", "Pliers", "Opinci") takes "they are", not "it is", in a sentence built round it.
+ *  The head noun decides: "Book of poems" and "Cold in the bones" are one thing each; "Moss" and "Lens" are not plurals, nor is a title like "The Nine Minutes". */
+const PLURAL_ODD = new Set(['opinci']);
+export const isPluralName = (name: string): boolean => {
+  if (name.startsWith('The ')) return false; // a title ("The Nine Minutes") names one thing
+  const head = name.toLowerCase().split(/ (?:of|in|with) /)[0];
+  return PLURAL_ODD.has(head) || (/[^su]s$/.test(head) && !head.endsWith('lens'));
+};
+export const plural = (id: string): boolean => isPluralName(ITEM[id]?.name ?? id);
+/** "it" or "them" for the item `id`. */
+export const itOf = (id: string): string => (plural(id) ? 'them' : 'it');
+
 /** Small, light things that live on you once found: keys, a watch, a knife, something to light a fire with, papers.
  *  They go straight into the pack wherever you are, never onto the cabin shelf. */
 const POCKET_TAGS = ['key', 'keyfrag', 'watch', 'compass', 'blade', 'firestarter', 'lens', 'sew', 'jewel', 'lure', 'pass'];

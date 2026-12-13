@@ -1,7 +1,7 @@
 // The page: scene canvas, header, narrative feed and the contextual action panel.
 import { AILMENT } from '../content/ailments';
 import { LOCATION, NPC } from '../content/index';
-import { ITEM } from '../content/items';
+import { ITEM, itOf } from '../content/items';
 import { apply } from '../engine/fx';
 import { clockText, dayOf, feed, hasFeature, hourOf, phaseOf, seasonOf } from '../engine/state';
 import type { GameState, Recipe, StatKey } from '../engine/types';
@@ -461,11 +461,11 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
       !!d.med && (!d.food || !!d.tags?.includes('antiseptic')) && { label: d.food ? `Clean a wound with the ${name}` : `Use the ${name}`, fn: () => act(() => game.useMed(s, d.id)) },
       !!(d.read || d.teaches || d.tags?.includes('book')) && { label: `Read the ${name}`, fn: () => act(() => game.readItem(s, d.id)) },
       !!d.use && !s.scene && { label: d.use.label, fn: () => act(() => game.useItem(s, d.id)) },
-      !!d.comfort && { label: 'Give it a place in the room', step: 0.6, fn: () => act(() => game.placeItem(s, d.id)) },
+      !!d.comfort && { label: `Give ${itOf(d.id)} a place in the room`, step: 0.6, fn: () => act(() => game.placeItem(s, d.id)) },
       !!mc && { label: `Mend the ${name}`, ok: mc.ok, hint: mc.why, fn: () => act(() => game.mend(s, st)) },
-      !!d.fuel && { label: 'Put it on the fire', step: 0.3, fn: () => act(() => game.stoke(s, d.id)) },
-      { label: 'Take it with you', fn: () => act(() => move(s, 'stash', idx, 1)) },
-      st.n > 1 && { label: '…all of it', fn: () => act(() => move(s, 'stash', idx, st.n)) },
+      !!d.fuel && { label: `Put ${itOf(d.id)} on the fire`, step: 0.3, fn: () => act(() => game.stoke(s, d.id)) },
+      { label: `Take ${itOf(d.id)} with you`, fn: () => act(() => move(s, 'stash', idx, 1)) },
+      st.n > 1 && { label: `…all of ${itOf(d.id)}`, fn: () => act(() => move(s, 'stash', idx, st.n)) },
     );
   });
   // whoever is in the room can be spoken to from the picture

@@ -2,7 +2,7 @@
 import { ENDINGS } from '../content/endings';
 import { HEARTHS, type HearthDef } from '../content/hearths';
 import { JLINKS, JOURNAL, LOCATION, NPC, NPCS } from '../content/index';
-import { ITEM } from '../content/items';
+import { ITEM, itOf } from '../content/items';
 import { PART_REPAIRS } from '../content/recipes';
 import { UPGRADE } from '../content/upgrades';
 import * as store from '../engine/save';
@@ -110,16 +110,16 @@ function pack(s: GameState): (HTMLElement | null)[] {
     out.push(h('div', { class: 'detail top' }, h('h3', null, d.name), h('p', null, d.desc), h('div', { class: 'meta' }, meta.join(' · ')),
       h('div', { class: 'btns' },
         d.food ? b({ eat: 'Eat', drink: 'Drink', smoke: 'Smoke' }[game.verbOf(d.id)], go(() => game.eat(s, d.id))) : null,
-        d.med && (!d.food || d.tags?.includes('antiseptic')) ? b(d.food ? 'Clean a wound with it' : 'Use', go(() => game.useMed(s, d.id))) : null,
+        d.med && (!d.food || d.tags?.includes('antiseptic')) ? b(d.food ? `Clean a wound with ${itOf(d.id)}` : 'Use', go(() => game.useMed(s, d.id))) : null,
         d.read || d.teaches || d.tags?.includes('book') ? b('Read', go(() => game.readItem(s, d.id))) : null,
         d.use ? b(d.use.label, () => { G.sheet = null; act(() => game.useItem(s, d.id)); }, !s.scene, s.scene ? 'Not in the middle of this.' : '') : null,
         slot ? b(eq ? (slot === 'light' || slot === 'hand' ? 'Put away' : 'Take off') : slot === 'light' ? 'Carry as your light' : slot === 'hand' ? 'Carry in hand' : 'Put on', go(() => inv.equip(s, slot, eq ? null : d.id))) : null,
-        d.comfort && home ? b('Give it a place in the room', go(() => { stir(0.6); game.placeItem(s, d.id); })) : null,
+        d.comfort && home ? b(`Give ${itOf(d.id)} a place in the room`, go(() => { stir(0.6); game.placeItem(s, d.id); })) : null,
         m ? b('Mend', go(() => game.mend(s, st)), m.ok, m.why) : null,
         d.fuel && home && s.flags['stoked'] ? b('Put on the fire', go(() => game.stoke(s, d.id))) : null,
         home ? b(from === 'pack' ? 'Leave in the cabin' : 'Take with you', go(() => inv.move(s, from, idx, 1))) : null,
-        home && st.n > 1 ? b('…all of it', go(() => inv.move(s, from, idx, st.n))) : null,
-        !home && !d.unique ? b('Leave it behind', go(() => { inv.remove(s, d.id, st.n); feed(s, `You leave the ${d.name.toLowerCase()} by the path.`, 'q'); })) : null,
+        home && st.n > 1 ? b(`…all of ${itOf(d.id)}`, go(() => inv.move(s, from, idx, st.n))) : null,
+        !home && !d.unique ? b(`Leave ${itOf(d.id)} behind`, go(() => { inv.remove(s, d.id, st.n); feed(s, `You leave the ${d.name.toLowerCase()} by the path.`, 'q'); })) : null,
       ),
       m && !m.ok ? h('p', { class: 'note' }, m.why) : null));
   }

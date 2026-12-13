@@ -1,7 +1,7 @@
 // The simulation: time, fire, weather, body, mind, ailments, and what happens at each dawn.
 import { AILMENT } from '../content/ailments';
 import { MARKS } from '../content/marks';
-import { ITEM } from '../content/items';
+import { isPluralName, ITEM, plural } from '../content/items';
 import { emit } from '../engine/bus';
 import { unlockFeature } from '../engine/fx';
 import { isDark, residentsOf } from '../engine/cond';
@@ -537,7 +537,7 @@ function tickCabinLights(s: GameState, f: number): void {
     if (st.c <= 0) {
       delete lit[id];
       const d = ITEM[id];
-      if (atCabin(s)) feed(s, `The ${d.name.toLowerCase()} gutters and goes out.`, 'q');
+      if (atCabin(s)) feed(s, `The ${d.name.toLowerCase()} ${plural(id) ? 'gutter and go' : 'gutters and goes'} out.`, 'q');
       if (!d.repair) s.stash.splice(s.stash.indexOf(st), 1);
     }
   }
@@ -556,7 +556,7 @@ function tickLight(s: GameState, f: number): void {
   st.c = Math.max(0, st.c - rate * f);
   if (st.c <= 0) {
     const d = ITEM[st.id];
-    feed(s, `Your ${d.name.toLowerCase()} gutters and goes out.`, 'bad');
+    feed(s, `Your ${d.name.toLowerCase()} ${plural(st.id) ? 'gutter and go' : 'gutters and goes'} out.`, 'bad');
     if (!d.repair) { remove(s, st.id, 1); }
     fixEquip(s);
     if (s.equip.light === st.id && !carriedLight(s)) delete s.equip.light;
@@ -617,7 +617,7 @@ function hourly(s: GameState): void {
     const need = a.treated ? Math.max(1, (def.days || 3) / 2) : def.days;
     if (need > 0 && days * nurse >= need) {
       s.ailments.splice(i, 1);
-      feed(s, `The ${def.name.toLowerCase()} has mended.`, 'good');
+      feed(s, `The ${def.name.toLowerCase()} ${isPluralName(def.name) ? 'have' : 'has'} mended.`, 'good');
     } else if (!a.treated && def.worsen && def.worsenDays && days >= def.worsenDays && (def.worsenCold === undefined || s.stats.warmth < def.worsenCold)) {
       s.ailments.splice(i, 1);
       addAilment(s, def.worsen);

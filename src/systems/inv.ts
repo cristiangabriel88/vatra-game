@@ -1,4 +1,4 @@
-import { isPocket, ITEM, item } from '../content/items';
+import { isPocket, ITEM, item, plural } from '../content/items';
 import { emit } from '../engine/bus';
 import { atCabin, feed, hourOf, rnd } from '../engine/state';
 import type { GameState, ItemDef, Slot, Stack } from '../engine/types';
@@ -148,7 +148,7 @@ export function wearTag(s: GameState, tag: string, d: number): string | null {
   // tools hung on the tool wall between jobs stay dry and wear a fifth slower
   const hard = (s.mode === 'forgiving' ? 0.7 : 1) * (s.cabin.upgrades.includes('tool_wall') ? 0.8 : 1);
   st.c = Math.max(0, Math.min(100, st.c - (d > 0 ? d * hard : d)));
-  if (st.c <= 0) return `Your ${ITEM[st.id].name.toLowerCase()} is past using until it is mended.`;
+  if (st.c <= 0) return plural(st.id) ? `Your ${ITEM[st.id].name.toLowerCase()} are past using until they are mended.` : `Your ${ITEM[st.id].name.toLowerCase()} is past using until it is mended.`;
   return null;
 }
 

@@ -85,6 +85,10 @@ export const npc: NpcDef = {
       text: `"The forester's house? Toma's?" He takes off his glasses. "Then keep that fire in, whatever else you do. That house more than any." He will not say why, and he does not want you to ask.`,
       fx: [bondUp('simion', 1)] },
 
+    { id: 'beyond', label: 'Ask what lies beyond the village', once: true, if: [talks('simion', '>=', 1), v('visits_tower', '<', 1)],
+      text: `"Beyond?" He wipes a circle in the dusty window. "Forest, mostly. But there is the old fire tower on the ridge above your cabin. On a clear day you can see the whole valley from the top: every roof, every road, the railway."`,
+      fx: [discover('tower'), bondUp('simion', 1)] },
+
     // ---- small talk: it comes back only when there is something new to say
     { id: 'keeping', label: 'Ask how he is keeping', if: [talks('simion', '>=', 2), at('village', 'cabin')],
       text: [

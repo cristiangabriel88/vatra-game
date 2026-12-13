@@ -3,7 +3,7 @@ import {
   afterDark, all, any, at, awake, bond, bondUp, cue, daylight, discover, fire, fireAdd, firstTalk, flag, give, has,
   hasTag, hurt, injured, lastTalk, later, learn, lowMind, noflag, not, note, npc as npcIs, npcTo, phase, remember,
   residents, roomFor, said, season, set, setv, setWx, shelf, since, snd, st, stamp, stat, take, takeTag, talk, talks,
-  tense, wearTool, woke, worn, wx,
+  tense, v, wearTool, woke, worn, wx,
 } from '../../engine/dsl';
 
 /** Out of doors with him: at his blind, or walking with him anywhere but the cabin. He tells customs only here. */
@@ -124,6 +124,9 @@ export const npc: NpcDef = {
     { id: 'knock', label: 'Ask about knocking in the night', if: [OUT, flag('know_custom_ash'), bond('bogdan', '>=', 10)],
       text: `He knocks on his own knee: once, twice. "It knocks polite. Swear at it if you like." He lifts his hand for the third and holds it there. "On the third, nothing. You don't open, you don't answer, you don't count aloud."`,
       fx: [set('know_custom_knock'), note('custom_knock'), bondUp('bogdan', 2), tense(3)] },
+    { id: 'lay', label: 'Ask how to learn the lie of the valley', once: true, if: [talks('bogdan', '>=', 1), v('visits_tower', '<', 1)],
+      text: `"Climb." He points his chin uphill. "The fire tower on the ridge. Go when the air is clear, and take your time at the top. The whole valley lies open under you, like a hide stretched on a beam. On a grey day, don't bother."`,
+      fx: [discover('tower'), bondUp('bogdan', 1)] },
     { id: 'squares', label: 'Ask about the nine squares on the map',
       if: [OUT, flag('know_custom_knock'), has('map_forester'), bond('bogdan', '>=', 15)],
       text: `"Eight houses in a ring. Tower, the halt, the graves, the village, Dobre's, the dam, the mill." He looks down at the smoke from your clearing. "And Toma's. The shrine in the middle makes nine. Their fires weren't for warmth."`,

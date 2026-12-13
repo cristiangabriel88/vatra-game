@@ -35,6 +35,7 @@ export function initSheets(): void {
     const el = $('sheet');
     const id = G.sheet;
     el.classList.toggle('open', !!id);
+    el.classList.toggle('map', id === 'map');
     if (!id) return;
     el.querySelector('h2')!.textContent = TITLES[id];
     const body = el.querySelector('.body') as HTMLElement;
@@ -203,6 +204,7 @@ function map(s: GameState): (HTMLElement | null)[] {
   let r = s.seed >>> 0;
   const rnd = (): number => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296);
   // contour scribbles and tree ticks
+  svg.append(sv('rect', { x: 0, y: 0, width: 125, height: 100, fill: '#15130f' }));
   for (let i = 0; i < 16; i++) {
     const cx = rnd() * 125, cy = rnd() * 100, rr = 6 + rnd() * 16;
     let d = '';
@@ -257,7 +259,7 @@ function map(s: GameState): (HTMLElement | null)[] {
     const canGo = home2 || away;
     const why = here === l.id ? 'You are here.' : here ? 'Only between events.' : 'Only from your own door.';
     const routes = here && here !== l.id ? routesOf(s, l).slice(0, 1) : routesOf(s, l);
-    out.push(h('div', { class: 'detail' }, h('h3', null, l.name), h('p', null, l.blurb),
+    out.push(h('div', { class: 'detail' }, h('h3', null, l.name), s.visited[l.id] ? h('p', null, l.blurb) : null,
       h('div', { class: 'meta' }, s.visited[l.id] ? `you have been here ${s.visited[l.id] === 1 ? 'once' : `${s.visited[l.id]} times`}` : 'you have not been here'),
       ...routes.map((rt) => h('div', { class: 'recipe' },
         h('div', null, here && here !== l.id ? 'Across the forest' : rt.name, h('span', { class: 'n', style: 'color:var(--dim);font-size:.85em' }, here && here !== l.id

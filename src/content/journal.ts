@@ -73,7 +73,7 @@ export const JOURNAL_CORE: JournalEntry[] = [
   J('wool_clapper', 'object', 'The clapper wrapped in wool', 'The bell\'s tongue, bound in black wool and red thread and buried so it could never swing.'),
   J('tooth_tin', 'object', 'The tooth tin', 'Milk teeth, each in a scrap of paper with a child\'s name. One scrap is blank.'),
   J('beekeeper_veil', 'object', 'The Beekeeper\'s Veil', 'Black net on a straw brim. Through it, the edges of things stop moving.'),
-  J('stuck_thermometer', 'object', 'The thermometer', 'Nine degrees in snow. Nine degrees by the fire. It is not broken; I have tried it in boiling water.'),
+  J('stuck_thermometer', 'object', 'The thermometer', 'Nine degrees in snow. Nine degrees by the fire. In boiling water it climbs to a hundred, as it should, and when I take it out it drops back to nine. The thermometer works. Whatever is wrong, it is with the air in this valley.'),
   J('antler_tine', 'object', 'The Pale Antler Tip', 'A point of antler white as salt and cold as a key left out all night. It does not warm in the hand.'),
   J('keeper_ledger', 'object', 'The Keeper\'s Record Book', 'Date, fuel, who kept watch. Two centuries of it. The ink never changes, though the hands do.'),
   J('your_photograph', 'question', 'A photograph of me', 'Me, on a doorstep, squinting into the sun. On the back, a date three days before the Hush and one word: acasă. Home.'),

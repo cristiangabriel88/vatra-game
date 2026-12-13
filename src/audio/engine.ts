@@ -12,8 +12,8 @@ let noise: AudioBuffer;
 const bed: Record<string, { g: GainNode; f: BiquadFilterNode }> = {};
 let drone: { g: GainNode; o: OscillatorNode[] } | null = null;
 let timer = 0;
-let mood = { fire: 0, comfort: 0, tension: 0, inside: true, thunder: false, still: false };
-let nextNote = 0, nextCrackle = 0, nextThunder = 0, nextCreak = 0;
+let mood = { fire: 0, comfort: 0, tension: 0, inside: true, thunder: false, still: false, dark: 0 };
+let nextNote = 0, nextCrackle = 0, nextThunder = 0, nextCreak = 0, nextDread = 0;
 
 // ---- recordings
 type LoopId = 'fire' | 'rainForest' | 'rainRoof' | 'forestDay' | 'forestNight' | 'crickets';
@@ -175,9 +175,11 @@ export function audioUpdate(s: GameState): void {
   for (const id of OUTDOOR) ramp(muffle[id].frequency, inside ? 900 : 16000, 0.8);
   ramp(level.fire.gain, (fire > 0 ? 0.3 + 0.7 * fire : embers ? 0.08 : 0) * TRIM.fire);
   const tension = s.director.tension / 100, low = Math.max(0, (45 - s.stats.mind) / 45);
-  ramp(drone!.g.gain, T() < quietUntil ? 0 : Math.min(0.5, (wx === 'still' ? 0.3 : 0) + tension * 0.22 + low * 0.2 + (s.where.at !== 'cabin' && phaseOf(s) === 'night' ? 0.1 : 0)), 3);
+  // the cold hearth: the drone rises with each stage of the dark, at home
+  const dark = inside ? s.vars['dark_stage'] ?? 0 : 0;
+  ramp(drone!.g.gain, T() < quietUntil ? 0 : Math.min(0.5, (wx === 'still' ? 0.3 : 0) + tension * 0.22 + low * 0.2 + dark * 0.07 + (s.where.at !== 'cabin' && phaseOf(s) === 'night' ? 0.1 : 0)), 3);
   drone!.o[1].frequency.setTargetAtTime(43.65 + 0.2 + low * 2.5, T(), 2);
-  mood = { fire, comfort: inside && fire > 0.25 && s.stats.mind > 35 && tension < 0.6 ? (ph === 'evening' || ph === 'night' ? 1 : 0.5) : 0, tension, inside, thunder: wx === 'storm', still: wx === 'still' };
+  mood = { fire, comfort: inside && fire > 0.25 && s.stats.mind > 35 && tension < 0.6 ? (ph === 'evening' || ph === 'night' ? 1 : 0.5) : 0, tension, inside, thunder: wx === 'storm', still: wx === 'still', dark };
 }
 
 function tick(): void {
@@ -194,6 +196,15 @@ function tick(): void {
   if (mood.thunder && t > nextThunder) { nextThunder = t + 14 + Math.random() * 40; play('thunder'); }
   // the house settling on its own
   if (mood.inside && !mood.still && t > nextCreak) { nextCreak = t + 25 + Math.random() * 80; if (Math.random() < 0.55) play(Math.random() < 0.7 ? 'creak' : 'drip', 0.45); }
+  // a cold house is never quiet: breathing, scratching, steps and knocks, closer together at each stage
+  if (mood.inside && mood.dark > 0 && t >= quietUntil) {
+    if (!nextDread) nextDread = t + 20 + Math.random() * 30;
+    else if (t > nextDread) {
+      nextDread = t + Math.max(12, 70 - mood.dark * 14) + Math.random() * 40;
+      const pool = ['breath', 'scratch', 'steps', 'floor', 'knock3', 'voice'].slice(0, 2 + mood.dark);
+      play(pool[Math.floor(Math.random() * pool.length)], 0.35 + mood.dark * 0.1);
+    }
+  } else nextDread = 0;
   // the music box: a slow minor figure, only when things are well
   if (mood.comfort > 0 && t > nextNote && t >= quietUntil) {
     const scale = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33];

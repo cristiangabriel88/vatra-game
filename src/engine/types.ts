@@ -186,11 +186,11 @@ export interface Scene {
   door?: Text;
 }
 
-export type Trigger = 'cabin' | 'night' | 'dawn' | 'travel' | 'forage' | 'radio' | 'manual';
+export type Trigger = 'cabin' | 'night' | 'dawn' | 'travel' | 'forage' | 'radio' | 'manual' | 'home';
 
 export interface Encounter extends Scene {
   trig: Trigger;
-  cat: 'cabin' | 'wild' | 'human' | 'quiet' | 'chain' | 'radio';
+  cat: 'cabin' | 'wild' | 'human' | 'quiet' | 'chain' | 'radio' | 'dark';
   beats: Beat[];
   /** Selection weight. */
   w: number;

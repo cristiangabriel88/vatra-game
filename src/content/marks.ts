@@ -14,6 +14,7 @@ export const MARKS: Record<string, MarkDef> = {
   handprint: { name: 'a handprint on the glass', days: 3, clean: 'Wipe the glass', done: 'You wipe the glass with your sleeve. The print was on the outside.', gloom: 2 },
   sill_smudges: { name: 'four finger smudges on the outer sill', days: 2, gloom: 2 },
   axe_panel: { name: 'the panel the axe split', days: null, part: 'door', gloom: 1 },
+  frost_inside: { name: 'ice ferns on the inside of the glass', days: 1, clean: 'Scrape the ice off the glass', done: 'You scrape the glass with your thumbnail. The ice comes away in the shape of a hand.', gloom: 2 },
   ash_prints: { name: 'small bare prints in the ash', days: 1, clean: 'Sweep the prints away', done: 'You sweep the little prints into the grate.', gloom: 2 },
   ash_circle: { name: 'a circle drawn with a finger in the ash', days: 2, clean: 'Sweep the hearthstone', done: 'You sweep the circle away. The stone underneath is cold.', gloom: 2 },
   soot: { name: 'a heap of soot on the hearthstone', days: 2, clean: 'Sweep up the soot', done: 'You shovel the soot into the grate. The hearthstone is grey again.', gloom: 1 },

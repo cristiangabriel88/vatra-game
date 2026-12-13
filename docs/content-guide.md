@@ -23,6 +23,7 @@ Read first: `src/engine/types.ts`, `src/engine/dsl.ts`, `src/content/items.ts` (
   - *Moss-backs*: slow, enormous, mistaken for boulders. Dangerous only if climbed or woken.
   - *The Tall Quiet*: a figure only ever seen standing still. Appears in the Still (windless, birdless weather).
   - *Ember-moths*: grey moths with coal-red eyespots; harmless; gather where a fire will soon go out.
+  - **Only when the cabin fire is dead** (see "The cold hearth" below): the *Lodger* (lies down behind you in bed, cold, not breathing, always stays behind you); the *Cold Guest* (thin, grey, coat buttoned wrong, sits by the dead hearth and asks to warm its hands at yours; it keeps what it takes); the *Ash-Mother* (grey hands, then a whole woman of ash, out of the cold grate; hungry for wood and warmth); the *Rime-Writer* (writes a name, the player's, on the inside of the iced glass, a few letters a night); the *Kindred* (the ones who walked during the Hush, drawn to cold houses, asking to sit by a fire). At the last stage the Listener itself comes close: never seen, only felt as silence and attention.
 - **Counters.** Firelight, a lit window lamp, salt, an ash line, silence, not naming.
 
 ## Tone and style
@@ -100,12 +101,34 @@ Death (`die('cause')`) only as a possible outcome of a choice marked `risk: 'des
 - **Visits.** `visit: 'door' | 'yard' | 'window'` on a night or cabin encounter lets the cabin's defences act on it: the spy-hole or attic lookout adds a look first (write what is seen in the scene's `door` text), tripwire bells and porch stones warn you, closed shutters keep window visits away, the thorn fence keeps wild animals out of the yard, the salt dish and salt glove protect what knockers would take.
 - **On the road:** `leg('out' | 'home' | 'any', ...places)`: travelling out, or on the way back home, optionally toward these places. "Smoke from your own chimney" happens only with `leg('home')`.
 
+## The cold hearth
+
+When the cabin fire dies (heat 0, not embers), a clock starts (`src/systems/dark.ts`). The var `dark_stage` holds the stage:
+
+| Stage | Hours dark | Name | What it does |
+|---|---|---|---|
+| 1 | 2 | The house notices | Mind drains faster, sleep gives half the rest, signs (one-line wrongness) each hour, stage 1 encounters. |
+| 2 | 12 | It is inside | Sleep always breaks; the stores are robbed, food spoils, the bar is lifted, marks appear; ordinary cabin events mostly stop. |
+| 3 | 24 | The cabin turns on you | Real wounds; you may wake outside; one unkept ring hearth goes out (and one more each further day). |
+| 4 | 48 | The Listener comes | Hunted nights: two or three visits a night, each with a desperate choice that can kill and a costly way through. |
+
+Relighting the fire ends the clock at once. It runs while the player is away; coming home then plays a `home` encounter for the stage. People who live at the cabin keep a low fire in while the player sleeps or travels, but never relight a dead one. A run of days with the fire never out (`flame_streak`) calms the nights. Dying in the dark leaves the clock part charged and the `bones` ailment.
+
+Rules for content in `src/content/encounters/dark.ts`:
+- `cat: 'dark'`, and `when` always has `fire('<=', 0)` and `v('dark_stage', '>=', n)` (add `v('dark_stage', '<', n)` to keep an early scene out of later stages).
+- Most scenes offer "Get the fire going again" (`relight(...)` in that file): it needs a flame and a log, and it ends the dark.
+- The writing gets worse by stage: unsettling, then dread, then terror, then nightmare. Wounds may be described plainly here; still no gore for its own sake.
+- Stage 4 scenes start with `snd('silence')`. Every choice that can `die(...)` is `risk: 'desperate'`, and every such scene also has a way through that cannot kill: blood on the threshold (`hurt('cut')`), burning a book, a board off the door, giving up food.
+- The window ices on the inside: write "ice", not "frost" (frost is weather and needs a weather condition).
+- Ailments for this: `frostbite`, `claw` (raked skin), `hollowed` (mind held at 50 until a whole night by a lit fire), `bones` (cold in the bones). Death causes: `taken`, `listened`, `guest`, `ash`.
+
 ## When encounters happen
 
 - `cabin`: while awake at the cabin, between 05:00 and 23:00. If the light matters (sun, a view of the clearing, the treeline), add `phase(...)`.
 - `night`: between 23:00 and 05:00, either waking the player (`woke()`) or while they sit up (`awake()`). Write both.
 - `dawn`: on waking, after a night's sleep that crossed dawn. The player is in bed. A dawn event marked `awake: true` may also come to someone who stayed up (06:00 to 09:00); write it for both.
 - `travel` on a route leg (`route: ['water']` etc.; route tags: `forest`, `deep`, `water`, `ridge`, `rail`, `road`, `village`, `marsh`); `forage` when foraging near the cabin; `radio` when the radio is wound.
+- `home`: coming home to a cabin whose fire has been dead past the first stage (see "The cold hearth").
 - `manual`: only opened by `goto` from another scene.
 - **Follow-ups.** `later('encounter_id', days)` queues a follow-up. The target gets the trigger of the moment it belongs to (a knock at night is `night`; something two bends above the sawmill is `travel` with `route`), and `w: 0` so it never comes at random. It plays the first time its trigger fires on or after that day with its `when` true; if that does not happen within `expire` days (default 6), it is dropped.
 

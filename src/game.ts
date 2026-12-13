@@ -12,6 +12,7 @@ import type { GameState, Job, Part, Recipe, Stack, Upgrade } from './engine/type
 import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
 import { add, feedGained, bestTool, lightSource, type Light, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
 import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
+import { darkStage, encounterMul, gapMin, tellFedBy } from './systems/dark';
 import { enterScene, onSceneClosed, trigger } from './systems/scenes';
 import { type Activity, addAilment, advance, bedWarmth, cureAilment, GRATE_KG, grateLoad, isSnowing, isWet, litOf, mendMarks, setMark } from './systems/world';
 import { MARKS } from './content/marks';
@@ -289,14 +290,19 @@ function restFor(s: GameState, want: number, rate: number): void {
     advance(s, min, 'sleep');
     delete s.vars['rest_rate'];
   };
+  // a dark house: from the second stage sleep always breaks; at the fourth it breaks again and again, by day as well
+  const dk = atCabin(s) ? darkStage(s) : 0;
+  const lock = dk >= 4 ? 120 : 480;
   const moments: number[] = [];
-  if (s.t - (s.vars['night_woken_at'] ?? -9999) > 480) for (let t = Math.ceil((s.t + 30) / 10) * 10; t <= end - 30; t += 10) if (isNightHour(t)) moments.push(t);
+  // the next waking can come no sooner than `lock` after the last one
+  const from = Math.max(s.t + 30, (s.vars['night_woken_at'] ?? -9999) + lock + 10);
+  for (let t = Math.ceil(from / 10) * 10; t <= end - 30; t += 10) if (isNightHour(t) || dk >= 3) moments.push(t);
   const watched = (s.vars['watched_tonight'] ?? 0) > 0;
-  if (moments.length && chance(s, watched ? 0.45 : 0.62)) {
+  if (moments.length && chance(s, dk >= 2 ? 1 : watched ? 0.55 : 0.72)) {
     asleep(moments[rint(s, 0, moments.length - 1)] - s.t);
     if (s.flags['dead']) return;
     s.flags['woke'] = true;
-    if (trigger(s, 'night')) { s.sleepDebt = end - s.t; s.vars['night_woken_at'] = s.t; return; }
+    if (trigger(s, isNightHour(s.t) ? 'night' : 'cabin')) { s.sleepDebt = end - s.t; s.vars['night_woken_at'] = s.t; return; }
     delete s.flags['woke'];
   }
   asleep(end - s.t);
@@ -329,6 +335,10 @@ function wakeLine(s: GameState): string {
 function wakeUp(s: GameState): void {
   const w0 = s.vars['sleep_w0'] ?? s.stats.warmth, lit0 = !!s.vars['sleep_lit0'];
   feed(s, `${wakeLine(s)} ${sleptWarm(s, w0, lit0)}`, 'q');
+  tellFedBy(s);
+  if (darkStage(s) >= 1) feed(s, 'Your dreams were of a cold room, and of someone standing at the foot of the bed. The sleep did you little good.', 'bad');
+  // a whole night by a living fire gives back what the dark took
+  if (lit0 && s.fire.heat >= 13 && s.ailments.some((a) => a.id === 'hollowed') && cureAilment(s, 'hollowed')) feed(s, 'You wake by the fire and feel whole again, as if something has been put back.', 'good');
   if (s.lastDay !== (s.vars['sleep_day0'] ?? s.lastDay)) dawnEvent(s, true);
 }
 
@@ -394,8 +404,11 @@ export function afterCabin(s: GameState, minutes: number): void {
   const trig = isNightHour(s.t) ? 'night' : 'cabin';
   if (trigger(s, trig, undefined, true)) return;
   if (!s.flags['stoked'] || minutes <= 0) return;
-  if (s.t - s.director.lastEvent < 80 || s.t < s.director.quietUntil) return;
-  const p = Math.min(0.6, (minutes / 60) * (trig === 'night' ? 0.28 : 0.2));
+  // a dark hearth brings things sooner and closer together; past the third stage there is no quiet spell at all
+  const dk = darkStage(s);
+  if (s.t - s.director.lastEvent < gapMin(s) || (dk < 3 && s.t < s.director.quietUntil)) return;
+  const cap = dk >= 4 ? 0.95 : dk >= 2 ? 0.8 : 0.6;
+  const p = Math.min(cap, (minutes / 60) * (trig === 'night' ? 0.28 : 0.2) * 1.5 * encounterMul(s));
   if (chance(s, p)) trigger(s, trig);
 }
 

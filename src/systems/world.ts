@@ -8,6 +8,7 @@ import { atCabin, chance, clamp, DAY, dayOf, feed, hourOf, phaseOf, pickW, rint,
 import type { GameState, ItemDef, Part, Season, StatKey, Weather } from '../engine/types';
 import { bonus, comfort, hasUp, partsAvg } from './cabin';
 import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
+import { darkHourly, darkStage, DARK_DRAIN, onFireDied, residentsTend, streakDawn, tickDark } from './dark';
 import { hearthDawn } from './hearths';
 import { npcDawn } from './npc';
 
@@ -355,12 +356,13 @@ function tickFire(s: GameState, f: number): void {
     fi.banked = false;
     s.flags['fire_died'] = true;
     if (atCabin(s)) feed(s, 'The fire has gone out. The room is getting cold.', 'bad');
+    onFireDied(s);
   }
 }
 
 // ------------------------------------------------------------------------ body
 const WARN: [StatKey, number, string][] = [
-  ['food', 22, 'Hunger has stopped being a feeling and become a sound.'],
+  ['food', 22, 'Your hands are shaking and your stomach has gone hollow. You need to eat.'],
   ['water', 22, 'Your tongue is thick. You need to drink.'],
   ['warmth', 22, 'You cannot feel your fingers properly. You need heat.'],
   ['rest', 15, 'You are so tired the edges of things have begun to crawl.'],
@@ -382,6 +384,8 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     if (hasUp(s, 'bed_frame')) q += 0.15;
     if (hasUp(s, 'straw_tick')) q += 0.15;
     q += st.warmth > 40 ? 0.1 : -0.25;
+    // a dark house gives bad dreams: half the good of the sleep
+    if (atCabin(s) && darkStage(s) >= 1) q *= darkStage(s) >= 3 ? 0.35 : 0.5;
     st.rest += 2 * f * q * (s.vars['rest_rate'] ?? 100) / 100;
   } else {
     // a waking day: rested at dawn, worn out by 22:00 to midnight on an ordinary mix of chores and walking, sooner after hard labour
@@ -409,6 +413,8 @@ function tickBody(s: GameState, f: number, act: Activity): void {
   if (atCabin(s)) {
     if (s.fire.heat >= 13) dm += 0.1 + Math.min(0.24, comfort(s) * 0.006);
     else if (isDark(s)) dm -= 0.3;
+    // the longer the ninth fire stays dark, the more the house wears on you, by day as well
+    dm -= DARK_DRAIN[darkStage(s)];
     dm += Math.min(3, n) * 0.04;
     if (n === 0 && dayOf(s) > 6) dm -= 0.03;
   } else {
@@ -426,6 +432,8 @@ function tickBody(s: GameState, f: number, act: Activity): void {
   st.mind += dm * f;
 
   for (const k of Object.keys(st) as StatKey[]) st[k] = clamp(st[k]);
+  // hollowed: something took part of you, and only a night by a living fire gives it back
+  if (st.mind > 50 && s.ailments.some((a) => a.id === 'hollowed')) st.mind = 50;
 
   if (st.mind <= 0) {
     st.mind = 18;
@@ -594,6 +602,9 @@ function hourly(s: GameState): void {
     fixEquip(s);
     feed(s, 'The ember pot has gone cold. The coals inside are grey ash. It is only a clay pot now.', 'bad');
   }
+  // people who live here keep a low fire in; the dark house shows its signs
+  residentsTend(s);
+  darkHourly(s);
   // smoke-back from a foul flue
   if (atCabin(s) && s.fire.soot > 88 && s.fire.heat > 30 && chance(s, 0.25)) {
     feed(s, 'Smoke rolls back out of the fireplace and hangs under the beams. The chimney is choking.', 'bad');
@@ -712,6 +723,7 @@ function dawn(s: GameState): void {
   s.cabin.parts.walls = clamp(s.cabin.parts.walls - 0.15);
   s.fire.ash = Math.min(40, s.fire.ash);
 
+  streakDawn(s);
   for (const k of Object.keys(s.flags)) if (k.endsWith('_today')) delete s.flags[k];
   delete s.flags['bell_rung_dusk'];
   hearthDawn(s);
@@ -732,6 +744,7 @@ export function advance(s: GameState, minutes: number, act: Activity = 'idle'): 
     // sleep still planned shrinks while you are up: "Go back to bed" lasts only until you would have woken
     if (act !== 'sleep' && s.sleepDebt > 0) s.sleepDebt = Math.max(0, s.sleepDebt - step);
     tickFire(s, f);
+    tickDark(s);
     if (s.t >= s.weatherUntil) nextWeather(s);
     tickBody(s, f, act);
     tickLight(s, f);

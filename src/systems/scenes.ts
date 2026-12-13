@@ -8,6 +8,7 @@ import { apply } from '../engine/fx';
 import { atCabin, dayOf, feed, pickW } from '../engine/state';
 import type { Beat, Choice, Effect, Encounter, GameState, Outcome, Scene, Trigger } from '../engine/types';
 import { defence, hasUp } from './cabin';
+import { darkStage, flameStreak } from './dark';
 import { hearthDays, keeperOf, keptBy } from './hearths';
 import { count } from './inv';
 import { beginReturn } from './travel';
@@ -260,7 +261,7 @@ function noteEncounter(s: GameState, e: Encounter): void {
   s.director.lastEvent = s.t;
   const b = e.beats[0] ?? 'curiosity';
   s.director.lastBeat = b;
-  if (b === 'danger' || b === 'suspense') { s.director.lastDanger = day; s.director.quietUntil = s.t + 240; }
+  if (b === 'danger' || b === 'suspense') { s.director.lastDanger = day; s.director.quietUntil = s.t + 150; }
   if (b === 'discovery') s.director.lastDiscovery = day;
 }
 
@@ -268,6 +269,10 @@ function noteEncounter(s: GameState, e: Encounter): void {
 export function wantedBeats(s: GameState): Beat[] {
   const d = s.director;
   const day = dayOf(s);
+  // a dark hearth wants fear: past the second stage nothing gives you a breather
+  const dk = atCabin(s) ? darkStage(s) : 0;
+  if (dk >= 2) return ['danger', 'suspense', 'unease', 'curiosity'];
+  if (dk === 1 && s.stats.mind >= 30 && s.stats.health >= 35) return ['unease', 'suspense', 'danger', 'curiosity'];
   if (d.tension > 65 || day - d.lastDanger < 1) return ['relief', 'comfort', 'curiosity'];
   if (s.stats.mind < 30 || s.stats.health < 35) return ['comfort', 'relief', 'curiosity'];
   if (day - d.lastDiscovery >= 3) return ['discovery', 'curiosity', 'unease'];
@@ -308,6 +313,15 @@ export function pickEncounter(s: GameState, trig: Trigger, routeTags?: string[],
     w *= rank === 0 ? 3 : rank === 1 ? 2 : rank === 2 ? 1.3 : 0.45;
     if (s.seen[e.id] === undefined) w *= 1.4;
     if (s.mode === 'forgiving' && e.beats.includes('danger')) w *= 0.7;
+    // what comes to a cold house comes first to it
+    const dk = atCabin(s) ? darkStage(s) : 0;
+    if (e.cat === 'dark') w *= 2 + dk;
+    // and crowds out the ordinary: from the second stage the house's own small events mostly stop
+    else if (dk >= 2 && (trig === 'night' || trig === 'cabin')) w *= dk >= 3 ? 0.12 : 0.4;
+    // a fire kept for days on end keeps the worst away; after a week, visitors stop at the edge of the light
+    const streak = flameStreak(s);
+    if (streak >= 3 && e.beats.includes('danger')) w *= 0.6;
+    if (streak >= 7 && trig === 'night' && e.visit && e.beats.includes('danger')) w *= 0.3;
     return w;
   });
 }

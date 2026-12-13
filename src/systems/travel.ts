@@ -5,6 +5,7 @@ import { isDark, testAll } from '../engine/cond';
 import { chance, clamp, feed, phaseOf, seasonOf } from '../engine/state';
 import type { GameState, LocationDef, RouteDef } from '../engine/types';
 import { hasUp } from './cabin';
+import { darkStage, tellFedBy } from './dark';
 import { capacity, clothingWarmth, packWeight } from './inv';
 import { shortOf } from './npc';
 import { enterScene, trigger } from './scenes';
@@ -121,6 +122,9 @@ function arriveHome(s: GameState): void {
       else { s.vars['wet_until'] = s.t + 60; feed(s, 'You are wet through. It will be an hour before your clothes dry and you feel warm again.', 'q'); }
     }
   }
+  tellFedBy(s);
+  // the ninth fire went dark while you were gone: something has been in the house, and it may still be here
+  if (darkStage(s) >= 1) trigger(s, 'home');
   emit({ type: 'home' });
 }
 

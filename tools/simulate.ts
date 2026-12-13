@@ -13,7 +13,9 @@ import { choicesOf, choose, closeTalk, enterScene } from '../src/systems/scenes'
 import { beginReturn, depart, knownLocations, routesOf, walkOn } from '../src/systems/travel';
 import { fireMinutes } from '../src/systems/world';
 
-type Bot = 'homebody' | 'explorer' | 'reckless';
+type Bot = 'homebody' | 'explorer' | 'reckless' | 'neglect';
+/** The neglect bot lives like a homebody but, from day 5, lets the fire go for three days in every six. */
+const neglecting = (s: GameState, bot: Bot): boolean => bot === 'neglect' && dayOf(s) >= 5 && dayOf(s) % 6 >= 3;
 let cause = '';
 on((e) => { if (e.type === 'death') cause = e.cause; });
 
@@ -41,7 +43,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   // build the fire as a person would: tinder on embers, kindling on a small flame, logs once it is going,
   // and enough on it to see out the next hour's work
   const want = (): boolean => s.fire.fuel.length < 4 && (s.fire.heat < 30 || fireMinutes(s) < 30);
-  if (want()) {
+  if (want() && !neglecting(s, bot)) {
     const before = s.fire.fuel.length;
     for (let k = 0; k < 3 && want(); k++) {
       const dry = game.fuelsHere(s).filter((f) => !ITEM[f.id].tags?.includes('damp') && !ITEM[f.id].tags?.includes('book'));
@@ -77,7 +79,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   if (s.ailments.some((a) => !a.treated)) for (const m of reach(s).filter((x) => ITEM[x.id].med)) { const t = s.t; game.useMed(s, m.id); if (s.t !== t) return; }
   if ((ph === 'night' || (ph === 'evening' && st.rest < 60) || st.rest < 22) && hasFeature(s, 'sleep')) {
     // logs on for the night, then bank it
-    if (s.fire.heat >= 30 && !s.fire.banked) for (let k = 0; k < 2; k++) { const log = fuels.filter((f) => ITEM[f.id].fuel!.catch >= 10 && !ITEM[f.id].tags?.includes('damp')).sort((a, b) => ITEM[b.id].fuel!.burn - ITEM[a.id].fuel!.burn)[0]; if (log && count(s, log.id) > 0) game.stoke(s, log.id); }
+    if (s.fire.heat >= 30 && !s.fire.banked && !neglecting(s, bot)) for (let k = 0; k < 2; k++) { const log = fuels.filter((f) => ITEM[f.id].fuel!.catch >= 10 && !ITEM[f.id].tags?.includes('damp')).sort((a, b) => ITEM[b.id].fuel!.burn - ITEM[a.id].fuel!.burn)[0]; if (log && count(s, log.id) > 0) game.stoke(s, log.id); }
     if (s.fire.heat >= 13 && !s.fire.banked && s.fire.fuel.length) game.bank(s);
     if (!s.cabin.barred && dayOf(s) >= 2) game.toggleBar(s);
     game.sleep(s);
@@ -97,7 +99,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
   }
   const up = game.upgradesOpen(s).find((u) => game.canBuild(s, u));
   if (up && r() < 0.5) { game.build(s, up.id); return; }
-  const goP = bot === 'homebody' ? 0.04 : bot === 'explorer' ? 0.5 : 0.7;
+  const goP = bot === 'homebody' || bot === 'neglect' ? 0.04 : bot === 'explorer' ? 0.5 : 0.7;
   if (hasFeature(s, 'map') && (ph === 'morning' || ph === 'dawn' || (bot === 'reckless' && ph === 'afternoon')) && st.food > 40 && st.water > 40 && st.health > 45 && r() < goP) {
     const locs = knownLocations(s);
     if (locs.length) {
@@ -118,7 +120,7 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
 }
 import * as invMod from '../src/systems/inv';
 
-interface Result { bot: Bot; seed: number; day: number; dead: boolean; cause: string; ended: string | null; seen: number; stall: boolean; err: string; residents: number; visited: number; ups: number; journal: number; minMind: number }
+interface Result { maxDark: number; darkH: number; bot: Bot; seed: number; day: number; dead: boolean; cause: string; ended: string | null; seen: number; stall: boolean; err: string; residents: number; visited: number; ups: number; journal: number; minMind: number }
 
 function run(seed: number, bot: Bot, days: number): Result {
   let rs = (seed * 2654435761) >>> 0;
@@ -126,7 +128,7 @@ function run(seed: number, bot: Bot, days: number): Result {
   const s = newGame(seed, MODE);
   game.begin(s);
   cause = '';
-  let err = '', stallN = 0, stall = false, minMind = 100, locSteps = 0;
+  let err = '', stallN = 0, stall = false, minMind = 100, locSteps = 0, maxDark = 0, darkMin = 0;
   for (let step = 0; step < 20000 && dayOf(s) <= days && !s.flags['dead'] && !s.ended; step++) {
     const t0 = s.t;
     const before = `${s.scene}|${s.where.at}`;
@@ -143,18 +145,20 @@ function run(seed: number, bot: Bot, days: number): Result {
       } else if (s.where.at === 'loc') enterScene(s, s.node ?? LOCATION[s.where.loc].start);
     } catch (e) { err = `${before}: ${(e as Error).message}`; break; }
     minMind = Math.min(minMind, s.stats.mind);
+    maxDark = Math.max(maxDark, s.vars['dark_stage'] ?? 0);
+    if (s.vars['dark_since'] !== undefined) darkMin += s.t - t0;
     if (s.t === t0 && before === `${s.scene}|${s.where.at}`) { if (++stallN > 400) { stall = true; err = `stall at ${before}`; break; } } else stallN = 0;
   }
-  return { bot, seed, day: dayOf(s), dead: !!s.flags['dead'], cause, ended: s.ended, seen: Object.keys(s.seen).length, stall, err, residents: Object.values(s.npcs).filter((n) => n.status === 'home').length, visited: Object.keys(s.visited).length, ups: s.cabin.upgrades.length, journal: s.journal.length, minMind };
+  return { maxDark, darkH: darkMin / 60, bot, seed, day: dayOf(s), dead: !!s.flags['dead'], cause, ended: s.ended, seen: Object.keys(s.seen).length, stall, err, residents: Object.values(s.npcs).filter((n) => n.status === 'home').length, visited: Object.keys(s.visited).length, ups: s.cabin.upgrades.length, journal: s.journal.length, minMind };
 }
 
 const runs = Number(process.argv[2] ?? 200), days = Number(process.argv[3] ?? 40);
 // npm run sim -- 200 40 hard
 const MODE = (process.argv[4] ?? 'forgiving') as Mode;
-const bots: Bot[] = ['homebody', 'explorer', 'reckless'];
+const bots: Bot[] = ['homebody', 'explorer', 'reckless', 'neglect'];
 const all: Result[] = [];
 const t0 = Date.now();
-for (let i = 0; i < runs; i++) all.push(run(1000 + i * 7919, bots[i % 3], days));
+for (let i = 0; i < runs; i++) all.push(run(1000 + i * 7919, bots[i % bots.length], days));
 const avg = (xs: number[]): string => (xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length)).toFixed(1);
 console.log(`${runs} runs of ${days} days, ${MODE} mode, in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 for (const b of bots) {
@@ -164,6 +168,7 @@ for (const b of bots) {
   for (const d of dead) { const k = d.cause.length > 40 ? d.cause.slice(0, 40) : d.cause; by[k] = (by[k] ?? 0) + 1; }
   console.log(`\n${b}: ${rs.length} runs · died ${dead.length} (${Math.round((dead.length / rs.length) * 100)}%) · died by day 30: ${dead.filter((x) => x.day <= 30).length} · by day 10: ${dead.filter((x) => x.day <= 10).length} · endings ${rs.filter((x) => x.ended).length}`);
   console.log(`  avg day reached ${avg(rs.map((x) => x.day))} · encounters seen ${avg(rs.map((x) => x.seen))} · places ${avg(rs.map((x) => x.visited))} · residents ${avg(rs.map((x) => x.residents))} · upgrades ${avg(rs.map((x) => x.ups))} · journal ${avg(rs.map((x) => x.journal))} · lowest mind ${avg(rs.map((x) => x.minMind))}`);
+  console.log(`  dark: avg hours ${avg(rs.map((x) => x.darkH))} · worst stage reached ${avg(rs.map((x) => x.maxDark))} · reached stage 4 in ${rs.filter((x) => x.maxDark >= 4).length} runs`);
   console.log(`  causes: ${Object.entries(by).sort((a, c) => c[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`);
   const ends: Record<string, number> = {};
   for (const x of rs) if (x.ended) ends[x.ended] = (ends[x.ended] ?? 0) + 1;

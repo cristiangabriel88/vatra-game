@@ -107,4 +107,8 @@ export const DEATHS: Record<string, string> = {
   thirst: 'Your tongue is dry and swollen and you cannot swallow. You lie down and do not get up.',
   sickness: 'The fever climbs all night. By morning you no longer know where you are, and then nothing.',
   exhaustion: 'You lie down for a minute because you are so tired. You do not wake up.',
+  taken: 'You open the door and walk out into the trees, and you do not feel the cold. Behind you the cabin stands dark, with no fire in it.',
+  listened: 'It heard you breathe. Then nothing more was heard from the cabin, and the snow filled in the path to the door.',
+  guest: 'You give it your hands, and then the rest. In the morning there are two figures by the cold hearth, and neither of them is warm.',
+  ash: 'The grey hands draw you down into the cold grate. The ash closes over you, soft and dry, and the ninth fire stays out.',
 };

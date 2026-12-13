@@ -8,6 +8,7 @@ import { dayOf, feed, newGame } from '../engine/state';
 import type { GameState, Mode } from '../engine/types';
 import { resolveText } from '../engine/cond';
 import { afterCabin, begin } from '../game';
+import { deathScar } from '../systems/dark';
 import { beginAct, enterScene } from '../systems/scenes';
 
 export type SheetId = 'pack' | 'make' | 'cabin' | 'map' | 'journal' | 'people' | 'trade' | 'menu';
@@ -164,6 +165,7 @@ export function showDeath(): void {
         r.deaths = s.deaths + 1;
         r.endings = s.endings;
         r.flags['deathmark_pending'] = true;
+        deathScar(s, r);
         delete r.flags['dead']; delete r.flags['outdoors'];
         r.rng = (r.rng ^ Math.imul(r.deaths, 2654435761)) >>> 0;
         const st = r.stats;

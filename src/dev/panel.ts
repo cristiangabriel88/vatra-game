@@ -46,6 +46,8 @@ function draw(): void {
       btn('all upgrades', () => run(() => { for (const u of UPGRADES) if (!s.cabin.upgrades.includes(u.id)) s.cabin.upgrades.push(u.id); })),
       btn('starter kit', () => run(() => { for (const [id, n] of [['hatchet', 1], ['folding_knife', 1], ['matches', 10], ['birch_log', 20], ['clean_water', 10], ['canned_beans', 6], ['rope', 2], ['tallow_lamp', 1], ['board', 8], ['nails', 30], ['hammer', 1]] as [string, number][]) { try { add(s, id, n, { quiet: true }); } catch { /* id absent */ } } })),
       btn('close scene', () => run(() => { s.scene = null; s.talk = null; s.trade = null; })),
+      btn('kill fire', () => run(() => { s.fire.fuel = []; s.fire.coals = 0; s.fire.heat = 0.3; s.flags['stoked'] = true; advance(s, 10); })),
+      btn('dark +12h', () => run(() => { if (s.vars['dark_since'] !== undefined) { s.vars['dark_since'] -= 720; advance(s, 10); } })),
     ),
     h('div', null,
       pick('weather', WX, (v) => run(() => setWeather(s, v as Weather))),
@@ -56,9 +58,9 @@ function draw(): void {
       pick('ending', ENDINGS.map((e) => e.id), (v) => run(() => apply(s, [{ t: 'ending', id: v }]))),
       pick('cue', ['flash', 'figure', 'eyes', 'stag', 'knock', 'moths', 'shadow', 'bluefire', 'lightfar', 'shake'], (v) => emit({ type: 'cue', id: v })),
       pick('sound', ['knock3', 'creak', 'floor', 'door','bell', 'thunder', 'owl', 'wolf', 'static', 'voice', 'musicbox', 'whistle', 'steps', 'drip', 'crack', 'birds', 'silence', 'train', 'breath', 'scratch'], (v) => emit({ type: 'sound', id: v })),
-      pick('why not?', ['cabin', 'night', 'dawn', 'travel', 'forage', 'radio'], (v) => {
+      pick('why not?', ['cabin', 'night', 'dawn', 'travel', 'forage', 'radio', 'home'], (v) => {
         const ok = ENCOUNTERS.filter((e) => eligible(s, e, v as Trigger, ['forest']));
-        info = `${v}: ${ok.length} eligible of ${ENCOUNTERS.filter((e) => e.trig === v).length}\nwanted beats: ${wantedBeats(s).join(', ')}\n${ok.map((e) => `${e.id} [${e.beats.join('/')}] w${e.w}`).join('\n')}`;
+        info = `dark stage ${s.vars['dark_stage'] ?? 0} · streak ${s.vars['flame_streak'] ?? 0}\n${v}: ${ok.length} eligible of ${ENCOUNTERS.filter((e) => e.trig === v).length}\nwanted beats: ${wantedBeats(s).join(', ')}\n${ok.map((e) => `${e.id} [${e.beats.join('/')}] w${e.w}`).join('\n')}`;
       }),
       btn('die', () => run(() => apply(s, [{ t: 'die', cause: 'cold' }]))),
       btn('flags', () => { info = Object.keys(s.flags).filter((k) => !k.startsWith('o:')).join(' ') + '\n' + JSON.stringify(s.vars); }),

@@ -65,11 +65,18 @@ export function hearthDawn(s: GameState): void {
     if (!s.flags[h.flag]) continue;
     if (keeperOf(s, h.loc)) { s.vars[`hfire:${h.loc}`] = day + RELIT_DAYS; continue; }
     if ((s.vars[`hfire:${h.loc}`] ?? day + RELIT_DAYS) > day) continue;
-    delete s.flags[h.flag];
-    s.vars['hearths'] = Math.max(0, (s.vars['hearths'] ?? 1) - 1);
-    s.vars[`hcold:${h.loc}`] = 1;
+    coolHearth(s, h.loc);
     if (s.where.at === 'loc' && s.where.loc === h.loc) feed(s, 'The fire you relit here has burned down to cold ash in the night.', 'bad');
   }
+}
+
+/** A relit fire goes out: burned down, or put out by something else. */
+export function coolHearth(s: GameState, loc: string): void {
+  const h = HEARTH_AT[loc];
+  if (!h || !s.flags[h.flag]) return;
+  delete s.flags[h.flag];
+  s.vars['hearths'] = Math.max(0, (s.vars['hearths'] ?? 1) - 1);
+  s.vars[`hcold:${loc}`] = 1;
 }
 
 /** Old saves: hearths lit before fires could burn down get the full few days from now. */

@@ -16,6 +16,11 @@ export const AILMENTS: Ailment[] = [
   { id: 'mushroom_poison', name: 'Mushroom poisoning', kind: 'illness', desc: 'Sweat, cramps, and colours at the edge of things.', drain: { health: -1.1, mind: -1.0, water: -1.0 }, days: 2, treat: ['antidote'] },
   { id: 'lungs', name: 'Smoke cough', kind: 'illness', desc: 'A rasping cough that will not clear, from breathing smoke.', drain: { rest: -0.4, health: -0.1 }, days: 4, treat: ['antibiotic', 'cough'] },
   { id: 'marked', name: 'Marked', kind: 'illness', desc: 'You answered a voice you should not have. Something knows the shape of your name now.', drain: { mind: -0.35 }, days: 0, treat: ['blacksalt'] },
+  // left by what comes to a cabin whose fire has gone out
+  { id: 'frostbite', name: 'Frostbite', kind: 'injury', desc: 'Two fingers have gone white and hard. When feeling comes back, it burns.', drain: { health: -0.25, rest: -0.1 }, days: 8, treat: ['salve', 'bandage'], worsen: 'infection', worsenDays: 4, slow: 1.1 },
+  { id: 'claw', name: 'Raked skin', kind: 'injury', desc: 'Four long scratches, too evenly spaced, cold to the touch.', drain: { health: -0.35 }, days: 5, treat: ['bandage', 'antiseptic'], worsen: 'infection', worsenDays: 2 },
+  { id: 'hollowed', name: 'Hollowed', kind: 'illness', desc: 'Part of you is missing and you cannot say which part. Only a whole night by a living fire will bring it back.', drain: { rest: -0.1 }, days: 0 },
+  { id: 'bones', name: 'Cold in the bones', kind: 'illness', desc: 'A cold that sits deep in your joints, whatever you wear.', drain: { warmth: -0.4, rest: -0.2 }, days: 2 },
 ];
 
 export const AILMENT: Record<string, Ailment> = Object.fromEntries(AILMENTS.map((a) => [a.id, a]));

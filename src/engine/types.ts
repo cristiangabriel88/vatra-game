@@ -509,6 +509,8 @@ export interface GameState {
   visited: Record<string, number>;
   director: { tension: number; lastDanger: number; lastDiscovery: number; lastEvent: number; lastBeat: Beat; quietUntil: number };
   feed: { s: string; k: string }[];
+  /** Lines the passing of time has already told this day or night (see stretchOf), so none is told twice in one. */
+  told?: { at: number; lines: string[] };
   deaths: number;
   ended: string | null;
   endings: string[];

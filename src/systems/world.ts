@@ -5,7 +5,7 @@ import { isPluralName, ITEM, plural } from '../content/items';
 import { emit } from '../engine/bus';
 import { unlockFeature } from '../engine/fx';
 import { isDark, residentsOf } from '../engine/cond';
-import { atCabin, chance, clamp, DAY, dayOf, feed, hourOf, phaseOf, pickW, rint, rnd, seasonOf } from '../engine/state';
+import { atCabin, chance, clamp, DAY, dayOf, feed, hourOf, phaseOf, pickW, rint, rnd, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from '../engine/state';
 import type { Feature, GameState, ItemDef, Part, Season, StatKey, Weather } from '../engine/types';
 import { bonus, comfort, hasUp, partsAvg } from './cabin';
 import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
@@ -145,7 +145,8 @@ function nextWeather(s: GameState): void {
   s.weather = w;
   s.weatherUntil = s.t + len;
   planWeather(s);
-  const lines = WX_LINE[w];
+  // a second change to the same weather in one day or night takes the line not yet used
+  const all = WX_LINE[w], fresh = all.filter((t) => !toldThisStretch(s, t)), lines = fresh.length ? fresh : all;
   feed(s, lines[Math.floor(rnd(s) * lines.length)], 'q');
   if (w === 'storm') emit({ type: 'sound', id: 'thunder' });
   if (w === 'still') emit({ type: 'sound', id: 'silence' });
@@ -488,7 +489,10 @@ function tickBody(s: GameState, f: number, act: Activity): void {
   // hollowed: something took part of you, and only a night by a living fire gives it back
   if (st.mind > 50 && s.ailments.some((a) => a.id === 'hollowed')) st.mind = 50;
 
-  if (st.mind <= 0) {
+  // losing yourself comes at most once in a day or night; after that the mind stays on the floor until the next
+  if (st.mind <= 0 && s.vars['mind_broke_at'] === stretchOf(s)) st.mind = 0;
+  else if (st.mind <= 0) {
+    s.vars['mind_broke_at'] = stretchOf(s);
     st.mind = 18;
     st.health = clamp(st.health - 6);
     s.flags['mind_broke'] = true;
@@ -800,13 +804,15 @@ export function advance(s: GameState, minutes: number, act: Activity = 'idle'): 
     s.t += step;
     // sleep still planned shrinks while you are up: "Go back to bed" lasts only until you would have woken
     if (act !== 'sleep' && s.sleepDebt > 0) s.sleepDebt = Math.max(0, s.sleepDebt - step);
-    tickFire(s, f);
-    tickDark(s);
-    if (s.t >= s.weatherUntil) nextWeather(s);
-    tickBody(s, f, act);
-    tickLight(s, f);
-    if (Math.floor(prev / 60) !== Math.floor(s.t / 60)) hourly(s);
-    if (Math.floor((prev - 360) / DAY) !== Math.floor((s.t - 360) / DAY)) dawn(s);
+    whileTimePasses(() => {
+      tickFire(s, f);
+      tickDark(s);
+      if (s.t >= s.weatherUntil) nextWeather(s);
+      tickBody(s, f, act);
+      tickLight(s, f);
+      if (Math.floor(prev / 60) !== Math.floor(s.t / 60)) hourly(s);
+      if (Math.floor((prev - 360) / DAY) !== Math.floor((s.t - 360) / DAY)) dawn(s);
+    });
     if (s.stats.health <= 0) {
       s.flags['dead'] = true;
       const st = s.stats;

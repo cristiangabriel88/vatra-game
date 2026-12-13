@@ -83,7 +83,7 @@ export const DARK_SIGNS: string[][] = [
     'Something taps on the wall by your head, matching your heartbeat.',
     'You hear nothing at all: not the wind, not your own steps.',
     'The door is open. You do not remember opening it. Outside, the trees are closer.',
-    'Somewhere far off, a fire you lit goes dark. You feel it in your teeth.',
+    'Every coal in the grate is turned to face the bed.',
   ],
 ];
 

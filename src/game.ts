@@ -7,7 +7,7 @@ import { UPGRADE, UPGRADES } from './content/upgrades';
 import { emit } from './engine/bus';
 import { residentsOf, testAll } from './engine/cond';
 import { addJournal, apply, rollLoot, unlockFeature } from './engine/fx';
-import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, rint, seasonOf } from './engine/state';
+import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, rint, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from './engine/state';
 import type { GameState, Job, Part, Recipe, Stack, Upgrade } from './engine/types';
 import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
 import { add, feedGained, bestTool, lightSource, type Light, count, countTag, fixEquip, reach, remove, removeTag, wearTag } from './systems/inv';
@@ -270,18 +270,24 @@ function sleepLength(s: GameState): { min: number; nap: boolean } {
   return { min: Math.min(300, Math.max(60, Math.round((100 - s.stats.rest) / 1.6) * 10 / 1.2)), nap: true };
 }
 
+const BACK_TO_BED = ['You lie down again and wait for sleep to come back.', 'Back under the covers. It is a long time before your eyes close.', 'You lie down once more. The night is not over yet.'];
 export function sleep(s: GameState, minutes?: number): void {
   if (!atCabin(s) || s.scene || s.talk) return;
   // a night's sleep (or the rest of one) ends at its exact hour; only a nap or a set length is rounded to ten minutes
   const plan = minutes !== undefined ? { min: minutes, nap: true } : s.sleepDebt > 0 ? { min: s.sleepDebt, nap: false } : sleepLength(s);
   const want = plan.nap ? Math.max(60, Math.round(plan.min / 10) * 10) : Math.max(10, plan.min);
+  // going back to bed after being woken carries on the same night's sleep, and says so in a line not yet used tonight
+  const again = s.sleepDebt > 0 && s.vars['sleep_stretch'] !== undefined;
+  if (!again) s.vars['sleep_stretch'] = stretchOf(s);
+  const back = again ? BACK_TO_BED.find((t) => !toldThisStretch(s, t)) : undefined;
+  if (back) whileTimePasses(() => feed(s, back, 'q')); // still owed sleep here, so it counts against the night you lay down in
   s.sleepDebt = 0;
   delete s.vars['sleep_on'];
   delete s.flags['woke'];
   s.vars['sleep_day0'] = s.lastDay;
   s.vars['sleep_w0'] = Math.round(s.stats.warmth);
   s.vars['sleep_lit0'] = s.fire.heat >= 13 ? 1 : 0;
-  feed(s, s.fire.heat >= 13 ? 'You lie down with your back to the fire.' : 'You lie down in the cold and pull what you have around you.', 'q');
+  if (!again) feed(s, s.fire.heat >= 13 ? 'You lie down with your back to the fire.' : 'You lie down in the cold and pull what you have around you.', 'q');
   restFor(s, want, 1);
 }
 

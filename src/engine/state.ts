@@ -58,8 +58,32 @@ export const hasFeature = (s: GameState, k: Feature): boolean => s.features.incl
 export const atCabin = (s: GameState): boolean => s.where.at === 'cabin';
 
 /** Add a line to the narrative feed. Kinds style the line: '' plain, 'h' heading, 'q' quiet/system, 'bad', 'good', 'you' the chosen action. */
+/** Which day or night it is, counted from the start: a day runs 06:00–19:00, a night 19:00–06:00.
+ *  Asleep, or woken with sleep still owed, it is the one you lay down in: a night's sleep that runs past six is still that night. */
+export function stretchOf(s: GameState): number {
+  if ((s.vars['rest_rate'] !== undefined || s.sleepDebt > 0) && s.vars['sleep_stretch'] !== undefined) return s.vars['sleep_stretch'];
+  const m = s.t - 360, d = Math.floor(m / DAY);
+  return d * 2 + (m - d * DAY >= 13 * 60 ? 1 : 0);
+}
+/** Whether the passing of time has already told this line in the current day or night. */
+export const toldThisStretch = (s: GameState, text: string): boolean => s.told?.at === stretchOf(s) && s.told.lines.includes(text);
+
+// While time passes on its own (the fire, the cold house, the weather, the body), a line already told this day or night
+// is not told again: a long sleep must not read the same thing twice. What you do yourself is always answered.
+let passing = 0;
+export function whileTimePasses(fn: () => void): void {
+  passing++;
+  try { fn(); } finally { passing--; }
+}
+
 export function feed(s: GameState, text: string, k = ''): void {
   if (!text) return;
+  if (passing && k !== 'h' && k !== 'you') {
+    const at = stretchOf(s);
+    if (s.told?.at !== at) s.told = { at, lines: [] };
+    if (s.told.lines.includes(text)) return;
+    s.told.lines.push(text);
+  }
   // Repeating an action with the same outcome must not flood the board.
   const last = s.feed[s.feed.length - 1];
   if (last && last.s === text && last.k === k) return;

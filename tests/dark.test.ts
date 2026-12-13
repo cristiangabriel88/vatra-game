@@ -6,7 +6,7 @@ import { apply } from '../src/engine/fx';
 import { DAY, newGame } from '../src/engine/state';
 import type { GameState } from '../src/engine/types';
 import * as game from '../src/game';
-import { darkStage, deathScar, encounterMul, gapMin, residentsTend, ringAnswers, streakDawn, violate } from '../src/systems/dark';
+import { darkStage, DARK_SIGNS, deathScar, encounterMul, gapMin, residentsTend, ringAnswers, streakDawn, violate } from '../src/systems/dark';
 import { startKeeping } from '../src/systems/hearths';
 import { add } from '../src/systems/inv';
 import { npcOf } from '../src/systems/npc';
@@ -14,6 +14,7 @@ import { beginReturn, walkOn } from '../src/systems/travel';
 import { wantedBeats } from '../src/systems/scenes';
 import { addAilment, advance } from '../src/systems/world';
 
+const SIGN_TEXT = new Set(DARK_SIGNS.flat());
 const DARK_CONTENT_STAGES = [1, 2, 3, 4];
 const fresh = (seed = 7): GameState => { const s = newGame(seed, 'forgiving'); game.begin(s); s.flags['stoked'] = true; return s; };
 const at = (s: GameState, d: number, h: number): void => { s.t = (d - 1) * DAY + Math.round(h * 60); s.lastDay = d; };
@@ -213,5 +214,24 @@ describe('the streak, the people at home, and death', () => {
     expect(r.ailments.some((a) => a.id === 'bones')).toBe(true);
     killFire(r);
     expect(darkStage(r)).toBe(1);
+  });
+});
+
+describe('signs in a cold house', () => {
+  it('a night asleep brings at most one, and no sign comes again before the others of its stage', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = fresh(seed); at(s, 6, 21); fed(s);
+      s.vars['dark_since'] = s.t - 30 * 60; s.vars['dark_stage'] = 3; s.vars['dark_peak'] = 3;
+      const n0 = s.feed.length;
+      const signs = (from: number): string[] => s.feed.slice(from).map((f) => f.s).filter((t) => SIGN_TEXT.has(t));
+      s.vars['rest_rate'] = 100; advance(s, 9 * 60); delete s.vars['rest_rate'];
+      expect(signs(n0).length, `seed ${seed}: ${signs(n0).join(" | ")}`).toBeLessThanOrEqual(1);
+      fed(s); advance(s, 14 * 60); fed(s);
+      // within a stage, no sign repeats before all four have come
+      for (const deck of DARK_SIGNS) {
+        const got = signs(n0).filter((t) => deck.includes(t)).slice(0, deck.length);
+        expect(new Set(got).size, got.join(' | ')).toBe(got.length);
+      }
+    }
   });
 });

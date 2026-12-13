@@ -8,7 +8,8 @@
 //   var `dark_ring`       the minute the last ring hearth went out because of the dark
 //   var `dark_carry`      minutes already on the clock the next time the fire dies (left by a death in the dark)
 //   var `dark_carry_until` the day that carry is forgotten
-//   var `dark_sign`       the last sign shown, so the same one does not come twice running
+//   var `dark_sign_at`    the minute the last sign was shown
+//   var `dark_signs_seen` a bit per sign already shown, cleared stage by stage once all of a stage's have come
 //   var `flame_streak`    days in a row the fire has not died
 //   var `fed_by_npc`      set while a resident has kept the fire in; told on waking or coming home
 //   flag `dark_today`     the fire died since the last dawn
@@ -58,7 +59,7 @@ const STAGE_LINE = [
 const STAGE_SOUND = ['', 'creak', 'breath', 'scratch', 'silence'];
 
 /** Small wrong things between the stages: no choice, only a line. */
-const SIGNS: string[][] = [
+export const DARK_SIGNS: string[][] = [
   [],
   [
     'Somewhere in the walls something is breathing, slower than you.',
@@ -75,7 +76,7 @@ const SIGNS: string[][] = [
   [
     'Wet footprints cross the floor to the bed and do not come back.',
     'From the dark grate comes the sound of someone chewing.',
-    'All the jars on the shelf have turned to face the wall.',
+    'Someone breathes on the back of your neck, slow and cold. The room behind you is empty.',
     'You hear your own voice outside, asking to be let in.',
   ],
   [
@@ -128,6 +129,7 @@ function enterStage(s: GameState, k: number): void {
   // away from home you do not see it happen; the homecoming shows what it left
   if (atCabin(s)) {
     feed(s, STAGE_LINE[k], 'bad');
+    s.vars['dark_sign_at'] = s.t; // the stage's own line counts as this stretch's sign
     emit({ type: 'sound', id: STAGE_SOUND[k] });
     if (k >= 3) emit({ type: 'cue', id: 'shadow' });
   }
@@ -135,14 +137,22 @@ function enterStage(s: GameState, k: number): void {
   if (k === 3 || k === 4) ringAnswers(s);
 }
 
-/** Once an hour while dark: perhaps a sign. */
+/** Once an hour while dark: perhaps a sign. None again until the stage's others have all come, and only one in any one sleep:
+ * awake, at least two hours apart; asleep, ten, so a night brings one thing that woke you, not a list. */
 export function darkHourly(s: GameState): void {
   const k = s.vars['dark_stage'] ?? 0;
   if (k <= 0 || !atCabin(s) || s.scene) return;
+  const asleep = s.vars['rest_rate'] !== undefined;
+  if (s.t - (s.vars['dark_sign_at'] ?? -9999) < (asleep ? 600 : 120)) return;
   if (!chance(s, [0, 0.18, 0.28, 0.38, 0.45][k])) return;
-  const pool = SIGNS[k].map((t, i) => ({ t, id: k * 10 + i })).filter((x) => x.id !== s.vars['dark_sign']);
+  // each stage deals its signs like a deck: none comes again until all the others have been seen
+  const deck = DARK_SIGNS[k].map((t, i) => ({ t, bit: 1 << (k * 4 + i) }));
+  let seen = s.vars['dark_signs_seen'] ?? 0;
+  let pool = deck.filter((x) => !(seen & x.bit));
+  if (!pool.length) { for (const x of deck) seen &= ~x.bit; pool = deck; }
   const pick = pool[rint(s, 0, pool.length - 1)];
-  s.vars['dark_sign'] = pick.id;
+  s.vars['dark_signs_seen'] = seen | pick.bit;
+  s.vars['dark_sign_at'] = s.t;
   feed(s, pick.t, 'q');
   if (k >= 2 && chance(s, 0.4)) emit({ type: 'sound', id: ['breath', 'scratch', 'steps', 'knock3'][rint(s, 0, 3)] });
 }
@@ -192,7 +202,7 @@ export function violate(s: GameState, n: number): string[] {
       ['frost_inside', 'ice ferns have grown on the inside of the glass'],
       ['ash_prints', 'small bare prints cross the ash on the hearthstone'],
       ['chair_turned', asleep ? 'the chair has been turned to face the bed' : 'the chair has been turned to face the bed, and you never saw it move'],
-      ['jars_turned', 'every jar on the shelf has been turned to the wall'],
+      ['chair_pulled', 'the second chair has been pulled out from the table, as if for someone'],
     ];
     const [m, line] = marks[rint(s, 0, marks.length - 1)];
     setMark(s, m);

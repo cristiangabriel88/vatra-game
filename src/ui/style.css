@@ -67,9 +67,6 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 .stat.low i b { background: var(--rust); }
 .stat.low span em { color: var(--rust); }
 .stat span span { display: inline; color: inherit; letter-spacing: inherit; }
-.stat .trend { font-weight: normal; margin-left: 4px; letter-spacing: -0.1em; font-variant: normal; }
-.stat .trend.up { color: var(--green); }
-.stat .trend.down { color: var(--rust); }
 .stat.fire i b { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 #ail { grid-column: 1 / -1; grid-row: 3; color: var(--rust); font-style: italic; font-family: var(--italic); }
 

@@ -194,20 +194,17 @@ const WORDS: Record<StatKey, string[]> = {
 const LABEL: Record<StatKey, string> = { food: 'hunger', water: 'thirst', warmth: 'warmth', rest: 'rest', mind: 'mind', health: 'body' };
 export const statWord = (k: StatKey, v: number): string => WORDS[k][v <= 8 ? 0 : v < 22 ? 1 : v < 40 ? 2 : v < 58 ? 3 : v < 85 ? 4 : 5];
 
-function statEl(label: string, word: string, v: number, cls = '', trend?: HTMLElement | null, tip?: string): HTMLElement {
+function statEl(label: string, word: string, v: number, cls = '', tip?: string): HTMLElement {
   const b = h('b'); b.style.width = `${Math.max(0, Math.min(100, v))}%`;
-  return h('div', { class: `stat ${cls} ${v < (label === 'fire' ? 13 : 25) ? 'low' : ''}`, title: tip }, h('span', null, h('span', null, label, trend ?? null), h('em', null, word)), h('i', null, b));
+  return h('div', { class: `stat ${cls} ${v < (label === 'fire' ? 13 : 25) ? 'low' : ''}`, title: tip }, h('span', null, h('span', null, label), h('em', null, word)), h('i', null, b));
 }
 
-/** The body's heading as arrows: one for a slow drift, two for fast, three when it is going quickly. */
-function bodyArrow(s: typeof G.s): [HTMLElement | null, string] {
+/** The body's heading, told on hover: mending, holding or failing, and why. */
+function bodyTip(s: typeof G.s): string {
   const { perHour, why } = bodyTrend(s);
   const r = Math.round(perHour * 10) / 10;
-  if (Math.abs(r) < 0.1) return [null, why.length ? `holding · ${why.join(', ')}` : 'holding'];
-  const up = r > 0;
-  const n = Math.abs(r) >= 4 ? 3 : Math.abs(r) >= 1.5 ? 2 : 1;
-  const tip = up ? `mending, about +${r} an hour sitting still` : `failing, about ${r} an hour · ${why.join(', ')}`;
-  return [h('b', { class: `trend ${up ? 'up' : 'down'}` }, (up ? '▴' : '▾').repeat(n)), tip];
+  if (Math.abs(r) < 0.1) return why.length ? `holding · ${why.join(', ')}` : 'holding';
+  return r > 0 ? `mending, about +${r} an hour sitting still` : `failing, about ${r} an hour · ${why.join(', ')}`;
 }
 
 function renderStatus(): void {
@@ -225,8 +222,7 @@ function renderStatus(): void {
   ];
   for (const [k, ok] of show) {
     if (!ok) continue;
-    const [arrow, tip] = k === 'health' ? bodyArrow(s) : [null, undefined];
-    box.append(statEl(LABEL[k], statWord(k, s.stats[k]), s.stats[k], `k-${k}`, arrow, tip));
+    box.append(statEl(LABEL[k], statWord(k, s.stats[k]), s.stats[k], `k-${k}`, k === 'health' ? bodyTip(s) : undefined));
   }
   if (s.ailments.length) box.append(h('div', { id: 'ail' }, s.ailments.map((a) => (AILMENT[a.id]?.name ?? a.id) + (a.treated ? ' (treated)' : '')).join(' · ')));
 }

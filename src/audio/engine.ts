@@ -175,9 +175,10 @@ export function audioUpdate(s: GameState): void {
   for (const id of OUTDOOR) ramp(muffle[id].frequency, inside ? 900 : 16000, 0.8);
   ramp(level.fire.gain, (fire > 0 ? 0.3 + 0.7 * fire : embers ? 0.08 : 0) * TRIM.fire);
   const tension = s.director.tension / 100, low = Math.max(0, (45 - s.stats.mind) / 45);
-  // the cold hearth: the drone rises with each stage of the dark, at home
+  // the cold hearth: the drone rises a little with each stage of the dark, at home, but stays a low undertone
   const dark = inside ? s.vars['dark_stage'] ?? 0 : 0;
-  ramp(drone!.g.gain, T() < quietUntil ? 0 : Math.min(0.5, (wx === 'still' ? 0.3 : 0) + tension * 0.22 + low * 0.2 + dark * 0.07 + (s.where.at !== 'cabin' && phaseOf(s) === 'night' ? 0.1 : 0)), 3);
+  const droneCap = dark > 0 ? 0.22 : 0.5;
+  ramp(drone!.g.gain, T() < quietUntil ? 0 : Math.min(droneCap, (wx === 'still' ? 0.3 : 0) + tension * 0.22 + low * 0.2 + dark * 0.03 + (s.where.at !== 'cabin' && phaseOf(s) === 'night' ? 0.1 : 0)), 3);
   drone!.o[1].frequency.setTargetAtTime(43.65 + 0.2 + low * 2.5, T(), 2);
   mood = { fire, comfort: inside && fire > 0.25 && s.stats.mind > 35 && tension < 0.6 ? (ph === 'evening' || ph === 'night' ? 1 : 0.5) : 0, tension, inside, thunder: wx === 'storm', still: wx === 'still', dark };
 }

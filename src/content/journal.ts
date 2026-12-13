@@ -26,6 +26,8 @@ export const JOURNAL_CORE: JournalEntry[] = [
   J('three_days', 'fact', 'Three days', "I was in this house for three days before the night I remember as my first. I cut three notches and wrote in Toma's journal. Then I forgot all of it."),
   J('death_mark', 'question', 'The notch on the doorframe', 'There is a fresh notch in the doorframe, deeper than the others. I do not remember cutting it. I woke sure I had lived that morning before.'),
   J('the_walk_pull', 'question', 'The door, at night', 'When the fire is dead and the room is dark, I want to open the door and walk into the trees. I do not know why.'),
+  J('wet_through', 'fact', 'Wet clothes', 'I got soaked through today. Wet cloth holds no heat. When I come in I must hang wet things by the fire, not sit about in them, or I will take a chill. Wool keeps some warmth when wet. Town cloth keeps none.'),
+  J('clothes_frozen', 'fact', 'Frozen stiff', 'My wet clothes froze stiff as boards, and the cold came straight through. Frozen cloth will not dry; it has to thaw by a fire first. If I get wet in a frost, I go straight to a fire, before I fall ill.'),
 
   // ---- objects
   J('backward_watch', 'object', 'The Watch That Runs Backward', 'It was on my wrist when I woke. The second hand goes the wrong way round. Held near the fire, it counts down how long the fire has left.'),

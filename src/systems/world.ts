@@ -277,7 +277,7 @@ export function tickWet(s: GameState, f: number, act: Activity): void {
   };
   const ice = (st: Stack, d: ItemDef, worn: boolean): void => {
     if (st.frozen && thawing) { delete st.frozen; if (worn) feed(s, `Your ${lower(d)} ${isAre(d)} thawing. ${isPluralName(d.name) ? 'They steam' : 'It steams'} in the warmth.`, 'q'); }
-    else if (!st.frozen && freezing && (st.wet ?? 0) >= 25) { st.frozen = true; if (worn) feed(s, `Your ${lower(d)} ${isPluralName(d.name) ? 'have' : 'has'} frozen stiff.`, 'q'); }
+    else if (!st.frozen && freezing && (st.wet ?? 0) >= 25) { st.frozen = true; if (worn) { feed(s, `Your ${lower(d)} ${isPluralName(d.name) ? 'have' : 'has'} frozen stiff.`, 'q'); addJournal(s, 'clothes_frozen'); } }
   };
 
   const worn = new Set<Stack>();
@@ -293,6 +293,7 @@ export function tickWet(s: GameState, f: number, act: Activity): void {
     else if (before > 0) dry(st, d, (B + A * 0.5 + F) * (slot === 'feet' ? 0.35 : 1)); // boots on your feet: no air gets in, they stay wet for days
     ice(st, d, true);
     const now = st.wet ?? 0;
+    if (slot === 'body' && before < 50 && now >= 50) addJournal(s, 'wet_through'); // the first soaking: a note to dry things by the fire
     if (slot === 'body' && before < 50 && now >= 50) feed(s, isSnowing(s.weather) ? `The snow has melted into your ${lower(d)}. It hangs on you, cold and heavy.` : `The rain has come through your ${lower(d)}. It hangs on you, cold and heavy.`, 'q');
     if (slot === 'feet' && before < 50 && now >= 50) feed(s, `Your ${lower(d)} ${isAre(d)} full of water.`, 'q');
     if (slot === 'body' && before > 0 && now === 0) feed(s, `Your ${lower(d)} ${isAre(d)} dry again.`, 'q');

@@ -29,6 +29,7 @@ describe('soaking', () => {
     expect(coat(s).id).toBe('thin_coat');
     expect(coat(s).wet).toBeGreaterThan(60);
     expect(coat(s).wet).toBeLessThan(85);
+    expect(s.journal.some((j) => j.id === 'wet_through')).toBe(true);
     const r = fresh(); at(r, 1, 10); sky(r, 'rain'); wear(r, 'raincoat');
     game.gatherWood(r, 1);
     expect(coat(r).id).toBe('raincoat');
@@ -121,6 +122,7 @@ describe('what wet clothes do', () => {
     const s = fresh(); at(s, 1, 2); sky(s, 'blizzard'); s.flags['outdoors'] = true; coat(s).wet = 60;
     ticks(s, 1);
     expect(coat(s).frozen).toBe(true);
+    expect(s.journal.some((j) => j.id === 'clothes_frozen')).toBe(true);
     delete s.flags['outdoors']; s.fire.heat = 50;
     ticks(s, 1);
     expect(coat(s).frozen).toBeUndefined();

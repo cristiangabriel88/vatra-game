@@ -303,9 +303,31 @@ export function eligible(s: GameState, e: Encounter, trig: Trigger, routeTags?: 
   return testAll(s, e.when);
 }
 
+/** Effects that only touch the mood of a moment: a quiet event made of nothing else gives the body nothing. */
+const MOOD_FX = new Set<Effect['t']>(['stat', 'tension', 'sound', 'cue', 'log', 'time']);
+const BODY_STATS = new Set(['food', 'water', 'health']);
+const moodCache = new Map<string, boolean>();
+/** A calm event that changes nothing but mood: a song, sun on the boards, resin burning. */
+export function moodOnly(e: Encounter): boolean {
+  const hit = moodCache.get(e.id);
+  if (hit !== undefined) return hit;
+  const fx: Effect[] = [];
+  for (const sc of [e, ...(e.sub ?? [])]) {
+    fx.push(...(sc.onEnter ?? []));
+    for (const c of sc.choices) { fx.push(...(c.fx ?? [])); for (const o of c.outcomes ?? []) fx.push(...(o.fx ?? [])); }
+  }
+  const r = e.cat === 'quiet' && e.beats.includes('comfort')
+    && fx.every((f) => MOOD_FX.has(f.t) && !(f.t === 'stat' && BODY_STATS.has(f.k)));
+  moodCache.set(e.id, r);
+  return r;
+}
+/** Starving, nobody sits singing: below the hunger warning the purely calm moments hold off. Finds still come. */
+const STARVING = 22;
+
 export function pickEncounter(s: GameState, trig: Trigger, routeTags?: string[], filter?: EncFilter): Encounter | null {
   const want = wantedBeats(s);
-  const rows = ENCOUNTERS.filter((e) => eligible(s, e, trig, routeTags) && (!filter || filter(e)));
+  const starving = s.stats.food < STARVING;
+  const rows = ENCOUNTERS.filter((e) => eligible(s, e, trig, routeTags) && (!filter || filter(e)) && !(starving && moodOnly(e)));
   return pickW(s, rows, (e) => {
     let w = e.w;
     const rank = Math.min(...e.beats.map((b) => { const k = want.indexOf(b); return k < 0 ? 9 : k; }));

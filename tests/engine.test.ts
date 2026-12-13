@@ -9,7 +9,7 @@ import { migrate, pack, unpack } from '../src/engine/save';
 import { clockText, dayOf, newGame, phaseOf, rnd, SAVE_VERSION } from '../src/engine/state';
 import * as game from '../src/game';
 import { add, count, countTag } from '../src/systems/inv';
-import { choicesOf, choose, eligible, pickEncounter } from '../src/systems/scenes';
+import { choicesOf, choose, eligible, moodOnly, pickEncounter } from '../src/systems/scenes';
 import { advance, warmthStep } from '../src/systems/world';
 
 const fresh = (seed = 7) => { const s = newGame(seed, 'forgiving'); game.begin(s); return s; };
@@ -426,5 +426,20 @@ describe('warmth', () => {
     game.sleep(s, 120);
     expect(s.stats.warmth).toBeGreaterThan(55);
     expect(s.feed[s.feed.length - 1].s).toMatch(/the bed was warm/);
+  });
+});
+
+describe('starving holds off the purely calm moments', () => {
+  it('no mood-only event is picked below the hunger warning, but finds still are', () => {
+    const s = newGame(7, 'forgiving');
+    s.t = 1440 * 6 + 60 * 11; s.stats.food = 10;
+    for (let i = 0; i < 300; i++) {
+      for (const trig of ['cabin', 'dawn', 'travel'] as const) {
+        const e = pickEncounter(s, trig, ['forest', 'ridge', 'road', 'stream']);
+        expect(e && moodOnly(e)).toBeFalsy();
+      }
+    }
+    expect(moodOnly(ENCOUNTERS.find((e) => e.id === 'cabin.q_song')!)).toBe(true);
+    expect(moodOnly(ENCOUNTERS.find((e) => e.id === 'forage.chanterelles')!)).toBe(false);
   });
 });

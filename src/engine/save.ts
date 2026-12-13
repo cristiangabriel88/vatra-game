@@ -3,6 +3,7 @@ import { HUB } from '../content/hub';
 import { isPocket, ITEM } from '../content/items';
 import { NPC, SCENES } from '../content/index';
 import ONCE_V1 from './once-v1.json';
+import { repairHearths } from '../systems/hearths';
 import { SAVE_VERSION } from './state';
 import type { Choice, GameState } from './types';
 
@@ -69,6 +70,8 @@ export function migrate(raw: any): GameState | null {
   s.cabin.lights ??= {}; s.cabin.marks ??= [];
   // the coal bed came later: older saves get one to match how the fire stood
   s.fire.coals ??= s.fire.heat <= 0 ? 0 : s.fire.heat < 13 ? s.fire.heat * 5 : 60;
+  // relit hearths came to burn down later: fires lit in an older save get their few days from now
+  repairHearths(s);
   s.sleepDebt ??= 0; s.deaths ??= 0; s.ended ??= null; s.lastDay ??= 1; s.heard ??= {};
   // once: keys, knives, the watch and such, found before they went straight into the pack, come off the shelf and onto you
   if (!s.flags['pocketed']) {

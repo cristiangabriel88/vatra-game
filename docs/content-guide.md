@@ -138,7 +138,7 @@ Location files introduce a resident person like this, and nothing more (their co
 ## Story contract (flags, vars and items shared between files)
 
 Flags anyone may test: `know_hearth_houses`, `know_ember`, `know_custom_names`, `know_custom_knock`, `know_custom_ash`, `know_custom_salt`, `know_hush`, `know_station`, `know_listener`, `know_walked`, `know_handwriting`, `know_photo`, `know_clapper`, `know_0309`, `saw_register`, `found_own_house`, `know_ledger`, `basement_open`, `signal_fixed`, `prints_contradict`, `got_surveyor_map`, `got_badge`, `photo_stag`, `answered_voice`, `named_outdoors`.
-Hearth flags: `hearth_tower`, `hearth_weir`, `hearth_cemetery`, `hearth_farm`, `hearth_village`, `hearth_halt`, `hearth_sawmill`, `hearth_shrine`. Var `hearths` counts them (0..8).
+Hearth flags: `hearth_tower`, `hearth_weir`, `hearth_cemetery`, `hearth_farm`, `hearth_village`, `hearth_halt`, `hearth_sawmill`, `hearth_shrine`. A flag is set only **while that fire burns**, and var `hearths` counts the ones burning now (0..8): it can go down. Var `hcold:<loc>` is 1 once a fire you relit there has burned out (until it is relit): give a hearth room's cold text an `hcold` variant. The table of the ring is `src/content/hearths.ts`.
 Other vars: `knocks` (nights the knocking came), `helper` (stage of the Helper chain), `radio` (transmissions heard), `notches` (days cut in the doorframe).
 
 When teaching a custom, set its flag **and** `note()` the shared entry: `custom_names`, `custom_knock`, `custom_ash`, `custom_salt`, `nine_hearths`, `the_hush`, `the_listener`, `station_ecou`, `you_walked`, `hearth_relit` (these shared journal ids already exist; do not redefine them).
@@ -153,6 +153,13 @@ When teaching a custom, set its flag **and** `note()` the shared entry: `custom_
        st('mind', 10), tense(-10), note('hearth_relit')] }
 ```
 The first time the player sees any cold hearth-house hearth: `set('know_hearth_houses'), note('nine_hearths')`.
+
+**Hearths burn down, and people keep them.** A relit fire has wood for three days. In its room the player can put a log on it (a day more, up to five) and fill an empty clay pot with embers; with no wood left it goes cold at dawn. A person can be asked to keep a fire for good; then it never goes out. All of this is built by `src/content/keepers.ts` from a person's `keeper` entry: do not write these choices by hand.
+- `keeper: { pro, ask, agree, line, greet, own?, argue?, if?, fx? }` in the person's file. `own: 'halt'` for people who live at a hearth-house: they keep only that fire and stay home (status stays `met`). Anyone else leaves for the fire they are given (status `keep`, so their `npc(id, 'met')` lines and cabin events stop on their own).
+- The question "Ask her to keep one of the hearth fires" appears after four conversations, with trust 10, when at most one ordinary topic is left that the player has never asked, and a lit hearth has no keeper. Add story gates to `if` (an arc still open).
+- `argue: '<id>.keep_argue'`: a scene of theirs with arguments. The fitting one, with trust 25, goes to `keep.<id>`; with less, a gentle no; a wrong one costs `bondUp(id, -4)` and `stamp('keep_shut:<id>')` (two days closed).
+- Conditions: `keeps(id)` (keeps any fire), `keeps(id, loc)`, `keeps(undefined, loc)` (someone keeps it), `hdays(loc, op, n)` (days of wood left). Effects: `keepAt(id, loc)`, `feedHearth(loc)`. A keeper cannot move in or stay as a guest; only death or a story `leave` ends it, and the fire then has three days of wood.
+- A line about a person's own small talk while keeping: put a `keeps(id)` variant first.
 
 **Unique items have exactly one source.** Only give a unique item if this guide assigns it to your file, and guard with `once: true`.
 

@@ -1,12 +1,14 @@
 // Scene runner, encounter selection and the tension director.
+import { HEARTH_ROOM } from '../content/hearths';
 import { HUB } from '../content/hub';
 import { ENCOUNTER, ENCOUNTERS, LOCATION, NPC, SCENE_LOC, SCENES } from '../content/index';
-import { resolveText, testAll } from '../engine/cond';
+import { resolveText, testAll, textHash } from '../engine/cond';
 import { emit } from '../engine/bus';
 import { apply } from '../engine/fx';
 import { atCabin, dayOf, feed, pickW } from '../engine/state';
 import type { Beat, Choice, Effect, Encounter, GameState, Outcome, Scene, Trigger } from '../engine/types';
 import { defence, hasUp } from './cabin';
+import { hearthDays, keeperOf, keptBy } from './hearths';
 import { count } from './inv';
 import { beginReturn } from './travel';
 import { advance } from './world';
@@ -26,12 +28,7 @@ export const onceKey = (sceneId: string, c: Choice): string => `o:${sceneId}:${c
 export const dailyKey = (sceneId: string, c: Choice): string => `d:${sceneId}:${choiceKey(c)}_today`;
 const heardKey = (sceneId: string, c: Choice): string => `${sceneId}|${choiceKey(c)}`;
 
-/** A small stable hash of a text (FNV-1a). */
-export function textHash(t: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
+export { textHash };
 
 const isTalk = (sceneId: string): boolean => sceneId.startsWith('talk:');
 
@@ -83,9 +80,27 @@ export function choicesOf(s: GameState, id: string): Shown[] {
     if (c.daily && s.flags[dailyKey(id, c)]) return;
     if (!testAll(s, c.if)) return;
     if (answered(s, id, c)) return;
+    if (movesKeeper(s, c)) return;
     out.push({ i, c, ok: testAll(s, c.needs) });
   });
   return out;
+}
+
+/** A keeper stays with their fire: a choice that would have them move in or stay the night is not offered. */
+function movesKeeper(s: GameState, c: Choice): boolean {
+  const fx = [...(c.fx ?? []), ...(c.outcomes ?? []).flatMap((o) => o.fx ?? [])];
+  return fx.some((e) => e.t === 'npc' && (e.to === 'join' || e.to === 'guest') && keptBy(s, e.id) !== null);
+}
+
+/** In a hearth-house, a line on how its fire stands: who keeps it, or how much wood it has left. */
+export function hearthNote(s: GameState, loc: string): string {
+  const keeper = keeperOf(s, loc);
+  if (keeper) return resolveText(s, NPC[keeper]?.keeper?.line);
+  const d = hearthDays(s, loc);
+  if (d <= 0) return '';
+  if (d === 1) return 'The fire is low. Grey moths with red eyespots have settled on the hearthstone. Without more wood it will be out by morning.';
+  if (d === 2) return 'The fire has burned down a good way. There is wood on it for about two more days.';
+  return 'The fire is well fed. There is wood on it for a few days yet.';
 }
 
 /** Things that hurt you or your house: health lost, an injury, damage, something taken, a hard fright, death. */
@@ -139,6 +154,8 @@ export function enterScene(s: GameState, id: string): void {
   if (enc) noteEncounter(s, enc);
   if (sc.title) feed(s, sc.title, 'h');
   feed(s, resolveText(s, sc.text));
+  const hearth = HEARTH_ROOM[id];
+  if (hearth) { const note = hearthNote(s, hearth.loc); if (note) feed(s, note); }
   apply(s, sc.onEnter);
   if (s.talk && !id.startsWith('talk:') && !isNpcScene(s, id)) s.scene = talkId(s.talk);
 }

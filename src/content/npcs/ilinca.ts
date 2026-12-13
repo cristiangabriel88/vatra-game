@@ -3,6 +3,7 @@ import {
   afterDark, any, at, awake, bond, bondUp, cue, cure, day, discover, fire, fireAdd, firstTalk, flag, give, hasTag,
   injured, lastTalk, later, learn, loot, lowMind, noflag, not, note, npc as npcIs, npcTo, phase, remember, residents,
   roomFor, said, season, set, setv, shelf, since, sleepOn, snd, st, stamp, takeTag, talk, talks, tense, unset, woke, wx,
+  keeps,
 } from '../../engine/dsl';
 
 // ------------------------------------------------------------------ shared pieces
@@ -54,6 +55,19 @@ export const npc: NpcDef = {
   best: 'forage',
   keepsake: 'mirror',
   leaveText: `Ilinca has gone. The things she used are folded square on the bench. She has taken nothing that was not hers, and the path down is empty.`,
+
+  keeper: {
+    pro: 'her',
+    if: [any(npcIs('ilinca', 'home'), npcIs('ilinca', 'guest'), at('village'))],
+    ask: `She counts something on her fingers, then stops. "A house with a fire in it is somewhere people can come to," she says. "Somewhere to bring the hurt ones. Which house?"`,
+    agree: `"Then I'll go now." She buttons her coat one hole out, as always. "I'll keep it in, and I'll keep a bed made up beside it, in case anyone comes in hurt."`,
+    fx: [unset('ilinca_at_house')],
+    line: `Ilinca sits by the fire with her sleeves pushed up. A pan of water is warming at the edge of it, and her bag stands open on the floor.`,
+    greet: [
+      { if: [injured()], t: `"Sit by the fire. Now." She is already reaching for her bag. "Then tell me what happened."` },
+      { t: `"You found me." She puts down the sock she is darning and moves the pan off the heat. "Sit. Is anyone hurt?"` },
+    ],
+  },
 
   greet: [
     // the first conversation
@@ -130,6 +144,7 @@ export const npc: NpcDef = {
 
     // ---- small talk
     { label: 'Ask how she is', id: 'how', if: [talks('ilinca', '>=', 2)], text: [
+      { if: [keeps('ilinca')], t: `"Busy enough." She nods at the fire. "I keep it in, I boil what needs boiling, and I keep the bed ready. Nobody has come in hurt yet. I'm glad of that."` },
       { if: [lowMind()], t: `She doesn't answer. She takes your wrist and counts your pulse instead. "Ask me again when yours is slower."` },
       { if: [injured()], t: `"Better than you." She nods at the way you're standing. "Sit down before you fall down."` },
       { if: atHouse, t: `"Quiet. I talk to the stove." She shrugs. "It doesn't answer back, which puts it ahead of most of my patients."` },

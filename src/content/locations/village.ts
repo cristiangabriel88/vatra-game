@@ -192,6 +192,7 @@ export const location: LocationDef = {
         { if: [npc('petra', 'unknown'), hour(8, 8.34)], t: 'A long hall with benches and a row of low pegs. Behind the inner door a woman\'s voice is reading names aloud, one after another, with a small pause after each.' },
         { if: [npc('petra', 'unknown')], t: 'A long hall with benches and a row of low pegs. At the far end a lamp burns on the teacher\'s desk, and somebody small and upright is writing in a big book.' },
         { if: [npc('petra', 'home')], t: 'The school hall, cold. On the door, in chalk, in a round hand: CLASS MOVED. The benches are in straight rows. The gramophone stands on its table.' },
+        { if: [npc('petra', 'keep')], t: 'The school hall, cold. The benches stand in straight rows, and the register is gone from the desk. Petra is keeping a hearth fire now, and reads the names there.' },
         { if: [npc('petra', 'guest')], t: 'The school hall, cold, the stove out. Petra is up at your cabin for the night. Her ruler lies square on the closed register.' },
         { if: [npc('petra', 'met')], t: 'The school hall. Benches, low pegs, a map of the country with the valley worn white by pointing. Petra has kept the floor swept. The gramophone stands on its table.' },
         { t: 'A long hall with benches and a row of low pegs. A gramophone stands on the table, its horn turned to the room. Chalk dust hangs in the window light, not yet settled.' },
@@ -346,6 +347,7 @@ export const location: LocationDef = {
       title: 'The priest\'s house',
       text: [
         { if: [flag('hearth_village')], t: 'Two small rooms, and the fireplace alight, far too big for them, filling the place with slow gold. The service books on their shelf look almost warm to read.' },
+        { if: [v('hcold:village', '>=', 1)], t: 'Two rooms beside the church. The big fireplace has gone cold again, and the ash on its black stone is from your own fire. The service books sit on their shelf.' },
         { t: 'Two rooms beside the church. A cot, a shelf of service books, and a fireplace far too big for the house, its stone black and smooth. A line of ash lies across the doorstep.' },
       ],
       choices: [

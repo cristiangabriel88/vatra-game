@@ -4,6 +4,7 @@ import {
   hurt, inc, injured, lastTalk, later, learn, lowMind, mark, noflag, not, note, npc as npcIs, npcTo, phase, remember,
   residents, roomFor, said, season, set, setv, since, sleepOn, snd, st, stamp, stat, take, takeTag, talk, tense, unset,
   v, woke, wx,
+  keeps,
 } from '../../engine/dsl';
 
 // ---- the move-in question, shared by the first talk, the morning after a guest night and the woodshed
@@ -62,6 +63,18 @@ export const npc: NpcDef = {
   keepsake: 'spindle',
   leaveIf: [v('tudora_cold', '>=', 2), flag('tudora_lied')],
   leaveText: `Tudora has gone, and the boy with her. The hearth is swept and their bundle is gone from beside the door. On the table Matei has left a drawing of the cabin with no smoke coming from the chimney.`,
+
+  keeper: {
+    pro: 'her',
+    if: [npcIs('tudora', 'home'), noflag('tudora_lied'), noflag('tudora_waiting')],
+    ask: `Tudora looks at the boy before she looks at you. "A house of our own, with its own fire in it?" Matei has stopped what he was doing to listen. "Which house?"`,
+    agree: `"We'll go." She ties their bundle in four quick knots. Matei asks if keeping the fire will be his job. "Half of it," she tells him. He is very pleased.`,
+    line: `Tudora has a pot on the fire. Matei sits on his heels in front of it and feeds it twigs one at a time, the way she showed him.`,
+    greet: [
+      { if: [injured()], t: `"What did that to you?" Tudora sits you by the fire and sends Matei for water before you can answer.` },
+      { t: `Matei runs to meet you. "We kept it in," he says. "All night. I did half." Tudora wipes her hands and nods you to the warm side.` },
+    ],
+  },
 
   greet: [
     // the first talk: the boy asks your name
@@ -124,6 +137,7 @@ export const npc: NpcDef = {
     // ---- how they are: one question, answered by whatever is true today
     { label: 'Ask how the two of them are getting on', id: 'how',
       text: [
+        { if: [keeps('tudora')], t: `"Better than we've been since October." She watches Matei with his twigs. "A house with a fire in it is a house. He sleeps all night now."` },
         { if: [injured()], t: `"Never mind us. What happened to you?" She makes you sit down and sends Matei for water, and she won't talk about anything else until you tell her.` },
         { if: [at('cabin'), fire('<', 13)], t: `"Cold," she says. "He's had his feet in my lap all day." She looks at the fireplace, then at you. She is asking you to see to it.` },
         { if: [at('cabin'), BARE], t: `"Hungry, if you want the truth." She nods at the bare shelf. "I can cook very little into something. I can't cook nothing into anything."` },

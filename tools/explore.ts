@@ -10,7 +10,9 @@ import type { GameState } from '../src/engine/types';
 import * as game from '../src/game';
 import { add } from '../src/systems/inv';
 import { beginTalk, npcOf } from '../src/systems/npc';
-import { test as cond } from '../src/engine/cond';
+import { test as cond, resolveText, textHash } from '../src/engine/cond';
+import { RING } from '../src/content/hearths';
+import { keepAt } from '../src/systems/npc';
 import { choicesOf, choose, enterScene, getScene } from '../src/systems/scenes';
 
 const arg = (k: string, d: number): number => Number(process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d);
@@ -102,6 +104,35 @@ export function roots(): { name: string; make: () => GameState; forced?: boolean
       const s = prepared(9, d, 15);
       const st = npcOf(s, n.id); st.status = 'met'; st.bond = bond;
       beginTalk(s, n.id); s.scene = `talk:${n.id}`;
+      return s;
+    } });
+  }
+  // hearth keepers: every relit fire burning, each person talked out and asked; then each found at the fire they keep
+  const allLit = (x: GameState): void => { for (const h of RING) x.flags[h.flag] = true; x.vars['hearths'] = RING.length; add(x, 'birch_log', 4); add(x, 'clay_pot', 1); };
+  for (const l of LOCATIONS) if (RING.some((h) => h.loc === l.id)) out.push({ name: `loc ${l.id} lit`, make: () => {
+    const s = prepared(5, 12, 12, (x) => { allLit(x); add(x, 'oil_lamp', 1); });
+    s.where = { at: 'loc', loc: l.id };
+    enterScene(s, l.start);
+    return s;
+  } });
+  for (const n of NPCS.filter((x) => x.keeper)) {
+    const home = n.keeper!.own;
+    out.push({ name: `talk ${n.id} keeper ask`, make: () => {
+      const s = prepared(9, 30, 15, allLit);
+      const st = npcOf(s, n.id); st.status = 'home'; st.bond = 30;
+      s.vars[`talks:${n.id}`] = 6;
+      for (const c of n.topics) { const k = c.id ?? c.label; if (c.once) s.flags[`o:talk:${n.id}:${k}`] = true; s.heard[`talk:${n.id}|${k}`] = textHash(resolveText(s, c.text)); }
+      if (n.id === 'lia') s.flags['lia_named'] = true;
+      beginTalk(s, n.id); s.scene = `talk:${n.id}`;
+      return s;
+    } });
+    out.push({ name: `loc keeper ${n.id}`, make: () => {
+      const s = prepared(9, 30, 15, allLit);
+      const st = npcOf(s, n.id); st.status = 'met'; st.bond = 30;
+      const loc = home ?? 'tower';
+      keepAt(s, n.id, loc);
+      s.where = { at: 'loc', loc };
+      enterScene(s, RING.find((h) => h.loc === loc)!.room);
       return s;
     } });
   }

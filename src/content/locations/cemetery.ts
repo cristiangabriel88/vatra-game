@@ -278,6 +278,7 @@ export const location: LocationDef = {
       title: 'The keeper\'s lodge',
       text: [
         { if: [flag('hearth_cemetery')], t: 'The lodge is warm and smells of hot stone. Fire in the big fireplace, the keeper\'s spades in their rack throwing long shadows. Through the window you can see the nearest crosses.' },
+        { if: [v('hcold:cemetery', '>=', 1)], t: 'The lodge is cold again. Your fire in the big fireplace has burned down to grey ash. The spades stand in their rack, and the great book lies open on the desk.' },
         { t: 'One room against the wall. Spades in a rack, cleaned and oiled. A coat on its nail. A fireplace much too grand for a gravedigger, stone cold, and on the desk a great book left open.' },
       ],
       choices: [
@@ -304,6 +305,7 @@ export const location: LocationDef = {
           label: 'Take the stone from the fireplace shelf', once: true,
           text: [
             { if: [flag('hearth_cemetery')], t: 'A chip of dark stone the size of a hen\'s egg, set alone in the middle of the fireplace shelf. It is warm right through, warmer than the fire beside it can explain.' },
+            { if: [v('hcold:cemetery', '>=', 1)], t: 'A chip of dark stone the size of a hen\'s egg, set alone in the middle of the fireplace shelf. It is warm, though the fire you lit here has burned out. Warm, as if someone had just put it down.' },
             { t: 'A chip of dark stone the size of a hen\'s egg, set alone in the middle of the fireplace shelf. It is warm. Not from any fire: the fireplace is weeks dead. Warm, as if someone had just put it down.' },
           ],
           fx: [give('warm_stone'), tense(2)],

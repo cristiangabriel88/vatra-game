@@ -79,6 +79,16 @@ export const bondUp = (id: string, d: number): Effect => ({ t: 'bond', id, d });
 /** 'guest' keeps them at the cabin for `days` nights (default 1) without moving in. */
 export const npcTo = (id: string, to: 'meet' | 'join' | 'leave' | 'die' | 'guest', days?: number): Effect =>
   (days === undefined ? { t: 'npc', id, to } : { t: 'npc', id, to, days });
+/** They go to keep the hearth fire at `loc` for good (content/keepers.ts offers it). */
+export const keepAt = (id: string, loc: string): Effect => ({ t: 'npc', id, to: 'keep', loc });
+/** A log on the relit fire at `loc`: one more day of wood, up to five. */
+export const feedHearth = (loc: string): Effect => ({ t: 'feedHearth', loc });
+/** Someone keeps a hearth fire: `keeps('ilinca')` anywhere, `keeps(undefined, 'tower')` anyone at the tower, or both. */
+export const keeps = (id?: string, loc?: string): Cond => ({ t: 'keeps', id, loc });
+/** At most n ordinary topics with this person are left unheard. */
+export const spent = (id: string, n: number): Cond => ({ t: 'spent', id, n });
+/** Days of wood left in the relit hearth at `loc` (0 when cold, 5 when kept). */
+export const hdays = (loc: string, op: Op, n: number): Cond => ({ t: 'hdays', loc, op, v: n });
 /** Remember today in var k, for `since(k, ...)`. */
 export const stamp = (k: string): Effect => ({ t: 'stamp', k });
 /** When this scene closes, sleep out the rest of the interrupted night (rate: how restful, 1 normal). Does nothing if you were awake. */

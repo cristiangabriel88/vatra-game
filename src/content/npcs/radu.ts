@@ -3,6 +3,7 @@ import {
   afterDark, all, any, at, awake, bond, bondUp, cue, fire, firstTalk, flag, give, has, hasTag, hour, inc, injured,
   lastTalk, later, lowMind, noflag, not, note, npc as npcIs, npcTo, phase, remember, residents, roomFor, said, season,
   set, setv, since, snd, sleepOn, st, stamp, stat, talk, talks, tense, time, trade, v, waitUntil, woke, wx,
+  keeps,
 } from '../../engine/dsl';
 
 /** Radu is at his post: living at the halt, not away at the cabin for the night. */
@@ -32,6 +33,13 @@ export const npc: NpcDef = {
   },
   leaveIf: [v('radu_denied', '>=', 2), bond('radu', '<=', -25)],
   leaveText: `Radu's bed is made with square corners. His coat and his log are gone. On the table lies a page torn from the log: "Returned to post. 05:40."`,
+
+  keeper: {
+    own: 'halt', pro: 'him', argue: 'radu.keep_argue',
+    ask: `He opens the log at a clean page and writes a heading, then looks up. "Very well. Stove, kept. What hours?"`,
+    agree: `"Fed at six and at eighteen hundred, and initialled." He writes it in the log and underlines it once. "It is on the list now. It will be done."`,
+    line: `The stove is drawing well. On the desk the log lies open, and against each time the stove was fed Radu has written his initials.`,
+  },
 
   greet: [
     { if: [firstTalk('radu'), flag('radu_sent_away')],
@@ -89,6 +97,7 @@ export const npc: NpcDef = {
       fx: [trade('radu')] },
     { label: 'Ask how he is', id: 'how',
       text: [
+        { if: [keeps('radu'), at('halt')], t: `"On time." He taps the log, where the stove has a column of its own now. "Every feed entered. It has not gone out once."` },
         { if: [injured()], t: `He looks at how you are standing. "Never mind me. You're hurt. Sit down before you fall down."` },
         { if: [stat('food', '<', 25)], t: `"Have you eaten today?" He doesn't wait for the answer. "No. Then that matters more than how I am."` },
         { if: [flag('train_refused')], t: `"Off duty, it seems. There's nothing left to pass." He winds the watch anyway, six turns. "Thirty years of habit doesn't stop because a train does."` },
@@ -198,6 +207,22 @@ export const npc: NpcDef = {
   ],
 
   scenes: [
+    // ---- keeping the halt's stove: only as a duty, properly entered
+    { id: 'radu.keep_argue',
+      text: `He checks his watch. "The stove is not one of my duties. Signal, lamps, log. A stove keeps itself or it does not."`,
+      choices: [
+        { id: 'arg_log', label: 'Tell him a staffed halt keeps its stove lit, and it belongs in the log', if: [bond('radu', '>=', 25)], goto: 'keep.radu',
+          text: `He considers it. "A staffed halt keeps a fire for the passengers. That is in the regulations." He takes the pencil from behind his ear. "Then it is a duty."` },
+        { id: 'arg_log_no', label: 'Tell him a staffed halt keeps its stove lit, and it belongs in the log', if: [bond('radu', '<', 25)],
+          text: `"Possibly." He writes nothing down. "I would want to hear that from someone I knew better."` },
+        { id: 'arg_favour', label: 'Ask him to do it as a favour to you', goto: 'end',
+          text: `"I do not take instructions from passengers." He turns to the window and checks the signal. He will not talk about it again for a while.`,
+          fx: [bondUp('radu', -4), stamp('keep_shut:radu')] },
+        { id: 'arg_train', label: 'Tell him the train might stay away from a lit halt', goto: 'end',
+          text: `His face closes. "Do not talk to me about the timetable." He writes something in the log and does not look up again. He will not talk about it for a while.`,
+          fx: [bondUp('radu', -4), stamp('keep_shut:radu')] },
+        { id: 'arg_drop', label: 'Let it go', if: [not(keeps('radu'))], repeat: true, text: `You talk about something else. He answers exactly what you ask.`, again: `You let it go again.` },
+      ] },
     // ---- the first meeting: a lamp in your face, and the log
     {
       id: 'radu.meet', title: 'The signalman',

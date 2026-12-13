@@ -1,4 +1,5 @@
 // People: joining, leaving, daily life at the cabin, gifts and barter values.
+import { HEARTH_AT } from '../content/hearths';
 import { NPC } from '../content/index';
 import { ITEM } from '../content/items';
 import { LOOT } from '../content/loot';
@@ -7,6 +8,7 @@ import { isGuest, residentsOf, resolveText, test } from '../engine/cond';
 import { chance, clamp, dayOf, feed, pickW, rint, seasonOf } from '../engine/state';
 import type { GameState, Job, NpcState, Stack } from '../engine/types';
 import { hasUp } from './cabin';
+import { keeperOf, keptBy, startKeeping, stopKeeping } from './hearths';
 import { add, countTag, feedGained, remove } from './inv';
 import { mendMarks } from './world';
 
@@ -34,7 +36,8 @@ export function isHere(s: GameState, id: string): boolean {
   if (!n || n.status === 'dead' || n.status === 'unknown') return false;
   if (s.talk === id) return true;
   if (s.where.at === 'cabin') return n.status === 'home' || isGuest(s, id) || (n.status === 'met' && s.vars[`guest:${id}`] === dayOf(s));
-  return s.companion === id;
+  // a keeper is found at the fire they keep
+  return s.companion === id || (s.where.at === 'loc' && keptBy(s, id) === s.where.loc);
 }
 
 /** Open a conversation: the person's name, then their greeting for this moment. */
@@ -45,7 +48,9 @@ export function beginTalk(s: GameState, id: string): void {
   feed(s, nameOf(s, id), 'h');
   // the greeting sees this conversation counted (talks == 1 the first time) and the day of the one before (talked)
   s.vars[`talks:${id}`] = (s.vars[`talks:${id}`] ?? 0) + 1;
-  const line = resolveText(s, NPC[id]?.greet);
+  // at the fire they keep, they greet you as its keeper
+  const keeping = s.where.at === 'loc' && keptBy(s, id) === s.where.loc ? NPC[id]?.keeper?.greet : undefined;
+  const line = resolveText(s, keeping) || resolveText(s, NPC[id]?.greet);
   if (line) feed(s, line);
   s.vars[`talked:${id}`] = dayOf(s);
 }
@@ -68,7 +73,8 @@ export function setNpc(s: GameState, id: string, to: 'meet' | 'join' | 'leave' |
   if (to === 'meet') {
     if (n.status === 'unknown') n.status = 'met';
   } else if (to === 'join') {
-    if (n.status === 'dead' || n.status === 'home') return;
+    // a keeper stays with their fire
+    if (n.status === 'dead' || n.status === 'home' || keptBy(s, id)) return;
     n.status = 'home';
     n.since = s.t;
     n.hungry = 0;
@@ -81,15 +87,34 @@ export function setNpc(s: GameState, id: string, to: 'meet' | 'join' | 'leave' |
     feed(s, `${nameOf(s, id)} lives at the cabin now.`, 'good');
   } else if (to === 'leave') {
     if (n.status === 'dead') return;
+    stopKeeping(s, id);
     n.status = 'gone';
     s.flags['someone_left'] = true;
     if (s.companion === id) s.companion = null;
   } else {
+    stopKeeping(s, id);
     n.status = 'dead';
     s.flags['someone_died'] = true;
     if (s.companion === id) s.companion = null;
     s.stats.mind = clamp(s.stats.mind - 10);
   }
+}
+
+/** They go to keep the hearth fire at `loc` for good. People with a hearth-house of their own keep only that one,
+ * and stay where they live; anyone else leaves the cabin (or wherever they are) for the fire. */
+export function keepAt(s: GameState, id: string, loc: string): void {
+  const n = npcOf(s, id);
+  const k = NPC[id]?.keeper;
+  const h = HEARTH_AT[loc];
+  if (!k || !h || !s.flags[h.flag] || n.status === 'dead' || n.status === 'gone' || n.status === 'unknown') return;
+  if (keptBy(s, id) || keeperOf(s, loc) || (k.own && k.own !== loc)) return;
+  delete s.vars[`stay:${id}`];
+  delete s.vars[`guest:${id}`];
+  if (s.companion === id) s.companion = null;
+  n.status = k.own ? 'met' : 'keep';
+  n.hungry = 0;
+  startKeeping(s, id, loc);
+  feed(s, k.own ? `${shortOf(s, id)} will keep the fire at ${h.place} from now on.` : `${shortOf(s, id)} has gone to keep the fire at ${h.place}.`, 'good');
 }
 
 // ---- feeding: residents eat from the stores each dawn

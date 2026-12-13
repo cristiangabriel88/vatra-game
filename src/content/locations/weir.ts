@@ -342,6 +342,7 @@ export const location: LocationDef = {
       title: 'The mill house',
       text: [
         { if: [flag('hearth_weir')], t: 'Firelight moves on the whitewash. The table is still laid for five, the bowls still crusted. The chair by the fireplace is warm on the side nearest the fire.' },
+        { if: [v('hcold:weir', '>=', 1)], t: 'The fire you lit has burned out, and the deep ash in the fireplace is grey again. The table is still laid for five. The sixth chair faces the cold hearth.' },
         { if: [v('visits_weir', '>=', 2)], t: 'The table laid for five, soup dried to a skin in each bowl. The chair that lay on its back has been set upright and pushed in, square to its place.' },
         { t: 'A table laid for five. Soup dried to a skin in each bowl, bread gone to green stone. Four chairs pushed back, one on its back. A sixth chair faces the cold fireplace, a blanket folded on it.' },
       ],

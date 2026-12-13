@@ -11,9 +11,10 @@ export type Beat = 'comfort' | 'curiosity' | 'unease' | 'suspense' | 'danger' | 
 export type Op = '>=' | '<=' | '==' | '>' | '<' | '!=';
 export type Part = 'roof' | 'walls' | 'door' | 'windows' | 'chimney';
 export type Slot = 'body' | 'feet' | 'hands' | 'head' | 'back' | 'light' | 'hand';
-export type NpcStatus = 'unknown' | 'met' | 'home' | 'gone' | 'dead';
+/** `keep`: keeping a hearth fire away from their own place (see `NpcDef.keeper`). */
+export type NpcStatus = 'unknown' | 'met' | 'home' | 'gone' | 'dead' | 'keep';
 /** `guest`: met, and staying at the cabin for now (see the `guest` npc effect). */
-export type NpcIs = 'unknown' | 'met' | 'home' | 'gone' | 'dead' | 'alive' | 'known' | 'companion' | 'away' | 'guest';
+export type NpcIs = 'unknown' | 'met' | 'home' | 'gone' | 'dead' | 'keep' | 'alive' | 'known' | 'companion' | 'away' | 'guest';
 export type Job = 'rest' | 'wood' | 'forage' | 'water' | 'cook' | 'mend' | 'watch' | 'garden' | 'fish' | 'trap';
 export type Mode = 'forgiving' | 'hard' | 'permadeath';
 
@@ -62,6 +63,9 @@ export type Cond =
   | { t: 'sparky' }                          // something that throws sparks (pine) is burning in the grate
   | { t: 'canLight' }                        // you can get a flame: the fire, steel, lighter, match, flint and blade, lens in sun, ember pot
   | { t: 'unsure' }                          // some journal entry was written while your mind was bad and is not yet gone over
+  | { t: 'keeps'; id?: string; loc?: string } // someone keeps a hearth fire: this person, at this hearth, or both
+  | { t: 'spent'; id: string; n: number }   // at most n ordinary topics with this person are still unheard
+  | { t: 'hdays'; loc: string; op: Op; v: number } // days of wood left in this relit hearth (0 when cold)
   | { t: 'not'; c: Cond }
   | { t: 'any'; cs: Cond[] }
   | { t: 'all'; cs: Cond[] };
@@ -81,7 +85,8 @@ export type Effect =
   | { t: 'cure'; id: string }
   | { t: 'bond'; id: string; d: number }
   /** `guest`: stays at the cabin for `days` nights (default 1) without moving in. */
-  | { t: 'npc'; id: string; to: 'meet' | 'join' | 'leave' | 'die' | 'guest'; days?: number }
+  /** `keep`: goes to keep the hearth fire at `loc` for good. */
+  | { t: 'npc'; id: string; to: 'meet' | 'join' | 'leave' | 'die' | 'guest' | 'keep'; days?: number; loc?: string }
   | { t: 'stamp'; k: string }                     // var k = today (read with the `since` condition)
   | { t: 'sleepOn'; rate: number }                // when the scene closes, sleep out the rest of an interrupted night
   | { t: 'waitUntil'; h: number }                 // pass time awake until the next h:00
@@ -110,6 +115,7 @@ export type Effect =
   | { t: 'place'; id: string }                    // put a keepsake/comfort item on display
   | { t: 'mark'; id: string; on: boolean }          // leave (or clear) a trace in the cabin: see content/marks.ts
   | { t: 'fire'; d: number }                      // nudge hearth heat
+  | { t: 'feedHearth'; loc: string }              // a log on a relit hearth: a day more of fire, up to five
   | { t: 'firecolor'; c: 'blue' | 'green' | 'white' | 'none' }
   | { t: 'weather'; to: Weather }
   | { t: 'home' }                                 // return to the cabin immediately
@@ -374,6 +380,29 @@ export interface NpcDef {
   leaveIf?: Cond[];
   /** Line shown when they leave of their own accord. */
   leaveText?: string;
+  /** They can be asked, late in their talk, to keep a relit hearth fire for good (content/hearths.ts builds the topic). */
+  keeper?: KeeperDef;
+}
+
+export interface KeeperDef {
+  /** Their own hearth-house: they keep only that fire, and stay where they live. Without it they go to any lit hearth. */
+  own?: string;
+  /** him / her: used in the generated labels. */
+  pro: 'him' | 'her';
+  /** Extra conditions for the question to be offered (story arcs still open, and so on). */
+  if?: Cond[];
+  /** A scene of theirs with the arguments, for the stubborn: the fitting one goes on to `keep.<id>`. */
+  argue?: string;
+  /** Their answer when asked (or, for the stubborn, once convinced), before you name a hearth. */
+  ask: Text;
+  /** What they say and do when they agree. Must read true wherever you ask them. */
+  agree: Text;
+  /** Story state to tidy when they agree (a pending question, a house they were living in). */
+  fx?: Effect[];
+  /** One sentence for the hearth room while they keep it. */
+  line: Text;
+  /** Their greeting when you find them at the hearth they keep, away from their own place (unused with `own`). */
+  greet?: Text;
 }
 
 export interface Bye {

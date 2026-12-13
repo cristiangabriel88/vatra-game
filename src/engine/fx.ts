@@ -4,7 +4,8 @@ import { ITEM } from '../content/items';
 import { LOOT } from '../content/loot';
 import { UPGRADE } from '../content/upgrades';
 import { add, feedGained, listItems, remove, removeTag, wearTag } from '../systems/inv';
-import { beginTalk, bondAdd, remember, restock, setNpc } from '../systems/npc';
+import { feedHearth, onHearthLit } from '../systems/hearths';
+import { beginTalk, bondAdd, keepAt, remember, restock, setNpc } from '../systems/npc';
 import { addAilment, advance, cureAilment, forecast, nudgeFire, planNext, setMark, setWeather } from '../systems/world';
 import { emit } from './bus';
 import { clamp, dayOf, feed, hourOf, pickW, rint } from './state';
@@ -80,6 +81,8 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
         if (e.k === 'door_barred') s.cabin.barred = e.v;
         if (e.k === 'window_lamp_lit') s.cabin.windowLamp = e.v;
         if (e.v) s.flags[e.k] = true; else delete s.flags[e.k];
+        // a relit hearth has wood for a few days
+        if (e.v && e.k.startsWith('hearth_')) onHearthLit(s, e.k);
         break;
       case 'var': s.vars[e.k] = (s.vars[e.k] ?? 0) + e.d; break;
       case 'setvar': s.vars[e.k] = e.v; break;
@@ -90,8 +93,9 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
       case 'npc':
         if (e.to === 'guest') {
           setNpc(s, e.id, 'meet');
-          if (s.npcs[e.id]?.status === 'met') s.vars[`stay:${e.id}`] = dayOf(s) + (e.days ?? 1);
-        } else setNpc(s, e.id, e.to);
+          // a keeper stays with their fire
+          if (s.npcs[e.id]?.status === 'met' && !s.vars[`keep:${e.id}`]) s.vars[`stay:${e.id}`] = dayOf(s) + (e.days ?? 1);
+        } else if (e.to === 'keep') { if (e.loc) keepAt(s, e.id, e.loc); } else setNpc(s, e.id, e.to);
         break;
       case 'stamp': s.vars[e.k] = dayOf(s); break;
       case 'sleepOn': if ((s.sleepDebt ?? 0) > 0 && s.flags['woke']) s.vars['sleep_on'] = Math.round(e.rate * 100); break;
@@ -157,6 +161,7 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
         break;
       case 'place': if (!s.cabin.placed.includes(e.id)) s.cabin.placed.push(e.id); break;
       case 'fire': nudgeFire(s, e.d); break;
+      case 'feedHearth': feedHearth(s, e.loc); break;
       case 'firecolor': s.fire.color = e.c; s.fire.colorUntil = s.t + 60; break;
       case 'weather': setWeather(s, e.to); break;
       case 'home': s.where = { at: 'cabin' }; s.node = null; emit({ type: 'home' }); break;

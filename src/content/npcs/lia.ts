@@ -3,6 +3,7 @@ import {
   afterDark, any, at, bond, bondUp, day, daylight, discover, feature, fire, firstTalk, flag, give, has, hasTag, inc,
   injured, lastTalk, later, learn, noflag, not, note, npc as npcIs, npcTo, phase, remember, residents, roomFor, said,
   set, setv, shelf, since, snd, st, stamp, take, takeTag, talk, talks, tense, up, v, woke, wx,
+  keeps,
 } from '../../engine/dsl';
 
 // She is "Maria" in every line until `lia_named` is set (the engine names her the same way).
@@ -41,6 +42,18 @@ export const npc: NpcDef = {
   jobs: ['mend', 'watch', 'water', 'cook'],
   best: 'mend',
   keepsake: 'book_poems',
+
+  keeper: {
+    pro: 'her',
+    if: [npcIs('lia', 'home'), flag('lia_named'),
+      any(noflag('lia_decided'), flag('station_reel_cut'), flag('lia_kept_reel'), flag('lia_betrayed'))],
+    ask: `"A fire in an empty house, a long way from that station." Lia turns it over the way she turns everything over. "That suits me. Which house?"`,
+    agree: `"I'll keep it properly." She buttons the ruined grey coat to the neck. "A log at set hours, written down. Somebody in this valley should keep a schedule again."`,
+    line: `Lia sits by the fire with a notebook on her knee. Down one page, in a neat column, she has written the time of every log.`,
+    greet: [
+      { t: `"You came all this way." Lia closes her notebook on her pencil. "Sit. It has had its log. I write the times down."` },
+    ],
+  },
 
   greet: [
     { if: [firstTalk('lia'), flag('lia_turned_away')], t: `She stops inside the door and looks round the room once: window, door, fireplace, the hatch in the floor. She sits where she can see the door. "Maria," she says again, in case you have forgotten. She waits for your name.` },
@@ -97,6 +110,7 @@ export const npc: NpcDef = {
     { label: 'Ask how she is getting on', id: 'how',
       if: [at('cabin'), any(npcIs('lia', 'home'), npcIs('lia', 'guest')), not(firstTalk('lia'))],
       text: [
+        { if: [keeps('lia')], t: `"Regular." She shows you the notebook: a log every few hours, in a neat column. "It helps to have something that has to be done on time."` },
         { if: [injured()], t: `"Better than you." She looks at how you are sitting. "Keep still. I will see to the fire."` },
         { if: [wx('snow', 'blizzard')], t: `"I like the snow," she says, watching it come down past the window. "It is the right kind of quiet. Nothing carries."` },
         { if: [wx('storm', 'gale'), flag('lia_tell_masts')], t: `She keeps looking up at the roof. "Mast four will be down in this," she says. She is not thinking about your roof.` },

@@ -32,6 +32,7 @@ export const location: LocationDef = {
         { if: [npc('bogdan', 'dead')], t: 'The hide sits in its beech as before. Leaves have filled the kettle and drifted over the fire ring. Nobody has swept them out, and nobody will.' },
         { if: [npc('bogdan', 'home'), npc('bogdan', 'companion')], t: 'Moș Bogdan stops at the edge of his old fire ring and looks it over. He kicks a leaf out of it. "Still mine," he says.' },
         { if: [npc('bogdan', 'home')], t: 'The hide sits empty in its beech. The fire ring is swept and cold, the bedroll gone, the kettle hung upside down on a branch to keep it dry.' },
+        { if: [npc('bogdan', 'keep')], t: 'The hide sits empty in its beech. The fire ring is swept and cold, and the kettle is gone from its branch. Moș Bogdan is keeping a hearth fire now.' },
         { if: [npc('bogdan', 'gone')], t: 'The hide sits empty in its beech. The fire ring is cold. Wherever Moș Bogdan went, it was not back here.' },
         { if: [npc('bogdan', 'unknown'), RAIN], t: 'A hide of grey planks sits in the fork of a great beech, dripping. Below it a fire ring sends up a thread of smoke under a tarp. Somebody lives here.' },
         { if: [npc('bogdan', 'unknown')], t: 'A hide of grey planks sits in the fork of a great beech. Below it are a fire ring with a thread of smoke, a black kettle, and a bedroll under a tarp. Somebody lives here.' },

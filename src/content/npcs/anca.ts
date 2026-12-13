@@ -4,6 +4,7 @@ import {
   hasTag, inc, injured, lastTalk, leg, loot, lowMind, noflag, not, note, npc as npcIs, npcTo, phase, remember,
   residents, roomFor, said, set, setv, since, sleepOn, st, stamp, stat, take, takeTag, talk, talks, tense, unset, up, v,
   woke, wx,
+  keeps,
 } from '../../engine/dsl';
 
 /** From the second conversation on: the first talk keeps to a few topics. */
@@ -33,6 +34,13 @@ export const npc: NpcDef = {
   keepsake: 'photo_frame',
   leaveIf: [v('anca_dark', '>=', 3), bond('anca', '<=', -20)],
   leaveText: `Anca has gone back to the farmhouse. A note is pinned to the door: "I can't stay here. Come and see me if you want to. Bring a lamp."`,
+
+  keeper: {
+    own: 'farm', pro: 'her',
+    ask: `"Keep Bunica's fire?" She laughs, then stops laughing. "I keep a lamp lit in every room of that house. I can keep one fire more. Yes."`,
+    agree: `"A log before I go up to the trays, and one when I come down. Bunica would have checked." She is pleased, and a little embarrassed to be.`,
+    line: `The fire has been banked properly, and a lamp stands lit on the mantel beside it. Anca has been keeping it.`,
+  },
 
   greet: [
     // the first talk, straight after the plate in the tray (or the refusal)
@@ -96,6 +104,7 @@ export const npc: NpcDef = {
     // ---- small talk: one topic, back only when there is something new to say
     { id: 'small', label: 'Ask how she is managing', if: [LATER],
       text: [
+        { if: [keeps('anca'), at('farm')], t: `"I go down to the fire twice a night, and talk to Bunica's photograph while I'm at it." She shrugs. "It hasn't gone out once. She'd be pleased."` },
         { if: [injured()], t: `"Better than you, by the look of it." She pulls a seat over for you with her foot. "Sit before you fall. I'm no nurse, so don't bleed on the prints."` },
         { if: [stat('food', '<', 25)], t: `"I'm all right. You're the one who looks hungry." She frowns at you. "Eat something before you walk anywhere. I mean it."` },
         { if: [since('anca_fire_night', '<', 2)], t: `"About the other night. The candles." She doesn't look at you. "Thank you for getting up. And for not laughing." She is embarrassed, and glad.` },

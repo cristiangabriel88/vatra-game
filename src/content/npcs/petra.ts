@@ -3,6 +3,7 @@ import {
   all, any, at, bond, bondUp, firstTalk, flag, give, has, hour, inc, injured, lastTalk, learn, mark, noflag, not,
   note, npc as npcIs, npcTo, phase, remember, residents, roomFor, said, season, set, setv, since, st, stamp, talk,
   talks, tense, time, v, waitUntil, wx,
+  keeps,
 } from '../../engine/dsl';
 
 // Flags: petra_sent_out (she put you out of the school the day you met), petra_name_given / _refused / _false
@@ -30,6 +31,17 @@ export const npc: NpcDef = {
   jobs: ['garden', 'cook', 'forage', 'mend', 'rest'],
   best: 'garden',
   keepsake: 'book_tales',
+
+  keeper: {
+    pro: 'her',
+    if: [any(npcIs('petra', 'met'), npcIs('petra', 'home')), not(all(npcIs('petra', 'guest'), since('petra_guest', '>=', 1)))],
+    ask: `"Keep a fire." She weighs it the way she would weigh a pupil's answer. "It is a sensible task, and nobody else is doing it. Which house?"`,
+    agree: `"Very well." She packs the register first, and everything else after it. "I will read the names there, at eight, by the fire. They can hear it from one house as well as another."`,
+    line: `Petra sits very upright by the fire with the register open on her knees. The wood is stacked beside it in a square.`,
+    greet: [
+      { t: `"Good. You came." Petra makes a small mark in the register. "The fire has not gone out once. Sit."` },
+    ],
+  },
 
   greet: [
     // the first talk, straight after the meeting in the school
@@ -79,8 +91,9 @@ export const npc: NpcDef = {
       fx: [bondUp('petra', 1)] },
 
     // ---- small talk: it comes back only when there is something new to say
-    { id: 'keeping', label: 'Ask how she is keeping', if: [talks('petra', '>=', 2), at('village', 'cabin')],
+    { id: 'keeping', label: 'Ask how she is keeping', if: [talks('petra', '>=', 2), any(at('village', 'cabin'), keeps('petra'))],
       text: [
+        { if: [keeps('petra')], t: `"Well enough. I read the names at eight, by the fire." She squares the register on her knees. "The fire has a column of its own now. It has not been absent once."` },
         { if: [injured()], t: `"Better than you." She looks you over the way she looked over children who had fallen off walls. "Sit. We can talk about me later."` },
         { if: [flag('simion_condemned')], t: `"The priest has gone, and taken his blanket. Somebody told him a thing he could not bear to hear." She looks at you. "I hope it was not you."` },
         { if: [wx('fog', 'mist')], t: `"I keep the door shut in fog. Things walk about in it that were never taught manners." She has pushed a bench against the door.` },

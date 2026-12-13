@@ -195,6 +195,7 @@ export const location: LocationDef = {
         { if: [flag('hearth_halt')], t: `The hut is warm to its corners. The pot-bellied stove ticks, and the window has steamed so the halt outside is only a green smear.` },
         { if: [raduHere], t: `Radu's hut: a cot, a desk, a cold iron stove with its ash raked level. A spirit burner on the desk does the work the stove won't. Everything is squared to the edge of everything else.` },
         { if: [raduGone], t: `Radu sits at the desk with his back to you, writing. The cold stove, the cot, the cap on its nail. He doesn't turn round. In here, you are not in the log.` },
+        { if: [v('hcold:halt', '>=', 1)], t: `One room, tarred boards. A cot made tight as a parcel, a desk, and the pot-bellied stove, burned out again. Your old ash lies grey inside it. A CFR cap hangs on a nail.` },
         { t: `One room, tarred boards. A cot made tight as a parcel, a desk, a pot-bellied stove gone cold with ash raked level inside. A CFR cap hangs on a nail.` },
       ],
       onEnter: [set('know_hearth_houses'), note('nine_hearths')],

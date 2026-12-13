@@ -4,6 +4,7 @@ import {
   hasTag, hurt, injured, lastTalk, later, learn, lowMind, noflag, not, note, npc as npcIs, npcTo, phase, remember,
   residents, roomFor, said, season, set, setv, setWx, shelf, since, snd, st, stamp, stat, take, takeTag, talk, talks,
   tense, v, wearTool, woke, worn, wx,
+  keeps,
 } from '../../engine/dsl';
 
 /** Out of doors with him: at his blind, or walking with him anywhere but the cabin. He tells customs only here. */
@@ -31,6 +32,18 @@ export const npc: NpcDef = {
     bond('bogdan', '<=', -30),
   ],
   leaveText: `Moș Bogdan's corner is swept and empty. He has laid a fresh line of ash across the doorstep, without a gap in it, and taken nothing that was not his.`,
+
+  keeper: {
+    pro: 'him', argue: 'bogdan.keep_argue',
+    ask: `He knocks out his pipe against his boot. "So. Which house?"`,
+    agree: `"I'll take my kettle and my blanket. The snares can rest a while." He gets up slowly, one hand on his knee. "Nine fires. It was always nine."`,
+    fx: [],
+    line: `Moș Bogdan sits by the fire with his pipe, his back to the wall and his face to the door. His kettle hangs over the coals.`,
+    greet: [
+      { if: [lastTalk('bogdan', '>=', 5)], t: `"There you are." He moves along to make room by the fire. "I'd started to wonder."` },
+      { t: `He lifts two fingers from his knee, which is hello. "Sit. The fire's in. It has been every night."` },
+    ],
+  },
 
   greet: [
     { if: [firstTalk('bogdan'), flag('bogdan_met_left')], t: `"Changed your mind?" He moves along the log to make room. "So. What are you doing in Toma's house?"` },
@@ -77,6 +90,7 @@ export const npc: NpcDef = {
     // ---- small talk: one topic, back only when there is something new to say
     { id: 'keeping', label: 'Ask how he is keeping', if: [talks('bogdan', '>=', 2)],
       text: [
+        { if: [keeps('bogdan')], t: `"Warm, for once." He draws on his pipe. "A man can get used to a roof. Don't tell anyone."` },
         { if: [injured()], t: `"Never mind me. You're the one hurt." He makes you sit and looks at the hurt himself, with fingers like bark.` },
         { if: [flag('dorin_killed')], t: `"Old." That is all. He goes back to his work.` },
         { if: [at('blind'), SNOWY], t: `"Knees said snow. They're never wrong, only early." He pulls his hat down. "The hare tracks are easy to read now. So are mine."` },
@@ -237,6 +251,22 @@ export const npc: NpcDef = {
   ],
 
   scenes: [
+    // ---- keeping a hearth: only for the customs
+    { id: 'bogdan.keep_argue',
+      text: `"Leave the blind?" He looks at you a moment longer than is polite. "I have a snare line and a hide, and they don't walk themselves. Why would I sit in another man's house?"`,
+      choices: [
+        { id: 'arg_nine', label: 'Tell him the nine fires were never meant to go out', if: [bond('bogdan', '>=', 25)], goto: 'keep.bogdan',
+          text: `He says nothing while he fills his pipe. "Nine fires, never let die," he says at last. "My father said it every winter. I'd stopped hearing it." He nods once.` },
+        { id: 'arg_nine_no', label: 'Tell him the nine fires were never meant to go out', if: [bond('bogdan', '<', 25)],
+          text: `"That's so." He doesn't move. "And when I know you longer, maybe I'll believe you mean it."` },
+        { id: 'arg_snares', label: 'Offer to walk his snare line for him', goto: 'end',
+          text: `"My snares know my hands." He goes back to his wire. He is offended, and he will not talk about it again for a while.`,
+          fx: [bondUp('bogdan', -4), stamp('keep_shut:bogdan')] },
+        { id: 'arg_old', label: 'Tell him he is too old to live out at the blind', goto: 'end',
+          text: `He looks at you for a long time. "I'll say when I'm too old." He will not talk about it again for a while.`,
+          fx: [bondUp('bogdan', -4), stamp('keep_shut:bogdan')] },
+        { id: 'arg_drop', label: 'Let it go', if: [not(keeps('bogdan'))], repeat: true, text: `You talk about something else. He lets you.`, again: `You let it go again.` },
+      ] },
     // ---- the meeting at the blind: a wire loop, an old man, and no names
     {
       id: 'bogdan.meet', kind: 'forest',

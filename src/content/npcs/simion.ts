@@ -3,6 +3,7 @@ import {
   all, any, at, bond, bondUp, cure, discover, firstTalk, flag, has, injured, lastTalk, noflag, not, note,
   npc as npcIs, npcTo, phase, remember, residents, roomFor, said, season, set, setv, since, sleepOn, snd, st, stamp,
   take, talk, talks, tense, v, woke, wx,
+  keeps,
 } from '../../engine/dsl';
 
 // Flags: simion_sent_away (he sent you out of the church the day you met), simion_heard_named (you owned up to
@@ -35,6 +36,13 @@ export const npc: NpcDef = {
   jobs: ['rest', 'cook', 'watch', 'garden'],
   best: 'watch',
   keepsake: 'priest_stole',
+
+  keeper: {
+    own: 'village', pro: 'him', argue: 'simion.keep_argue',
+    ask: `He takes off his glasses and wipes them slowly. "Very well. Show me what to do, so I do it properly."`,
+    agree: `"Twice a day, at the hours of the prayers. I will not let it go out." He puts his glasses back on. He means it as a vow.`,
+    line: `Simion's chair is pulled up to the fire, and his prayer book lies open on the seat. He has been keeping it.`,
+  },
 
   greet: [
     // the first talk, straight after the meeting in the dark church
@@ -92,6 +100,7 @@ export const npc: NpcDef = {
     // ---- small talk: it comes back only when there is something new to say
     { id: 'keeping', label: 'Ask how he is keeping', if: [talks('simion', '>=', 2), at('village', 'cabin')],
       text: [
+        { if: [keeps('simion'), at('village')], t: `"I keep the fire in my house, and I say the hours by it." He is almost content. "It is easier to pray somewhere warm. Not a holy thought, but a true one."` },
         { if: [injured()], t: `"Better than you, by the look of it." He makes you sit down. "Ask me again when you can stand up straight."` },
         { if: [wx('snow', 'blizzard')], t: `"Snow. Good. Nobody goes walking in snow." He means the ones who went into the trees. He hopes he is right.` },
         { if: [wx('fog', 'mist')], t: `"I do not like fog. In fog I keep hearing the door." He has looked at the door twice since you sat down.` },
@@ -232,6 +241,22 @@ export const npc: NpcDef = {
   ],
 
   scenes: [
+    // ---- keeping his own fire: he will only do it for the right reason
+    { id: 'simion.keep_argue',
+      text: `"Keep it? Me?" He looks at the fire as if it might accuse him. "I sleep in a church because I cannot sit easy by a fire. I am seventy. Find someone who deserves it."`,
+      choices: [
+        { id: 'arg_window', label: 'Tell him whoever comes back will look for a lit window', if: [bond('simion', '>=', 25)], goto: 'keep.simion',
+          text: `He is quiet for a long time. "For whoever comes back," he says. "Yes. A window to walk towards. I could do that much for them."` },
+        { id: 'arg_window_no', label: 'Tell him whoever comes back will look for a lit window', if: [bond('simion', '<', 25)],
+          text: `He hears you out and shakes his head. "It is a good reason. Ask me again when we know each other better."` },
+        { id: 'arg_duty', label: 'Tell him it is a priest\'s duty', goto: 'end',
+          text: `"Do not tell me my duty. I have read it more often than you have." He turns back to his candles. He will not talk about it again for a while.`,
+          fx: [bondUp('simion', -4), stamp('keep_shut:simion')] },
+        { id: 'arg_logs', label: 'Tell him you are tired of carrying logs down to his fire', goto: 'end',
+          text: `"Then stop carrying them." He says it mildly, and he means it. He will not talk about it again for a while.`,
+          fx: [bondUp('simion', -4), stamp('keep_shut:simion')] },
+        { id: 'arg_drop', label: 'Let it go', if: [not(keeps('simion'))], repeat: true, text: `You talk about something else. He is glad of it.`, again: `You let it go again.` },
+      ] },
     // ---- the first meeting, in the dark church (opened from the church in village.ts)
     { id: 'simion.meet', kind: 'village',
       text: `One candle burns at the far end. A tall old man in a black cassock is trimming its wick, with his back to you. "Wipe your feet," he says. "Then tell me whether you came to pray or to take the candles."`,

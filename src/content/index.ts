@@ -39,6 +39,7 @@ import * as petra from './npcs/petra';
 import * as nobody from './npcs/nobody';
 
 import { JOURNAL_CORE, LINKS } from './journal';
+import { keeperContent } from './keepers';
 
 type Mod = { encounters?: Encounter[]; journal?: JournalEntry[]; location?: LocationDef; npc?: NpcDef; scenes?: Scene[] };
 const mods: Mod[] = [
@@ -84,6 +85,9 @@ for (const m of mods) {
     JOURNAL[j.id] = j;
   }
 }
+
+// people who can keep a hearth fire: their question, their scene, and what every hearth room offers
+for (const sc of keeperContent(NPCS, LOCATIONS)) reg(sc);
 
 export const ENCOUNTER: Record<string, Encounter> = Object.fromEntries(ENCOUNTERS.map((e) => [e.id, e]));
 export const LOCATION: Record<string, LocationDef> = Object.fromEntries(LOCATIONS.map((l) => [l.id, l]));

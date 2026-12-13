@@ -158,6 +158,22 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 #map text { font-family: var(--serif); fill: #b8a983; font-size: 3px; font-style: italic; font-family: var(--italic); }
 #map .loc { cursor: pointer; }
 #map .loc:hover text, #map .loc.sel text { fill: #f4e7c5; }
+#map .hearth { pointer-events: none; }
+#map .hearth text { font-size: 2.7px; font-style: normal; font-family: var(--serif); letter-spacing: 0.1px; }
+#map .hearth.lit text { fill: #e8a35a; }
+#map .hearth.cold text { fill: #6b665a; }
+.ring { margin: 8px 0 4px; }
+.ring .fires { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 14px; font-variant: small-caps; letter-spacing: 0.06em; }
+.ring .fire { display: inline-flex; align-items: center; gap: 5px; color: var(--faint); font-size: 0.9em; }
+.ring .fire i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid currentColor; }
+.ring .fire.lit { color: var(--amber); }
+.ring .fire.lit i { background: var(--amber); box-shadow: 0 0 6px var(--amber); border-color: var(--amber); }
+.ring .fire.cold { color: var(--dim); }
+.ring .fire.unseen i { border-style: dotted; }
+.ring .note { text-align: center; margin: 4px 0 0; }
+.detail .hearthline { margin: 4px 0 6px; font-style: italic; font-family: var(--italic); }
+.detail .hearthline.lit { color: var(--amber); }
+.detail .hearthline.cold { color: var(--dim); }
 .jentry { padding: 6px 0; border-bottom: 1px solid #171a18; cursor: pointer; }
 .jentry b { font-weight: 400; color: #e6d9b8; }
 .jentry p { margin: 2px 0 0; color: var(--dim); font-size: 0.92em; }

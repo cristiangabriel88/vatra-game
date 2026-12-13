@@ -8,6 +8,7 @@ import { atCabin, chance, clamp, DAY, dayOf, feed, hourOf, phaseOf, pickW, rint,
 import type { GameState, ItemDef, Part, Season, StatKey, Weather } from '../engine/types';
 import { bonus, comfort, hasUp, partsAvg } from './cabin';
 import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
+import { hearthDawn } from './hearths';
 import { npcDawn } from './npc';
 
 /** `heavy` is hard labour outdoors: felling and hauling wood. */
@@ -713,6 +714,7 @@ function dawn(s: GameState): void {
 
   for (const k of Object.keys(s.flags)) if (k.endsWith('_today')) delete s.flags[k];
   delete s.flags['bell_rung_dusk'];
+  hearthDawn(s);
   npcDawn(s);
   emit({ type: 'dawn' });
 }

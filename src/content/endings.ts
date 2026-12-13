@@ -72,7 +72,7 @@ export const ENDINGS: EndingDef[] = [
         { t: 'You never did solve it. The forest stayed strange and the nights stayed long.' },
       ],
       [
-        { if: [v('hearths', '>=', 4)], t: 'But there were six of you, then eight, and a second house was roofed before the thaw. Out in the valley, {w:hearths} other fires burned all winter. Somebody planted beans.' },
+        { if: [v('hearths', '>=', 4)], t: 'But there were six of you, then eight, and a second house was roofed before the thaw. Out in the valley, {w:hearths} other fires were kept burning. Somebody planted beans.' },
         { t: 'But there were six of you, then eight, and a second house was roofed before the thaw. Somebody planted beans. Somebody was born.' },
       ],
       'A fire was kept. That, it turns out, was the whole of the old religion.',

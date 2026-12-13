@@ -1,5 +1,7 @@
+import { NPC } from '../content/index';
 import { ITEM } from '../content/items';
 import { beds, defence } from '../systems/cabin';
+import { hearthDays, keeperOf, keptBy } from '../systems/hearths';
 import { bestTool, carriedLight, countTag, count, lightSource, reach } from '../systems/inv';
 import { atCabin, dayOf, hasFeature, hourOf, phaseOf, seasonOf } from './state';
 import type { Cond, GameState, Op, Text } from './types';
@@ -22,6 +24,30 @@ export function placeOf(s: GameState): string {
   if (s.where.at === 'cabin') return 'cabin';
   if (s.where.at === 'travel') return 'travel';
   return s.where.loc;
+}
+
+/** A small stable hash of a text (FNV-1a): what the "no answer twice" memory stores. */
+export function textHash(t: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+/** Ordinary topics with this person you have never raised, of those offered now. A topic already asked counts as
+ * heard even when its answer would change today (small talk, place, the hour). Services (repeat, daily) and the
+ * keeper question itself do not count. */
+export function openTopics(s: GameState, id: string): number {
+  const d = NPC[id];
+  if (!d) return 0;
+  let n = 0;
+  for (const c of d.topics) {
+    if (c.repeat || c.daily || c.id === 'keep_ask') continue;
+    const key = c.id ?? c.label;
+    if (c.once && s.flags[`o:talk:${id}:${key}`]) continue;
+    if (!testAll(s, c.if) || !testAll(s, c.needs)) continue;
+    if (s.heard?.[`talk:${id}|${key}`] === undefined && !(c.id && s.flags[`said:${id}:${c.id}`])) n++;
+  }
+  return n;
 }
 
 /** A person staying at the cabin without living there: met, with a stay that has not run out. */
@@ -113,6 +139,12 @@ export function test(s: GameState, c: Cond): boolean {
     case 'unsure': return s.journal.some((j) => j.unsure);
     case 'canLight': return lightSource(s) !== null;
     case 'sparky': return s.fire.fuel.some((x) => (ITEM[x.id]?.fuel?.spark ?? 0) > 0);
+    case 'keeps':
+      if (c.id && c.loc) return keptBy(s, c.id) === c.loc;
+      if (c.id) return keptBy(s, c.id) !== null;
+      return !!c.loc && keeperOf(s, c.loc) !== null;
+    case 'spent': return openTopics(s, c.id) <= c.n;
+    case 'hdays': return cmp(hearthDays(s, c.loc), c.op, c.v);
     case 'not': return !test(s, c.c);
     case 'any': return c.cs.some((x) => test(s, x));
     case 'all': return c.cs.every((x) => test(s, x));

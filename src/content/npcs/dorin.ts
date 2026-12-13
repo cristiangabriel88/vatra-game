@@ -3,6 +3,7 @@ import {
   afterDark, any, armed, awake, bond, bondUp, cue, day, die, dmg, firstTalk, flag, give, goHome, has, hasTag, hurt,
   injured, lastTalk, later, learn, mark, noflag, not, note, npc as npcIs, npcTo, phase, remember, residents, roomFor,
   said, season, set, setv, since, snd, st, stamp, take, takeTag, talk, talks, tense, unset, up, waitUntil, woke, wx,
+  keeps,
 } from '../../engine/dsl';
 
 // Dorin, the hunter in the wire.
@@ -28,6 +29,18 @@ export const npc: NpcDef = {
   jobs: ['trap', 'wood', 'watch', 'fish', 'rest'],
   best: 'trap',
   keepsake: 'antler',
+
+  keeper: {
+    pro: 'him', argue: 'dorin.keep_argue',
+    if: [noflag('dorin_waiting'), noflag('dorin_wounded'), noflag('dorin_robbed'), noflag('dorin_left')],
+    ask: `He grunts. "Fine. Which house?"`,
+    agree: `"I'll go. Don't come checking on me every day." He shoulders his pack. He is pleased, and would sooner die than say so.`,
+    fx: [],
+    line: `Dorin sits by the fire with his bad leg stretched out and his rifle against the wall, cleaning a snare wire. The fire is built high.`,
+    greet: [
+      { t: `"You again." Dorin does not get up. "Fire's in. Has been every night. Sit down if you're staying."` },
+    ],
+  },
 
   greet: [
     { if: [firstTalk('dorin'), flag('dorin_wounded')],
@@ -96,6 +109,7 @@ export const npc: NpcDef = {
     // ---- small talk: comes back only when there is something new to say
     { id: 'how', label: 'Ask how he is getting on', if: [talks('dorin', '>=', 2)],
       text: [
+        { if: [keeps('dorin')], t: `"Fine." He looks at the fire he has built too high. "Quiet out here. I like it quiet. Bring me cartridges if you have any spare."` },
         { if: [bond('dorin', '<', 0)], t: `"Fine." He does not look up. That is all you will get from him today.` },
         { if: [injured()], t: `"Better than you." He looks you over, slowly. "Eat, sleep, keep warm. That is all I know about doctoring, and it is usually enough."` },
         { if: [npcIs('dorin', 'guest'), since('dorin_came', '<', 3)], t: `"Bored." He glares at the leg. "I have counted the boards in your roof twice. I do not want to count them again."` },
@@ -187,6 +201,22 @@ export const npc: NpcDef = {
   ],
 
   scenes: [
+    // ---- keeping a hearth: only if it is a post worth holding
+    { id: 'dorin.keep_argue',
+      text: `"Sit in a dead man's house and feed his fire?" Dorin snorts. "I'm a hunter. Find an old woman."`,
+      choices: [
+        { id: 'arg_post', label: 'Tell him nobody else could hold a post that far out alone', if: [bond('dorin', '>=', 25)], goto: 'keep.dorin',
+          text: `He looks at you to see if you are mocking him. You are not. "No," he says slowly. "Most of them couldn't." He is proud of it, and trying not to show it.` },
+        { id: 'arg_post_no', label: 'Tell him nobody else could hold a post that far out alone', if: [bond('dorin', '<', 25)],
+          text: `"Flattery." He spits into the fire. "Try me again when you mean it."` },
+        { id: 'arg_leg', label: 'Tell him it would rest his leg', goto: 'end',
+          text: `"My leg is my business." His face goes hard. He will not talk about it again for a while.`,
+          fx: [bondUp('dorin', -4), stamp('keep_shut:dorin')] },
+        { id: 'arg_room', label: 'Tell him there would be more room without him', goto: 'end',
+          text: `"Then say so plainly." He turns his back on you. He will not talk about it again for a while.`,
+          fx: [bondUp('dorin', -4), stamp('keep_shut:dorin')] },
+        { id: 'arg_drop', label: 'Let it go', if: [not(keeps('dorin'))], repeat: true, text: `You talk about something else. He grunts, which is thanks.`, again: `You let it go again.` },
+      ] },
     // ---- moving in: live here, one more night, or not now
     { id: 'dorin.stay',
       text: [

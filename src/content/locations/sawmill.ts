@@ -171,6 +171,7 @@ export const location: LocationDef = {
       onEnter: [set('know_hearth_houses'), note('nine_hearths')],
       text: [
         { if: [flag('hearth_sawmill')], t: `The foreman's kitchen, warm. Fire crackles in the tiled stove, and the tiles give the heat back slowly. They are green and brown, each one pressed with a small fir tree.` },
+        { if: [v('hcold:sawmill', '>=', 1)], t: `Two rooms and a kitchen. The tiled stove has gone cold again, and the fir trees pressed in its tiles are cold under your palm. Your old ash lies grey inside.` },
         { t: `Two rooms and a kitchen with a tiled stove, cold, its ash raked level. A desk under the window. A line of grey ash still lies along the doorstep, unbroken until your boot.` },
       ],
       choices: [

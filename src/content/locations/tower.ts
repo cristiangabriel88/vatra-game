@@ -83,6 +83,7 @@ export const location: LocationDef = {
       title: 'The keeper\'s hut',
       text: [
         { if: [flag('hearth_tower')], t: 'The hut is warm. A fire crackles in the stone fireplace, and the bunk, the shelf and the iron-bound chest stand in its light.' },
+        { if: [v('hcold:tower', '>=', 1)], t: 'The hut is cold again. The fire you lit in the big stone fireplace has burned down to grey ash. The bunk, the shelf and the iron-bound chest stand in the chill.' },
         { if: [v('visits_tower', '>=', 2)], t: 'One room: bunk, table, a shelf, an iron-bound chest, a cold stone fireplace. The air is less stale than it was. Someone has been living in here.' },
         { t: 'One room: a bunk, a table, a shelf of tins, an iron-bound chest. The stone fireplace is far too large for so small a hut, and long cold. A log book lies open.' },
       ],

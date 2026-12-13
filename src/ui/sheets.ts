@@ -1,5 +1,6 @@
 // Side sheets: pack, making, cabin, map, journal, people, barter, menu.
 import { ENDINGS } from '../content/endings';
+import { HEARTHS, type HearthDef } from '../content/hearths';
 import { JLINKS, JOURNAL, LOCATION, NPC, NPCS } from '../content/index';
 import { ITEM } from '../content/items';
 import { PART_REPAIRS } from '../content/recipes';
@@ -9,6 +10,7 @@ import { dayOf, feed } from '../engine/state';
 import type { GameState, Ing, ItemDef, Job, Part, Recipe, Slot, Stack } from '../engine/types';
 import * as game from '../game';
 import { canPay, comfort, defence, displaySlots, hasTools, ingHave, ingName } from '../systems/cabin';
+import { hearthDays, keeperOf, keptBy } from '../systems/hearths';
 import * as inv from '../systems/inv';
 import { isGuest } from '../engine/cond';
 import { beginTalk, buyPrice, isHere, nameOf, npcOf, sellPrice, shortOf, stockOf } from '../systems/npc';
@@ -197,6 +199,43 @@ const pos = (s: GameState, id: string): { x: number; y: number } => {
   return { x: p.x * 1.25, y: p.y };
 };
 const RISK = ['a quiet way', 'an uncertain way', 'a bad way', 'a way people did not come back from'];
+type Hearth = 'lit' | 'cold' | 'unseen';
+/** What the player knows of one hearth: lit, seen cold, or not yet seen. The cabin's is your own fire. */
+const hearthState = (s: GameState, r: HearthDef): Hearth =>
+  !r.loc ? (s.fire.heat >= 13 ? 'lit' : 'cold') : s.flags[r.flag] ? 'lit' : s.visited[r.loc] ? 'cold' : 'unseen';
+
+/** How a burning hearth is kept: by someone, or by the wood you left on it. */
+function fireWords(s: GameState, loc: string): string {
+  const k = keeperOf(s, loc);
+  if (k) return `kept by ${shortOf(s, k)}`;
+  const d = hearthDays(s, loc);
+  return d <= 1 ? 'wood for less than a day' : `wood for about ${['', 'one', 'two', 'three', 'four', 'five'][d] ?? d} days`;
+}
+
+/** The strip under the map: the nine fires in order, and how many are burning again. */
+function ringStrip(s: GameState): HTMLElement {
+  const relit = HEARTHS.filter((r) => r.loc && s.flags[r.flag]).length;
+  const own = s.fire.heat >= 13;
+  return h('div', { class: 'ring' },
+    h('div', { class: 'fires' }, ...HEARTHS.map((r) => {
+      const st = hearthState(s, r);
+      const where = r.loc ? (st === 'unseen' ? 'not yet found' : LOCATION[r.loc].name) : 'the cabin, your own fire';
+      return h('span', { class: `fire ${st}`, title: `${r.n}: ${where}${st === 'lit' ? `, burning${r.loc ? `, ${fireWords(s, r.loc)}` : ''}` : st === 'cold' ? ', cold' : ''}` }, h('i'), r.n);
+    })),
+    h('p', { class: 'note' }, `${relit ? `Relit: ${relit} of the eight cold hearths.` : 'None of the eight cold hearths is lit yet.'} ${own ? 'Your own fire is burning.' : 'Your own fire is out.'}`));
+}
+
+/** Under a hearth-house's name: how its fire stands, once you have been there and know what the hearths are. */
+function hearthLine(s: GameState, loc: string): HTMLElement | null {
+  const r = HEARTHS.find((x) => x.loc === loc);
+  if (!r || !s.flags['know_hearth_houses'] || !s.visited[loc]) return null;
+  const k = keeperOf(s, loc);
+  const text = k ? `Hearth ${r.n} is burning. ${nameOf(s, k)} keeps it.`
+    : s.flags[r.flag] ? `Hearth ${r.n} is burning, with ${fireWords(s, loc)} left. Nobody keeps it.`
+      : s.vars[`hcold:${loc}`] ? `Hearth ${r.n} has gone cold again. It needs embers from a burning fire to relight it.`
+        : `Hearth ${r.n} is cold.`;
+  return h('p', { class: `hearthline ${k || s.flags[r.flag] ? 'lit' : 'cold'}` }, text);
+}
 
 function map(s: GameState): (HTMLElement | null)[] {
   const known = knownLocations(s);
@@ -237,6 +276,23 @@ function map(s: GameState): (HTMLElement | null)[] {
   const home = sv('g', {});
   home.append(sv('path', { d: `M${hx - 1.6} ${hy + 1.2}v-2l1.6 -1.4l1.6 1.4v2z`, fill: '#d9903d' }), sv('text', { x: hx + 2.6, y: hy + 1 }, 'the cabin'));
   svg.append(home);
+  // the hearths, once you know what they are: an ember where one burns again, a grey ring where you found it cold
+  const ring = !!s.flags['know_hearth_houses'];
+  if (ring) {
+    const glow = sv('filter', { id: 'ember', x: '-100%', y: '-100%', width: '300%', height: '300%' });
+    glow.append(sv('feGaussianBlur', { stdDeviation: 0.9 })); defs.append(glow);
+    for (const r of HEARTHS) {
+      const st = hearthState(s, r);
+      if (st === 'unseen' || (r.loc && !known.some((k) => k.id === r.loc))) continue;
+      const p = r.loc ? pos(s, r.loc) : { x: hx, y: hy - 0.5 };
+      const g = sv('g', { class: `hearth ${st}` });
+      if (st === 'lit') g.append(sv('circle', { cx: p.x, cy: p.y, r: 2.6, fill: '#e07a2a', opacity: 0.55, filter: 'url(#ember)' }));
+      else g.append(sv('circle', { cx: p.x, cy: p.y, r: 2, fill: 'none', stroke: '#6b665a', 'stroke-width': 0.25 }));
+      const keeper = r.loc && st === 'lit' ? keeperOf(s, r.loc) : null;
+      g.append(sv('text', { x: p.x, y: p.y + 5, 'text-anchor': 'middle' }, keeper ? `${r.n} · ${shortOf(s, keeper)}` : r.n));
+      svg.append(g);
+    }
+  }
   for (const l of known) {
     const p = pos(s, l.id);
     const g = sv('g', { class: `loc ${mapSel === l.id ? 'sel' : ''}` });
@@ -249,6 +305,7 @@ function map(s: GameState): (HTMLElement | null)[] {
     svg.append(g);
   }
   const out: (HTMLElement | null)[] = [svg as unknown as HTMLElement];
+  if (ring) out.push(ringStrip(s));
   if (!known.length) out.push(h('p', { class: 'note' }, 'The forester inked very little. The rest you will have to walk.'));
   const l = mapSel ? LOCATION[mapSel] : null;
   if (l && known.includes(l)) {
@@ -261,6 +318,7 @@ function map(s: GameState): (HTMLElement | null)[] {
     const routes = here && here !== l.id ? routesOf(s, l).slice(0, 1) : routesOf(s, l);
     out.push(h('div', { class: 'detail' }, h('h3', null, l.name), s.visited[l.id] ? h('p', null, l.blurb) : null,
       h('div', { class: 'meta' }, s.visited[l.id] ? `you have been here ${s.visited[l.id] === 1 ? 'once' : `${s.visited[l.id]} times`}` : 'you have not been here'),
+      hearthLine(s, l.id),
       ...routes.map((rt) => h('div', { class: 'recipe' },
         h('div', null, here && here !== l.id ? 'Across the forest' : rt.name, h('span', { class: 'n', style: 'color:var(--dim);font-size:.85em' }, here && here !== l.id
           ? `  about ${Math.round(crossRouteMinutes(s, here, l.id, rt) / 6) / 10} h from ${LOCATION[here].name} · ${RISK[rt.risk]}`
@@ -320,13 +378,14 @@ function people(s: GameState): (HTMLElement | null)[] {
   const day = dayOf(s);
   const here = (id: string): boolean => isHere(s, id);
   const ids = NPCS.map((d) => d.id).filter((id) => s.npcs[id] && s.npcs[id].status !== 'unknown');
-  const order = (id: string): number => (here(id) ? 0 : s.npcs[id].status === 'home' ? 1 : s.npcs[id].status === 'met' ? 2 : 3);
+  const order = (id: string): number => (here(id) ? 0 : s.npcs[id].status === 'home' ? 1 : keptBy(s, id) ? 2 : s.npcs[id].status === 'met' ? 3 : 4);
   ids.sort((a, c) => order(a) - order(c));
   if (!ids.length) out.push(h('p', { class: 'note' }, 'You have met no one.'));
   for (const id of ids) {
     const n = npcOf(s, id), d = NPC[id];
     const present = here(id);
-    const state = n.status === 'dead' ? 'dead' : n.status === 'gone' ? 'gone' : s.companion === id ? 'walking with you' : n.status === 'home' ? `lives here · day ${Math.max(1, day - n.since + 1)}` : isGuest(s, id) ? 'staying the night' : present ? 'at your fire' : 'met';
+    const keeps = keptBy(s, id);
+    const state = n.status === 'dead' ? 'dead' : n.status === 'gone' ? 'gone' : keeps ? `keeps the fire at ${HEARTHS.find((x) => x.loc === keeps)?.place}` : s.companion === id ? 'walking with you' : n.status === 'home' ? `lives here · day ${Math.max(1, day - n.since + 1)}` : isGuest(s, id) ? 'staying the night' : present ? 'at your fire' : 'met';
     const el = h('div', { class: 'person', style: n.status === 'dead' || n.status === 'gone' ? 'opacity:.5' : '' },
       h('h3', null, nameOf(s, id), h('small', null, state)),
       h('p', null, `${d.role}. ${d.desc}`),

@@ -3,6 +3,7 @@ import {
   all, any, armed, at, bond, bondUp, cue, day, daylight, dmg, firstTalk, flag, give, has, hasTag, injured, lastTalk,
   later, learn, leg, loot, lowMind, noflag, not, note, npc as npcIs, npcTo, phase, remember, residents, roomFor, said,
   set, setv, shelf, since, sleepOn, snd, st, stamp, takeTag, talk, talks, tense, unset, up, wearTool, woke, worn, wx,
+  keeps,
 } from '../../engine/dsl';
 
 export const npc: NpcDef = {
@@ -21,6 +22,13 @@ export const npc: NpcDef = {
     all(flag('costin_lorry_found'), noflag('costin_asked_stay'), bond('costin', '<', 30)),
   ],
   leaveText: `Costin is gone before light, and his blanket roll and tool roll with him. He has left his tin horse on the shelf, turned to face the door.`,
+
+  keeper: {
+    own: 'sawmill', pro: 'him',
+    ask: `"Keep the foreman's stove going?" He grins. "I sleep next to it anyway. What's it worth to you?" He is mostly joking. "All right. Go on."`,
+    agree: `"I'll keep it in. Feed it right and the tiles stay warm all night." He knocks twice on the stove, pleased with it.`,
+    line: `The stove door is open a crack. A pile of offcuts from the mill is stacked beside it, and the tiles are warm. Costin has been keeping it.`,
+  },
 
   greet: [
     // the first talk: how you met decides how he opens
@@ -72,6 +80,7 @@ export const npc: NpcDef = {
     // ---- small talk: one topic, and it only comes back when there is something new to say
     { id: 'how', label: 'Ask how he is getting on', if: [talks('costin', '>=', 2)],
       text: [
+        { if: [keeps('costin'), at('sawmill')], t: `"Warm, and nobody counting my tins." He grins and feeds the stove another offcut. "Never had a job before that paid in heat."` },
         { if: [injured()], t: `"Never mind me. Look at you." He gets up and gives you his seat, and won't sit down again until you've taken it.` },
         { if: [wx('snow', 'blizzard')], t: `"Snow's good," he says. "Nobody comes up the road in snow." He isn't joking. He likes it when nobody can come.` },
         { if: [wx('rain', 'downpour', 'storm')], t: `"Rain gets into everything. Magnetos hate it. So do I." He rubs his knuckles. The damp has got into them.` },

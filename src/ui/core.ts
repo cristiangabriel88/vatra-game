@@ -86,7 +86,7 @@ export function act(fn: () => void): void {
 export function modal(...kids: Kid[]): HTMLElement {
   const m = $('modal');
   m.replaceChildren(h('div', { class: 'box' }, ...kids));
-  m.classList.remove('open');
+  m.classList.remove('open', 'title');
   void m.offsetWidth;
   m.classList.add('open');
   return m;
@@ -139,7 +139,7 @@ export function showTitle(): void {
     },
   }, G.settings.audio ? 'Sound is on' : 'Sound is off', h('small', null, 'Best with headphones.'));
   const manual = (['slot1', 'slot2', 'slot3'] as store.SlotId[]).map((id) => store.info(id)).filter(Boolean) as store.SlotInfo[];
-  modal(
+  const m = modal(
     h('h1', null, 'VATRA'),
     h('div', { class: 'sub' }, 'the listening woods'),
     h('div', { class: 'choices' },
@@ -152,6 +152,9 @@ export function showTitle(): void {
     ),
     seen.length ? h('div', { class: 'foot' }, `Endings found: ${seen.length} of 7.`) : null,
   );
+  // the title is black from the first frame: no fading the scene out behind it, only the words come up
+  m.classList.add('title');
+  m.append(h('a', { class: 'credit', href: 'https://cristiangabriel.dev', target: '_blank', rel: 'noopener' }, 'cristiangabriel.dev'));
 }
 
 export function showDeath(): void {

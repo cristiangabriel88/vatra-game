@@ -479,7 +479,10 @@ export const encounters: Encounter[] = [
     choices: [
       { label: 'Bury him as well as the ground allows', time: 90,
         needs: [hasTag('dig')], hint: 'You need something to dig with.',
-        text: `A shallow grave, and stones over it. In his breast pocket: a dog's collar with a brass tag, BRUMĂ, and one empty cartridge case. You hang the collar on the beech, and take the rifle and his three rounds.`,
+        text: [
+          { if: [flag('dorin_dog_home')], t: `A shallow grave, and stones over it. In his breast pocket: a tuft of grey dog hair folded in paper, and one empty cartridge case. You tuck the paper under the top stone, and take the rifle and his three rounds.` },
+          { t: `A shallow grave, and stones over it. In his breast pocket: a dog's collar with a brass tag, BRUMĂ, its buckle torn, and an empty cartridge case. You hang the collar on the beech and take the rifle and his three rounds.` },
+        ],
         fx: [st('mind', 4), st('rest', -12), give('rifle'), give('cartridge', 3), note('dorin_buried')] },
       { label: 'Take the rifle and go',
         text: `It comes out of his hands easily. Three rounds in his coat pocket. He had three chances to end the waiting, and he kept them all.`,

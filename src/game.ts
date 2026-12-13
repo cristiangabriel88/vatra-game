@@ -244,6 +244,8 @@ export function placeItem(s: GameState, id: string): void {
 export function unplaceItem(s: GameState, i: number): void {
   const id = s.cabin.placed[i];
   if (!id) return;
+  const owner = Object.entries(s.npcs).find(([who, n]) => NPC[who]?.keepsake === id && n.status === 'home');
+  if (owner) { feed(s, `That belongs to ${shortOf(s, owner[0])}. It stays where they put it.`, 'q'); return; }
   s.cabin.placed.splice(i, 1);
   delete s.flags[`got:${id}`];
   add(s, id, 1, { quiet: true, to: 'stash' });

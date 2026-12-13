@@ -94,7 +94,7 @@ export const npc: NpcDef = {
       ],
       fx: [inc('vasile_news'), unset('vasile_fresh')] },
     { label: 'Ask for news from the road', id: 'news_train', if: [flag('vasile_fresh'), v('vasile_news', '==', 5)],
-      text: `"A train goes through the halt at night with no lamps. I have counted the carriages. Nine. I would not sell a ticket for it, and I sell everything."`,
+      text: `"A train goes through the halt at night with no lamps. I have counted the carriages. Eleven. I would not sell a ticket for it, and I sell everything."`,
       fx: [inc('vasile_news'), unset('vasile_fresh'), tense(3)] },
     { label: 'Ask for news from the road', id: 'news_old', if: [flag('vasile_fresh'), v('vasile_news', '>=', 6)],
       text: [

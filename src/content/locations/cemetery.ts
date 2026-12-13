@@ -283,7 +283,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Look at the fireplace', if: [noflag('know_hearth_houses'), noflag('hearth_cemetery')], once: true,
-          text: 'Dressed stone, older than the lodge built round it. A numeral on the beam above the door: VII. The ash is heaped up carefully for the night, the way you cover a fire you mean to find alive.',
+          text: 'Dressed stone, older than the lodge built round it. A numeral on the beam above the door: IV. The ash is heaped up carefully for the night, the way you cover a fire you mean to find alive.',
           fx: [set('know_hearth_houses'), note('nine_hearths')],
         },
         {

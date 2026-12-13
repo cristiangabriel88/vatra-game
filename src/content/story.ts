@@ -17,7 +17,7 @@ export const scenes: Scene[] = [
   {
     id: 'story.basement', kind: 'cellar', title: 'Under the cabin',
     text: [
-      { if: [v('hearths', '>=', 8)], t: 'The slab is as hot as a loaf just out of the oven. The eight cups round it are empty. Somewhere far off, in eight directions, eight fires are burning.' },
+      { if: [v('hearths', '>=', 8)], t: 'The slab is as hot as a loaf just out of the oven. The eight cups round it are empty. Out across the valley, eight fires are burning.' },
       { if: [flag('know_ledger')], t: 'The ninth fireplace stone, dark and warm, with eight shallow cups cut round it. The record book\'s reading stand. The mouth of the passage.' },
       { t: 'A round room walled in river stone. In the centre, right under your own fireplace, is a slab of dark rock, warm as a sleeping animal. Eight shallow cups are cut round its edge. On a reading stand lies a book.' },
     ],
@@ -86,7 +86,7 @@ export const scenes: Scene[] = [
   {
     id: 'story.walk', kind: 'deepforest',
     text: [
-      { if: [flag('know_walked')], t: 'You know this way. Your feet know it. You walked it once with two hundred others and nobody spoke. It is still there between the trees, though it is not a path.' },
+      { if: [flag('know_walked')], t: 'You know this way. Your feet know it. You walked it once with two hundred and nine others and nobody spoke. It is still there between the trees, though it is not a path.' },
       { t: 'The fire is dead behind you. You do not feel the cold. Between the trunks there is a way to go, and you can see it clearly though there is no light to see by.' },
     ],
     onEnter: [note('the_walk_pull'), cue('figure'), snd('silence')],
@@ -150,12 +150,12 @@ export const scenes: Scene[] = [
     id: 'use_forester_journal',
     text: [
       { if: [flag('know_handwriting')], t: 'You know whose hand wrote the last pages now. Yours.' },
-      { if: [day('>=', 9)], t: 'You read on to the last entries. "14 X. Covered the fire. Went out to the voices. God forgive..." Then a gap of three days. Then: "Woke. Fire nearly out." It is not his hand. You write a word beside it to compare. It is yours.' },
+      { if: [day('>=', 9)], t: 'You read on to the last entries. "14 X. Covered the fire. Went out to the voices. God forgive..." Then a gap of three days. Then: "Woke. Fire nearly out." It is not his hand. The letters look familiar, and you cannot think why.' },
       { if: [day('>=', 5)], t: '"The village thinks the station men are the trouble. The station men think the village is. Bogdan says it was always under us and all we did was shout." Further on: "Knocking again. Three. I did not open."' },
       { t: 'Rainfall. Board feet of fir. "Stag on the east salt lick, the pale one, third year." Dull and careful. He wrote down everything he saw.' },
     ],
     choices: [
-      { label: 'Compare the two hands again', if: [day('>=', 9), noflag('know_handwriting')], time: 10, text: 'The loop of the g. The crossed seven. You did not copy his writing. The last pages were always yours.', fx: [set('know_handwriting'), note('handwriting'), st('mind', -6), tense(8)] },
+      { label: 'Write a line beside the last entry and compare', if: [day('>=', 9), noflag('know_handwriting')], time: 10, text: 'You write a line under his. The loop of the g. The crossed seven. The same hand. The crossed seven. You did not copy his writing. The last pages were always yours.', fx: [set('know_handwriting'), note('handwriting'), st('mind', -6), tense(8)] },
       { label: 'Close it', goto: 'end' },
     ],
   },
@@ -304,8 +304,8 @@ export const encounters: Encounter[] = [
     id: 'story.keepers_table', trig: 'dawn', cat: 'quiet', beats: ['comfort', 'relief'], w: 60, cd: 5,
     when: [residents('>=', 5), day('>=', 30), season('winter'), fire('>=', 20)],
     text: [
-      { if: [flag('petra_on_short_list'), flag('petra_roll_welcome')], t: 'Voices and the smell of bread wake you. Six or more of you in a house built for one. Petra reads the short list aloud: your place, and her own name at the bottom. The fire is high and nobody watches the door.' },
-      { if: [flag('petra_on_short_list')], t: 'You wake to voices and the smell of bread. Six of you or more in a house built for one. Petra reads out the short list of the living, her own name included. The fire is high and nobody is watching the door.' },
+      { if: [npc('petra', 'home'), flag('petra_on_short_list'), flag('petra_roll_welcome')], t: 'Voices and the smell of bread wake you. Six or more of you in a house built for one. Petra reads the short list aloud: your place, and her own name at the bottom. The fire is high and nobody watches the door.' },
+      { if: [npc('petra', 'home'), flag('petra_on_short_list')], t: 'You wake to voices and the smell of bread. Six of you or more in a house built for one. Petra reads out the short list of the living, her own name included. The fire is high and nobody is watching the door.' },
       { t: 'You wake to voices and the smell of bread. Six of you or more in a house built for one. Someone has laid the table with every cup in the place. The fire is high and nobody is watching the door.' },
     ],
     onEnter: [note('story_feast')],
@@ -361,7 +361,7 @@ export const encounters: Encounter[] = [
   {
     id: 'story.eight_no_key', trig: 'dawn', cat: 'chain', beats: ['discovery'], w: 80, once: true, when: [v('hearths', '>=', 8), noflag('basement_open'), flag('seen_basement_door')],
     text: 'You wake knowing that all eight are burning; you can feel them like points on a compass. The door in your floor is hot to the touch. It still needs its key.',
-    choices: [{ label: 'Get up', text: [{ if: [has('ninth_key')], t: 'The key is with your things. You only have to use it.' }, { t: 'The key was broken in three and the pieces carried far apart. You will have to find them.' }] }],
+    choices: [{ label: 'Get up', text: [{ if: [has('ninth_key')], t: 'The key is with your things. You only have to use it.' }, { if: [any(has('key_frag_a'), has('key_frag_b'), has('key_frag_c'))], t: 'The key was broken in three and the pieces carried far apart. You will have to find them.' }, { t: 'There must be a key somewhere. Nobody locks a door with no key.' }] }],
   },
   {
     id: 'story.stillness_hint', trig: 'cabin', cat: 'cabin', beats: ['unease'], w: 8, once: true, when: [wx('still'), phase('dusk', 'evening', 'night'), any(day('>=', 5))],

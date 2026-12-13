@@ -7,7 +7,7 @@ const J = (id: string, tab: Tab, title: string, text: string): JournalEntry => (
 export const JOURNAL_CORE: JournalEntry[] = [
   // ---- shared story entries
   J('woke_here', 'question', 'How did I come here?', 'I woke in a forester\'s cabin with a dying fire. I do not remember the road. My coat is town cloth and my boots are wet through.'),
-  J('nine_hearths', 'fact', 'The nine fire-houses', 'Nine houses ring the valley, each with a fireplace that was never meant to go out. Most are cold now. Mine may be one of them.'),
+  J('nine_hearths', 'fact', 'The nine fire-houses', 'Nine fire-houses: eight on a ring round the valley and one in the middle, each with a fireplace that was never meant to go out. Most are cold now. Mine may be one of them.'),
   J('hearth_relit', 'fact', 'A fireplace relit', 'I carried live coals from my own fire and lit a cold fireplace. When it caught, the room warmed quickly and I felt steadier than I have in days.'),
   J('custom_names', 'fact', 'Custom: names', 'Never say a person\'s name out of doors after dark. Nobody explains it. Everybody keeps it.'),
   J('custom_knock', 'fact', 'Custom: three knocks', 'Three knocks before dawn. You may answer the first or the second. Never open on the third.'),
@@ -29,7 +29,7 @@ export const JOURNAL_CORE: JournalEntry[] = [
 
   // ---- objects
   J('backward_watch', 'object', 'The Watch That Runs Backward', 'It was on my wrist when I woke. The second hand goes the wrong way round. Held near the fire, it counts down how long the fire has left.'),
-  J('map_nine_squares', 'object', 'The forester\'s map', 'Hand-inked. Paths, a tower, a dam, a graveyard. And nine small squares in a ring around the valley, one of them exactly where this cabin stands.'),
+  J('map_nine_squares', 'object', 'The forester\'s map', 'Hand-inked. Paths, a tower, a dam, a graveyard. And nine small squares: eight in a ring around the valley, one of them exactly where this cabin stands, and a ninth in the middle, marked with a cross.'),
   J('forester_journal', 'object', 'The Forester\'s Journal', 'Weather, timber marks, deer counts. Later, other things: "Fire kept. Knocking at 4. Did not answer." The hand changes near the end.'),
   J('almanac_notes', 'object', 'Notes in the almanac', 'Pencilled beside the October frost dates: "14th. Keep the fire high. Do not go out for any voice."'),
   J('tales_inked', 'object', 'The inked-out pictures', 'In the book of tales, every drawing of the forest has been scribbled over in black ink, carefully, by an adult hand.'),
@@ -41,7 +41,7 @@ export const JOURNAL_CORE: JournalEntry[] = [
   J('signal_log', 'object', 'The signal log', 'A railwayman\'s log. The last entry, a through train at 03:09, is written out again and again for eleven pages.'),
   J('timetable_0309', 'question', 'The 03:09', 'Line 417\'s timetable has one service added in pencil: 03:09, no origin, no destination. Does it still run? For whom?'),
   J('station_badge', 'object', 'The station pass', 'A laminated pass for the acoustic research station «Ecou». Access level 2. It would open a gate.'),
-  J('register_page', 'question', 'The school register', 'A page of names, each marked plecat: gone. One mark is crossed out in different ink. The name beside it is familiar, and I cannot say why.'),
+  J('register_page', 'question', 'The parish register', 'A page of names, each marked plecat: gone. One mark is crossed out in different ink. The name beside it is familiar, and I cannot say why.'),
   J('key_fragments', 'question', 'Pieces of a key', 'Part of an old iron key, cut with nine notches. It was broken on purpose and the pieces taken far apart. Three pieces, I think.'),
   J('ninth_key', 'object', 'The Ninth Key', 'The three pieces joined at my own fire. It is warm along the weld and will not cool. It fits the keyhole in the cabin floor.'),
   J('print_weir', 'question', 'Photograph: the dam', 'Anca\'s print shows the dam, and behind it a hill that is not there. The camera does not lie, she says. Then what does?'),
@@ -96,14 +96,14 @@ export const LINKS: JournalLink[] = [
   { a: 'map_nine_squares', b: 'print_ridge', text: 'Nine squares on the map. Nine smokes in the photograph. They are the same nine places. The squares are houses, and the houses had fires that never went out.', fx: [set('know_hearth_houses'), st('mind', 3)] },
   { a: 'print_weir', b: 'map_nine_squares', text: 'The hill in Anca\'s print is not on the forester\'s map. The map is wrong, or the camera is, or the valley is not the same shape for both.', fx: [set('prints_contradict')] },
   { a: 'notch_tally', b: 'handwriting', text: "Three notches after Toma's last day. Three days between his last entry and my first. I was here those three days, cutting notches and writing in his journal, and then I forgot.", fx: [set('know_three_days'), note('three_days'), st('mind', -4)] },
-  { a: 'forester_journal', b: 'handwriting', text: 'The forester stopped writing in October. I began three days later. Nobody handed me the journal. I already knew where it was kept.', fx: [set('know_handwriting')] },
+  { a: 'forester_journal', b: 'handwriting', text: 'The forester stopped writing in October. I began three days later. Nobody handed me the journal. I already knew where it was kept.', fx: [set('know_three_days'), note('three_days')] },
   { a: 'register_page', b: 'your_photograph', text: 'The name in the register. The face on the doorstep. One is marked gone and the mark is crossed out. I went, and I came back.', fx: [st('mind', -4)] },
   { a: 'signal_log', b: 'timetable_0309', text: 'The log and the timetable agree on one thing only: 03:09. A train with no origin that Radu wrote down eleven pages running.', fx: [set('know_0309')] },
-  { a: 'station_memo', b: 'the_hush', text: 'They played the reel on the fourteenth. The silence began nine minutes before the playback did. The answer came first.', fx: [set('know_station'), discover('station')] },
+  { a: 'station_memo', b: 'the_hush', text: 'They played the reel on the fourteenth. The silence began nine minutes before the playback did. The answer came first.', fx: [set('know_station'), set('know_answer_first'), discover('station')] },
   { a: 'silent_bell', b: 'wool_clapper', text: 'The priest buried the tongue so the bell could not be heard. But something hears it. Just not us.', fx: [st('mind', -2)] },
   { a: 'ring_date', b: 'the_hush', text: '14 X. The ring was cut to remember a wedding. The whole valley remembers the same date now, for another reason.' },
   { a: 'keeper_ledger', b: 'last_match', text: '"For the night the fire must be given, not kept." The last match is not for lighting this fireplace. It is for letting it go out and lighting it once more, from nothing, in the Still.', fx: [set('know_last_match')] },
   { a: 'brass_compass', b: 'nine_hearths', text: 'The compass points to the nearest cold fireplace. That is all it has ever done.', fx: [set('compass_understood')] },
-  { a: 'surveyor_map', b: 'map_nine_squares', text: 'Draw lines between the nine squares and they cross at one point: the round clearing on the surveyor\'s sheet.', fx: [st('mind', -3)] },
+  { a: 'surveyor_map', b: 'map_nine_squares', text: 'The round clearing on the surveyor\'s sheet lies inside the ring, a short walk from my cabin. None of the nine squares is near it. The ring was drawn round it, and kept away from it.', fx: [st('mind', -3)] },
   { a: 'named_coat', b: 'register_page', text: 'The name tape in the coat. The name in the register. The same.', fx: [st('mind', -4)] },
 ];

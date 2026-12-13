@@ -104,7 +104,7 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
       }
       case 'remember': remember(s, e.id, e.text); break;
       case 'talk': beginTalk(s, e.id); break;
-      case 'trade': setNpc(s, e.id, 'meet'); if (!s.vars[`restock:${e.id}`] || dayOf(s) - s.vars[`restock:${e.id}`] >= 5) { restock(s, e.id); s.vars[`restock:${e.id}`] = dayOf(s); } s.trade = e.id; break;
+      case 'trade': setNpc(s, e.id, 'meet'); if (s.npcs[e.id]?.status !== 'home' && (!s.vars[`restock:${e.id}`] || dayOf(s) - s.vars[`restock:${e.id}`] >= 5)) { restock(s, e.id); s.vars[`restock:${e.id}`] = dayOf(s); } s.trade = e.id; break;
       case 'journal': addJournal(s, e.id); break;
       case 'forget': {
         const facts = s.journal.filter((j) => JOURNAL[j.id]?.tab === 'fact' || JOURNAL[j.id]?.tab === 'question');

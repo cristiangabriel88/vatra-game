@@ -1,12 +1,15 @@
 import type { JournalEntry, LocationDef } from '../../engine/types';
 import {
-  any, cue, dark, discover, flag, give, has, hasTag, hurt, inc, loot, noflag, not, note, phase, set,
-  snd, st, stat, take, takeTag, tense, v, wearTool, wx, daylight, lowMind,
+  all, any, cue, dark, discover, flag, give, has, hasTag, hurt, inc, loot, noflag, not, note, phase, set,
+  npc, snd, st, stat, take, takeTag, tense, v, wearTool, wx, daylight, lowMind,
 } from '../../engine/dsl';
 
 const ICED = wx('frost', 'snow', 'blizzard');
 const WET = wx('drizzle', 'rain', 'downpour', 'storm');
 const FOUL = wx('drizzle', 'rain', 'downpour', 'storm', 'frost', 'snow', 'blizzard', 'gale');
+/** Radu in his signal hut, Anca at the farm with her lamps: windows seen from the tower at night. */
+const RADU_LIT = all(npc('radu', 'met'), not(npc('radu', 'guest')));
+const ANCA_LIT = all(npc('anca', 'met'), not(npc('anca', 'guest')));
 const NO_VIEW = any(phase('evening', 'night'), wx('fog', 'mist', 'blizzard', 'downpour'));
 
 export const location: LocationDef = {
@@ -86,7 +89,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Look at the fireplace', if: [noflag('know_hearth_houses'), noflag('hearth_tower')], once: true,
-          text: 'River stone, built to outlast the hut around it. A hook for a pot that is gone. On the beam above the door a numeral is cut: IV. The ash beneath is swept into a neat grey heap, as if for keeping.',
+          text: 'River stone, built to outlast the hut around it. A hook for a pot that is gone. On the beam above the door a numeral is cut: II. The ash beneath is swept into a neat grey heap, as if for keeping.',
           fx: [set('know_hearth_houses'), note('nine_hearths')],
         },
         {
@@ -275,7 +278,11 @@ export const location: LocationDef = {
       id: 'tower.window',
       title: 'The view',
       text: [
+        { if: [phase('evening', 'night'), v('hearths', '>=', 1), RADU_LIT, ANCA_LIT], t: 'Small red points where hearths you relit are burning. You count {w:hearths}. Down by the railway, one yellow window: the signal hut. Out at the farm, a house with every window lit.' },
+        { if: [phase('evening', 'night'), v('hearths', '>=', 1), RADU_LIT], t: 'Small red points where hearths you relit are burning. You count {w:hearths}. Down by the railway, one yellow window: the signal hut. Radu is awake.' },
+        { if: [phase('evening', 'night'), v('hearths', '>=', 1), ANCA_LIT], t: 'Small red points where hearths you relit are burning. You count {w:hearths}. Out at the farm, a house with every window lit: Anca and her lamps.' },
         { if: [phase('evening', 'night'), v('hearths', '>=', 1)], t: 'Dark, from here to the pass, except for small red points where hearths you relit are still burning. You count {w:hearths}. Between them, no lamp and no window.' },
+        { if: [phase('evening', 'night'), any(RADU_LIT, ANCA_LIT)], t: 'Dark, from here to the pass, except for a lit window or two far below, where somebody is still living. No ember anywhere.' },
         { if: [phase('evening', 'night')], t: 'Dark, from here to the pass. No lamp, no window, no ember. You have never seen a valley with nothing lit in it. The map on the table is easier to look at.' },
         { if: [wx('fog', 'mist', 'blizzard', 'downpour')], t: 'White on every side. You cannot see the ground under the tower, let alone the valley. Only the map on the table shows what is out there.' },
         { t: 'The whole of Valea Tăcută lies under you: fir, beech, the bright thread of the river, a notch of railway. The map is pinned flat under the sighting arm to check against.' },

@@ -133,7 +133,7 @@ export const npc: NpcDef = {
       text: `"The short list. I have three names on it and one is mine. You walk about. Tell me who is alive out there. I should like to read something else aloud."`,
       fx: [set('petra_names_asked'), note('petra_short_list')] },
     { id: 'alive_anca', label: 'Tell her who is at the farm', if: [flag('petra_names_asked'), npcIs('anca', 'known'), npcIs('anca', 'alive')], once: true,
-      text: `"Anca Dobre's girl? With the camera?" She writes it in blue, not red. "She photographed the school in June. Made us all stand still. I was cross. I should like that picture now."`,
+      text: `"Anca? Old Dobra's granddaughter, with the camera?" She writes it in blue, not red. "She photographed the school in the first week of term. Made us all stand still. I was cross. I should like that picture now."`,
       fx: [inc('petra_names'), bondUp('petra', 5)] },
     { id: 'alive_radu', label: 'Tell her who is at the halt', if: [flag('petra_names_asked'), npcIs('radu', 'known'), npcIs('radu', 'alive')], once: true,
       text: `"Radu. Of course Radu. He would not leave a signal unattended for the Second Coming." Blue ink, a firm underline. "He could never spell. He could always count."`,

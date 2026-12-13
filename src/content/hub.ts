@@ -83,7 +83,7 @@ export const HUB: Scene = {
     },
     {
       label: 'Try the hatch above the bed', once: true, if: [feature('room'), day('>=', 3)], time: 30,
-      text: 'It gives on the third shove. Dust, roof beams and a tin trunk. In the trunk: a sweater, a kettle, a forester\'s journal, and a map drawn by hand on the back of a seed catalogue. Paths, marks, and nine small squares in a ring.',
+      text: 'It gives on the third shove. Dust, roof beams and a tin trunk. In the trunk: a sweater, a kettle, a forester\'s journal, and a map inked on the back of a seed catalogue. Nine small squares: eight in a ring, one in the middle.',
       fx: [set('attic_open'), unlock('attic'), give('wool_sweater'), give('kettle'), give('forester_journal'), give('map_forester'), note('attic_found'),
         unlock('map'), discover('blind'), discover('weir'), discover('tower'), discover('cemetery'), tense(-5)],
     },
@@ -94,7 +94,7 @@ export const HUB: Scene = {
     },
     {
       label: 'Unlock the door in the floor', once: true, if: [flag('seen_basement_door'), has('ninth_key')], time: 10,
-      text: 'The key turns easily, as if the lock was oiled yesterday. The door lifts on a counterweight you cannot see. Nine stone steps go down into warm air that smells of old smoke.',
+      text: 'The key turns easily, as if the lock was oiled yesterday. The door lifts on a counterweight you cannot see. Iron rungs are set in the stone below it, going down into warm air that smells of old smoke.',
       fx: [set('basement_open'), unlock('basement'), snd('creak')], goto: 'story.basement',
     },
     { label: 'Go down under the cabin', if: [flag('basement_open')], time: 2, goto: 'story.basement' },
@@ -115,7 +115,7 @@ export const HUB: Scene = {
         { if: [v('notches', '==', 8)], t: `You cut it while thinking about something else. When you look down, the notch is perfect. Your hands have done this more often than you remember.` },
         { if: [v('notches', '==', 9)], t: `The doorframe is starting to look like a calendar. You cut today's mark at the end of the row.` },
         { if: [v('notches', '==', 10)], t: `You try cutting today's notch with your other hand. It comes out ragged, and you go over it again with your right hand.` },
-        { if: [v('notches', '==', 11)], t: `You cut the notch and run your thumb along the row. Eleven days of your own, and three you can't remember.` },
+        { if: [v('notches', '==', 11)], t: `You cut the notch and run your thumb along the row. Eleven days of your own. Before them, three you can't remember, and a hand's width of bare wood between.` },
         { if: [v('notches', '==', 12)], t: `You say the number aloud as you cut, as children do when they count. You don't remember who taught you to do that.` },
         { if: [v('notches', '==', 13)], t: `The frame is rough under your thumb. You think about the three old notches again. Maybe you did mean to cut them.` },
         { if: [v('notches', '==', 14)], t: `You cut today's notch. It is a habit now, as fixed as feeding the fire.` },
@@ -144,7 +144,7 @@ export const HUB: Scene = {
       id: 'write', label: 'Write in the forester\'s journal', daily: true, if: [has('forester_journal')], time: 15,
       text: [
         { if: [unsure()], t: 'You go back over the pages you wrote when your head was bad. Some of it you cross out. The rest you write out again, clearly, so that you can trust it.' },
-        { if: [day('>=', 9), v('writes', '>=', 2), noflag('know_handwriting')], t: 'You write down the weather, the wood you burned and what you heard in the night. Halfway down the page you notice that you cross your sevens the way he did.' },
+        { if: [day('>=', 9), v('writes', '>=', 2), noflag('know_handwriting')], t: 'You write down the weather, the wood you burned and what you heard in the night. Halfway down the page you stop. You cross your sevens the way the last pages of this journal do.' },
         { t: 'You write down the weather, the wood you burned and what you heard in the night. Putting it in order helps.' },
       ],
       fx: [confirm(), inc('writes'), st('mind', 4)],

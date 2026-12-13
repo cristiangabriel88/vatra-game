@@ -118,8 +118,8 @@ export const location: LocationDef = {
         {
           label: 'Count them', once: true, time: 30,
           text: [
-            { if: [flag('saw_register')], t: 'You do not need to finish. You have seen the school register, and the red word beside each name. The count comes out the same. Somebody walked here for every line.' },
-            { t: 'You lose the count past three hundred, start again, and lose it again. A village\'s worth. The number feels as if it ought to mean something to you in particular.' },
+            { if: [flag('saw_register')], t: 'You do not need to finish. You have seen the register at the school, and the red word beside each name. The count comes out the same. Somebody walked here for every line.' },
+            { t: 'You count past two hundred, lose your place, and start again. Two hundred and ten pairs. A village\'s worth. The number feels as if it ought to mean something to you in particular.' },
           ],
           fx: [st('mind', -5), note('hollow_shoes')],
         },
@@ -318,6 +318,8 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Stand in the centre and stop being afraid of it',
+          // the secret ending wants a second walk out here: the first visit is for remembering
+          if: [v('visits_hollow', '>=', 2)],
           text: 'You stand where you stood before, and this time you do not listen for the way back. The grass lies still. It is very quiet, and you are not afraid of it.',
           fx: [snd('silence'), ending('what_came_back')],
         },

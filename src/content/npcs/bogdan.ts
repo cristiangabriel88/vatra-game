@@ -71,7 +71,7 @@ export const npc: NpcDef = {
       ],
       fx: [tense(4)] },
     { id: 'dorin', label: 'Ask him what is wrong', if: [flag('dorin_killed')],
-      text: `"Dorin. You shot him at your own door." He keeps his eyes on his work. "I knew his father. I don't say you had no reason. I say I won't sleep under that roof."`,
+      text: `"Dorin. I heard the shot from the ridge and came down. I saw where he fell, at your door." He keeps his eyes on his work. "I knew his father. I don't say you had no reason. I say I won't sleep under that roof."`,
       fx: [remember('bogdan', 'He told you plainly he would not live under a roof where Dorin was shot.')] },
 
     // ---- small talk: one topic, back only when there is something new to say
@@ -126,13 +126,13 @@ export const npc: NpcDef = {
       fx: [set('know_custom_knock'), note('custom_knock'), bondUp('bogdan', 2), tense(3)] },
     { id: 'squares', label: 'Ask about the nine squares on the map',
       if: [OUT, flag('know_custom_knock'), has('map_forester'), bond('bogdan', '>=', 15)],
-      text: `"Nine houses in a ring. Tower, dam, graves, Dobre's, the village, the halt, the mill, the shrine." He looks down at the smoke from your clearing. "And Toma's. Their fires weren't for warmth."`,
+      text: `"Eight houses in a ring. Tower, the halt, the graves, the village, Dobre's, the dam, the mill." He looks down at the smoke from your clearing. "And Toma's. The shrine in the middle makes nine. Their fires weren't for warmth."`,
       fx: [set('know_hearth_houses'), note('nine_hearths'), bondUp('bogdan', 2)] },
     { id: 'survey', label: `Show him the surveyor's map`, if: [OUT, has('surveyor_map'), noflag('know_hearth_houses')],
-      text: `He runs a thick finger round the printed map and stops nine times. "Tower, dam, graves, Dobre's, the village, the halt, the mill, the shrine. And Toma's." He taps the last. "Nine fires in a ring. Not for warmth."`,
+      text: `He runs a thick finger round the printed map and stops nine times. "Tower, the halt, the graves, the village, Dobre's, the dam, the mill. And Toma's." Then he taps the shrine, in the middle. "Nine fires. Not for warmth."`,
       fx: [set('know_hearth_houses'), note('nine_hearths'), bondUp('bogdan', 2)] },
     { id: 'clearing', label: `Show him the round clearing on the surveyor's map`, if: [OUT, has('surveyor_map'), flag('know_hearth_houses')],
-      text: `He puts his thumb over the clearing, as if to keep it in. "That's the middle of the ring. Toma never went in, and he went everywhere." He takes his thumb away. "Don't you go in alone either."`,
+      text: `He puts his thumb over the clearing, as if to keep it in. "That's inside the ring, a short walk from Toma's. Toma never went in, and he went everywhere." He takes his thumb away. "Don't you go in alone either."`,
       fx: [tense(3)] },
 
     // ---- layer 2: his craft, his woods, his Hush
@@ -179,12 +179,13 @@ export const npc: NpcDef = {
       text: `"Enough." His hand isn't quite steady on the pipe. "I'll keep it one more winter. Not to be cruel. Some things you have to walk up to yourself, or they're only a story."`,
       fx: [note('bogdan.that_night'), tense(4)] },
     { id: 'walked', label: 'Ask again what he saw that night', once: true,
-      if: [flag('bogdan_admitted'), any(flag('know_walked'), flag('know_three_days'))],
-      text: [
-        { if: [flag('know_walked')], t: `You tell him you remember the lane, the last fence, the trees, and walking. He lets out a long breath. "Then you've walked up to it yourself. Good. Now I can tell you."` },
-        { t: `You tell him about the three notches, and the three days. He nods slowly. "So you've counted it out yourself. Good. Now I can tell you."` },
-      ],
+      if: [flag('bogdan_admitted'), flag('know_walked')],
+      text: `You tell him you remember the lane, the last fence, the trees, and walking. He lets out a long breath. "Then you've walked up to it yourself. Good. Now I can tell you."`,
       goto: 'bogdan.saw' },
+    { id: 'counted', label: 'Tell him about the three notches and the three days',
+      if: [flag('bogdan_admitted'), flag('know_three_days'), noflag('know_walked')],
+      text: `He nods slowly. "So you've counted the days. That's not the same as walking them." He points his pipe stem down the slope. "There's a round clearing near Toma's. Go and stand in it. Then ask me again."`,
+      fx: [tense(2)] },
 
     // ---- services
     { id: 'sharpen', label: 'Ask him to put an edge on your blade', repeat: true, time: 30,

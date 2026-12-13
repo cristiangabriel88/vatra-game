@@ -35,7 +35,10 @@ export const encounters: Encounter[] = [
         text: 'Under the ash it goes out at once. When you rake it open, the embers are ordinary red, and few.',
         fx: [fireColor('none'), fireAdd(-40), st('warmth', -6), tense(-2)] },
       { label: 'Watch', time: 60,
-        text: 'For an hour you watch the blue. In it you see a fireplace that is not yours: cold stones, a swept grate, a door standing open on trees. Somewhere in the valley a hearth has gone cold.',
+        text: [
+          { if: [v('hearths', '>=', 8)], t: 'For an hour you watch the blue. In it you see fireplaces that are not yours, one after another, each burning in an empty room. You count eight, and all of them are lit.' },
+          { t: 'For an hour you watch the blue. In it you see a fireplace that is not yours: cold stones, a swept grate, a door standing open on trees. Somewhere in the valley a hearth has gone cold.' },
+        ],
         fx: [st('mind', -6), tense(5), set('know_hearth_houses'), note('nine_hearths')] },
     ],
   },

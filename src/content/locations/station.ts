@@ -251,7 +251,7 @@ export const location: LocationDef = {
     {
       id: 'station.director',
       title: 'The director\'s office',
-      text: 'A wide desk, a dead telephone, a window onto the mast field. On the wall, a map of the valley with pins in it: nine red ones in a ring, and one black one in the middle of empty forest.',
+      text: 'A wide desk, a dead telephone, a window onto the mast field. On the wall, a valley map: eight red pins in a ring, a ninth in the middle at the shrine, and one black pin in empty forest near your cabin.',
       choices: [
         {
           label: 'Read the letter on the blotter', once: true, time: 5,

@@ -71,9 +71,9 @@ export const npc: NpcDef = {
     // ---- layer 1: the church and his telling of the Hush; he asks your name and where you sleep
     { id: 'church', label: 'Ask why he stayed in the church',
       text: [
-        { if: [npcIs('simion', 'home')], t: `"I had lit the stove for evening prayers and sat down to rest my knees. That is the whole miracle." He rubs one knee. "Then I stayed, until you gave me a reason not to."` },
+        { if: [npcIs('simion', 'home')], t: `"My knees woke me, as they do. I lit the vestry stove and sat by it with the night office. That is the whole miracle." He rubs one knee. "Then I stayed, until you gave me a reason not to."` },
         { if: [bond('simion', '>=', 30)], t: `"My knees, mostly." He is quiet for a while. "That is why I sat down. It is not why I stay. I stay because I owe them something. Ask me one day what it is."` },
-        { t: `"I had lit the stove for evening prayers and sat down to rest my knees. That is the whole miracle." He rubs one knee. "Now I stay because somebody should be here when they come back."` },
+        { t: `"My knees woke me, as they do. I lit the vestry stove and sat by it with the night office. That is the whole miracle." He rubs one knee. "Now I stay because somebody should be here when they come back."` },
       ],
       fx: [bondUp('simion', 2)] },
     { id: 'hush', label: 'Ask what happened the night of the Hush', was: 'Ask what the Hush was', once: true, goto: 'simion.judgement',
@@ -349,7 +349,7 @@ export const npc: NpcDef = {
           text: `You talk about something else. He follows you there gratefully, and he does not hide that he is grateful.` },
       ] },
     { id: 'simion.secret',
-      text: `"It still had its tongue then. When the sound stopped, I ran up and pulled the rope to call them in, to the church, to the fire. I never heard it ring. Something did. They all stood up at once."`,
+      text: `"It still had its tongue then. The rope comes down into the vestry, by the stove. When the sound stopped, I pulled it, to call them in to the fire. I never heard it ring. Something did. They all stood up at once."`,
       onEnter: [set('simion_secret'), note('simion_rang')],
       choices: [
         { label: 'Tell him he meant to save them',
@@ -448,7 +448,7 @@ export const journal: JournalEntry[] = [
   { id: 'simion_vespers', tab: 'person', title: 'Simion\'s evening service',
     text: `Simion wants one proper evening service: three candles for the stand, wine for the cup, and somebody standing in the church. He holds it at dusk.` },
   { id: 'simion_rang', tab: 'fact', title: 'Who rang the bell',
-    text: `On the night of the Hush, when the sound stopped, Simion ran up and rang the church bell to call everyone in to the fire. He never heard it ring. Something did. They all stood up at once.` },
+    text: `On the night of the Hush, when the sound stopped, Simion pulled the bell rope by the vestry stove to call everyone in to the fire. He never heard it ring. Something did. They all stood up at once.` },
   { id: 'simion_ilie_coat', tab: 'question', title: 'Ilie\'s coat on the wall',
     text: `A few days after the Hush, Simion found Ilie's green coat folded on the cemetery wall: dry, the pocket torn, a small round hole in the cloth. He gave it a grave. Who folded it?` },
   { id: 'simion_baptised', tab: 'question', title: 'He baptised me',

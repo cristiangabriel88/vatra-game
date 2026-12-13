@@ -6,6 +6,7 @@ import { emit, on } from '../engine/bus';
 import * as store from '../engine/save';
 import { dayOf, feed, newGame } from '../engine/state';
 import type { GameState, Mode } from '../engine/types';
+import { resolveText } from '../engine/cond';
 import { afterCabin, begin } from '../game';
 import { beginAct, enterScene } from '../systems/scenes';
 
@@ -194,9 +195,9 @@ export function showEnding(): void {
   store.recordEnding(s.ended ?? '');
   modal(
     h('h2', null, e?.title ?? 'An ending'),
-    ...(e?.text ?? []).map((t) => h('p', null, t)),
+    ...(e?.text ?? []).map((t) => resolveText(s, t)).filter(Boolean).map((t) => h('p', null, t)),
     h('div', { class: 'choices' },
-      choice('Go on keeping the fire', 'The valley continues. Nothing is undone.', () => {
+      ...(e?.stay ? [choice(e.stay.label, e.stay.desc, () => {
         s.ended = null; s.flags['endless'] = true;
         if (dayOf(s) >= 25) s.flags['thaw_next'] = true;
         s.where = { at: 'cabin' }; s.scene = null; s.node = null; s.talk = null; s.trade = null;
@@ -204,7 +205,7 @@ export function showEnding(): void {
         feed(s, 'It is an ordinary morning, and the fire needs wood.', 'q');
         store.save(s, 'auto');
         start(s);
-      }),
+      })] : []),
       choice('Begin again', '', showTitle),
     ),
     h('div', { class: 'foot' }, `Day ${dayOf(s)}. Endings found: ${store.loadEndings().length} of 7.`),

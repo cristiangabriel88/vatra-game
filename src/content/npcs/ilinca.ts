@@ -126,7 +126,7 @@ export const npc: NpcDef = {
       text: `"The sound went. Nine minutes: I timed it on the dispensary clock, out of habit." She stops. "When it came back, people stood up and walked into the trees. I call it the Hush. I've had nobody to argue with about the name."`,
       fx: [set('know_hush'), note('the_hush')] },
     { label: 'Ask why she climbed up here', id: 'why',
-      text: `"Three days I went door to door in Tăcuta. Tables laid, beds made, nobody." She rubs her hands together. "Then I saw smoke on the hill. Yours was the only smoke in the whole valley."` },
+      text: `"Three days I knocked on doors in my own street in Tăcuta. I couldn't face the school. Tables laid, beds made, nobody." She rubs her hands together. "Then I saw smoke on the hill. Yours was the only smoke in the whole valley."` },
 
     // ---- small talk
     { label: 'Ask how she is', id: 'how', if: [talks('ilinca', '>=', 2)], text: [

@@ -69,6 +69,11 @@ export const npc: NpcDef = {
   ],
 
   topics: [
+    // ---- the memo, read against the Hush (journal link): the silence came before her key
+    { label: 'Tell her the silence came before the playback', id: 'answer_first', once: true,
+      if: [...living, flag('lia_secret'), flag('know_answer_first'), has('station_memo')],
+      text: `You put the memorandum down and tell her: the silence began before the reel was played. She reads the line about answering. "So something was asking first." She folds the memo very small. "Then I didn't start it. I answered it." She is easier.`,
+      fx: [bondUp('lia', 6), inc('lia_trust'), st('mind', 3), remember('lia', 'You showed her the silence came before her key.')] },
     // ---- layer 1: the first talks
     { label: `Tell her you can't remember your name`, id: 'noname',
       text: `You open your mouth and nothing comes. "You did not get as far as the first letter," she says. "Most people manage one." She does not push. "Then I will not ask again. Names are trouble." She means her own.` },

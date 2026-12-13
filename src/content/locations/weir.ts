@@ -348,7 +348,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Look at the fireplace', if: [noflag('know_hearth_houses'), noflag('hearth_weir')], once: true,
-          text: 'A fireplace you could stand in, the stone at its back worn glassy. A numeral cut in the beam above the door: VI. A row of nails for each child\'s wet boots. The ash is grey, deep, and stone cold.',
+          text: 'A fireplace you could stand in, the stone at its back worn glassy. A numeral cut in the beam above the door: VII. A row of nails for each child\'s wet boots. The ash is grey, deep, and stone cold.',
           fx: [set('know_hearth_houses'), note('nine_hearths')],
         },
         {

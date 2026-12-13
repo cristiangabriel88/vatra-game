@@ -24,7 +24,7 @@ export const npc: NpcDef = {
   likes: ['luxury', 'alcohol', 'tobacco', 'sweet', 'coffee'],
   jobs: ['rest', 'watch', 'wood', 'water', 'mend'],
   best: 'watch',
-  keepsake: 'pocket_watch',
+  keepsake: 'radu_watch',
   trader: {
     stock: [['coal', 6], ['lamp_oil', 2], ['matches', 10], ['cigarettes', 4], ['chicory', 3], ['storm_lamp', 1], ['copper_wire', 2], ['cable', 3], ['wrench', 1]],
     wants: ['luxury', 'alcohol', 'tobacco', 'sweet'],

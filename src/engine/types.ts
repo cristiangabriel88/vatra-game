@@ -394,7 +394,9 @@ export interface JournalEntry {
 
 export interface JournalLink { a: string; b: string; text: string; fx?: Effect[] }
 
-export interface EndingDef { id: string; title: string; text: string[]; secret?: boolean }
+/** An ending: each paragraph may vary with the state it was reached in. `stay` is the choice to go on playing;
+ *  leave it out where the player has left the valley. */
+export interface EndingDef { id: string; title: string; text: Text[]; secret?: boolean; stay?: { label: string; desc: string } }
 
 // --------------------------------------------------------------------- state
 export interface Stack { id: string; n: number; c?: number; age?: number }

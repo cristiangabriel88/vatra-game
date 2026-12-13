@@ -76,8 +76,11 @@ export const encounters: Encounter[] = [
   },
   {
     id: 'forage.stream_greens', trig: 'forage', cat: 'quiet', beats: ['comfort'], w: 6, cd: 3,
-    when: [season('autumn')], kind: 'water',
-    text: `By the stream the ground is black and soft. Nettles stand in a bank, still green at the tips, and under the alders you can smell the last flat leaves of wild garlic.`,
+    when: [season('autumn', 'thaw')], kind: 'water',
+    text: [
+      { if: [season('thaw')], t: `By the stream the snow has gone back from the banks. The first nettles are up, a hand high, and under the alders the wild garlic is coming through in bright green spears.` },
+      { t: `By the stream the ground is black and soft. Nettles stand in a bank, still green at the tips, and under the alders you can smell the last flat leaves of wild garlic.` },
+    ],
     choices: [
       { label: 'Pick both', text: `Nettle tops with your sleeve pulled down, garlic by the handful. Your pack will smell of leurdă for a week.`, fx: [give('nettle', 3), give('wild_garlic', 2), st('mind', 3)] },
       { label: 'Strip nettle stems for fibre instead', time: 15, text: `The old stems, tall and woody. You strip the leaves and bundle the stalks. Your palms sting for an hour.`, fx: [give('fibre', 3), give('nettle', 1), st('mind', 1)] },

@@ -160,6 +160,7 @@ const discovered = new Set<string>();
 const scan = (o: any): void => { if (!o || typeof o !== 'object') return; if (Array.isArray(o)) { o.forEach(scan); return; } if (o.t === 'discover') discovered.add(o.loc); Object.values(o).forEach(scan); };
 scan(HUB); scan(ENCOUNTERS); scan(LOCATIONS); scan(NPCS); scan(JLINKS); scan(Object.values(SCENES));
 for (const l of LOCATIONS) if (!discovered.has(l.id)) err(`location '${l.id}' can never be discovered`);
+for (const e of Object.values(ENDING)) checkNode(e.text, `ending ${e.id}`);
 for (const e of Object.keys(ENDING)) { let found = false; const f = (o: any): void => { if (!o || typeof o !== 'object' || found) return; if (o.t === 'ending' && o.id === e) { found = true; return; } Object.values(o).forEach(f); }; f(Object.values(SCENES)); f(HUB); if (!found) err(`ending '${e}' is never fired`); }
 
 // house style: no em dashes anywhere in the project, in text, code, comments or docs

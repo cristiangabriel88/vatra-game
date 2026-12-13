@@ -85,9 +85,9 @@ export const encounters: Encounter[] = [
     id: 'dawn.dream_walking', title: 'A Dream, Told', trig: 'dawn', cat: 'chain',
     beats: ['unease', 'curiosity'], w: 3, cd: 10,
     when: [residents('>=', 1), day('>=', 5), noflag('know_walked')],
-    text: 'You wake to find someone sitting on the bench, watching you. "You were in my dream," they say, and look away. "We were all walking in the trees. You were ahead. I called, and you wouldn\'t turn round."',
+    text: 'You wake to find someone sitting on the bench, watching you. "You were in my dream," they say, and look away. "We were all walking in the trees. You were among them. I called, and you wouldn\'t turn round."',
     choices: [
-      { label: 'Sit up and ask what you were wearing', text: '"That coat. But not torn yet." They frown. "You knew the way. That was the worst of it. Everyone else was following, and you just knew."', fx: [st('mind', -5), note('dawn_dream_walking')] },
+      { label: 'Sit up and ask what you were wearing', text: '"That coat. But not torn yet." They frown. "Nobody was leading. You all walked the same way at the same pace, as if you had agreed it. That was the worst of it."', fx: [st('mind', -5), note('dawn_dream_walking')] },
       { label: 'Get up and say it was only a dream', text: '"Yes," they say, and go to see to the fire. You do not tell them you have had the same dream.', fx: [st('mind', -2)] },
     ],
   },

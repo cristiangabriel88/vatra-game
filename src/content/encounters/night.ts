@@ -250,13 +250,15 @@ export const encounters: Encounter[] = [
     when: [day('>=', 5)],
     onEnter: [cue('stag'), tense(8)],
     text: [
+      { if: [flag('window_lamp_lit'), woke()], t: 'Something wakes you. Out past the lamplight, at the treeline, stands a stag, white as a peeled branch, breath smoking. It is looking at the window and comes no nearer. Behind its antlers there seem to be more antlers.' },
+      { if: [flag('window_lamp_lit')], t: 'Out past the lamplight, at the treeline, stands a stag, white as a peeled branch, breath smoking. It is looking at the window and comes no nearer. Behind its antlers there seem to be more antlers.' },
       { if: [woke()], t: 'Something wakes you. A few paces from the window stands a stag, white as a peeled branch, breath smoking. It is looking in. Behind its antlers there seem to be more antlers.' },
       { t: 'Something pale stands a few paces from the window. A stag, white as a peeled branch, breath smoking. It is looking in. Behind its antlers there seem to be more antlers.' },
     ],
     choices: [
       {
         label: 'Stand beside the lamp in the window', if: [flag('window_lamp_lit')],
-        text: 'It stops at the edge of the lamplight and comes no nearer. After a while it turns its long head and walks back into the trees.',
+        text: 'It stays where it is, at the edge of the light. After a while it turns its long head and walks back into the trees.',
         fx: [st('mind', 2), tense(-6), note('night_stag'), sleepOn(1)],
       },
       {
@@ -266,7 +268,7 @@ export const encounters: Encounter[] = [
         fx: [st('mind', 1), tense(-5), note('night_stag')],
       },
       {
-        label: 'Hang a blanket over the glass', needs: [has('blanket')], hint: 'You have no blanket to hang.', risk: 'uncertain', time: 5,
+        label: 'Hang a blanket over the glass', if: [noflag('window_lamp_lit')], needs: [has('blanket')], hint: 'You have no blanket to hang.', risk: 'uncertain', time: 5,
         outcomes: [
           { w: 5, mods: [{ if: [fire('>=', 30)], mul: 1.5 }],
             text: 'You can\'t see it now. That is not the same as it being gone. For a long time you hear it breathing at the glass.',

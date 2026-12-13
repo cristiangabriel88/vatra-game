@@ -1,14 +1,15 @@
 // Fixes from the 2026-12-11 audit (docs/audit-2026-12-11.md): each test pins one repaired rule.
 import { describe, expect, it } from 'vitest';
 import { LOCATION } from '../src/content/index';
-import { armedWith, test as cond } from '../src/engine/cond';
+import { armedWith, resolveText, test as cond } from '../src/engine/cond';
+import { ENDING } from '../src/content/endings';
 import { nearHome } from '../src/engine/dsl';
 import { apply } from '../src/engine/fx';
 import { DAY, newGame } from '../src/engine/state';
 import type { GameState } from '../src/engine/types';
 import * as game from '../src/game';
 import { add, count, remove } from '../src/systems/inv';
-import { npcOf } from '../src/systems/npc';
+import { npcOf, setNpc, stockOf, stockTake } from '../src/systems/npc';
 import { addAilment, advance } from '../src/systems/world';
 import { legsFor, restOnRoad } from '../src/systems/travel';
 
@@ -127,5 +128,35 @@ describe('audit fixes', () => {
     const t0 = s.t;
     game.forage(s);
     expect(s.t).toBe(t0);
+  });
+
+  it('a resident\'s keepsake cannot be taken down while they live here', () => {
+    const s = fresh();
+    setNpc(s, 'radu', 'join');
+    const i = s.cabin.placed.indexOf('radu_watch');
+    expect(i).toBeGreaterThanOrEqual(0);
+    game.unplaceItem(s, i);
+    expect(s.cabin.placed).toContain('radu_watch');
+    expect(count(s, 'radu_watch')).toBe(0);
+  });
+
+  it('a trader who lives at the cabin does not restock', () => {
+    const s = fresh();
+    setNpc(s, 'radu', 'join');
+    stockTake(s, 'radu', 'storm_lamp', 1);
+    s.t += 10 * DAY;
+    apply(s, [{ t: 'trade', id: 'radu' }]);
+    expect(stockOf(s, 'radu').find(([id]) => id === 'storm_lamp')).toBeUndefined();
+  });
+
+  it('ending text follows the state it was reached in', () => {
+    const s = fresh();
+    const first = (): string => resolveText(s, ENDING['ninth_fire'].text[0]);
+    expect(first()).toContain('one pair of hands');
+    setNpc(s, 'radu', 'join');
+    expect(first()).toContain('the people under your roof');
+    expect(ENDING['last_train'].stay).toBeUndefined();
+    expect(ENDING['the_walk'].stay).toBeUndefined();
+    expect(ENDING['ninth_fire'].stay?.label).toBe('Go on keeping the fire');
   });
 });

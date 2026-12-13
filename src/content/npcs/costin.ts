@@ -482,7 +482,7 @@ export const encounters: Encounter[] = [
     kind: 'forest',
     text: [
       { if: [npcIs('costin', 'companion')], t: `Near the mill, Costin turns you off the path and uphill, onto the old logging road. Two bends above the sawmill, a timber lorry stands among the firs, where no lorry could have driven. Costin stops walking.` },
-      { if: [npcIs('costin', 'home')], t: `Costin has come with you this time, as he said he would. Near the mill he turns you uphill onto the old logging road. Two bends above the sawmill, a timber lorry stands among the firs. He stops walking.` },
+      { if: [npcIs('costin', 'home')], t: `Costin left the cabin before you this morning, as he said he would. He is waiting where the path meets the old logging road, and he leads you uphill. Two bends above the sawmill, a timber lorry stands among the firs. He stops walking.` },
       { t: `Costin is waiting where the path meets the logging road, as he promised. He leads you uphill. Two bends above the sawmill, a timber lorry stands among the firs, where no lorry could have driven. He stops walking.` },
     ],
     choices: [

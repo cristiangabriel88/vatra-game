@@ -652,7 +652,7 @@ function dawn(s: GameState): void {
 
   // spoilage
   const keep = 1 + bonus(s, 'foodKeep') + (seasonOf(s) === 'winter' ? 0.5 : seasonOf(s) === 'firstsnow' ? 0.25 : 0);
-  const stone = s.stash.some((x) => x.id === 'warm_stone') ? 0 : 1;
+  const stone = s.stash.some((x) => x.id === 'warm_stone') ? 0.5 : 1; // the hearth chip slows spoilage, it does not stop it
   const lost: string[] = [];
   for (const list of [s.stash, s.pack]) {
     for (let i = list.length - 1; i >= 0; i--) {

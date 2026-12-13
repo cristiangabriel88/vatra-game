@@ -129,7 +129,7 @@ export const location: LocationDef = {
         },
         {
           label: 'Sight along the notches', once: true, time: 15,
-          text: 'From the cross, each notch frames a gap in the trees. Down one such gap, far off, you can make out a chimney. You turn. Nine gaps. Nine posts.',
+          text: 'From the cross, eight of the notches each frame a gap in the trees. Down one gap, far off, you can make out a chimney. You turn. Eight gaps, eight houses. The notch on the new post faces inward, at the cross.',
           fx: [set('know_hearth_houses'), note('nine_hearths'), st('mind', 2)],
         },
         {
@@ -188,7 +188,7 @@ export const location: LocationDef = {
       choices: [
         {
           label: 'Look at the fireplace', once: true, if: [noflag('hearth_shrine')], time: 5,
-          text: 'A black stone the size of a loaf, set in the clay. The ash on it is cold, heaped and patted to a dome, the way you cover a fire you mean to come back to.',
+          text: 'A black stone the size of a loaf, set in the clay, with a single stroke cut in it: I. The ash on it is cold, heaped and patted to a dome, the way you cover a fire you mean to come back to.',
           fx: [set('know_hearth_houses'), note('nine_hearths')],
         },
         {

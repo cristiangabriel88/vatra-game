@@ -62,7 +62,7 @@ export const npc: NpcDef = {
       ],
       fx: [tense(2)] },
     { label: 'Ask what they know about this house', id: 'house', if: [VISIT('>=', 1)],
-      text: `"The ninth. One counts from the tower, sunwise: tower, dam, and so round. Eight on the ring and this one to hold the middle. They kept the fires in, formerly. It was ill-bred to let one die."`,
+      text: `"The ninth. The shrine's fire is the first, in the middle. Then one counts the ring from the tower, sunwise: tower, halt, and so round, and this house comes last. They kept the fires in, formerly. It was ill-bred to let one die."`,
       fx: [set('know_hearth_houses'), note('nine_hearths'), note('nobody_ninth')] },
     { label: 'They ask what you remember', id: 'woke', if: [VISIT('>=', 1)], once: true, goto: 'nobody.remember',
       text: `"Forgive the liberty. You woke here, I think, with no name either. What is the first thing you have? Before the fire. Take your time. I have a good deal of it."` },
@@ -245,7 +245,7 @@ export const encounters: Encounter[] = [
             fx: REFUSE },
         ] },
       { id: 'nobody.step',
-        text: `You talk across the ash for an hour. They tell you the order of the nine houses, counted sunwise from the tower: eight on the ring, and this one to hold the middle. They never once lean over the line.`,
+        text: `You talk across the ash for an hour. They tell you the order of the nine fires: the shrine's first, in the middle, then the ring counted sunwise from the tower, with this house last. They never once lean over the line.`,
         onEnter: [time(60), set('know_hearth_houses'), note('nine_hearths'), note('nobody_ninth')],
         choices: [
           { label: 'Pass a cup of water over the line', needs: [hasTag('water')], hint: 'If you had water to give.',
@@ -403,7 +403,7 @@ export const encounters: Encounter[] = [
 
 export const journal: JournalEntry[] = [
   { id: 'nobody_ninth', tab: 'fact', title: 'Counted sunwise',
-    text: `The visitor says the fire-houses are counted sunwise from the tower: eight on the ring, and this cabin, the ninth, to hold the middle.` },
+    text: `The visitor says the shrine's fire is the first, in the middle. The ring is counted sunwise from the tower, and this cabin comes last: the ninth.` },
   { id: 'nobody_what', tab: 'question', title: 'What sat by my fire?',
     text: `Their hands stayed pale by the fire. I asked if they were one of those who walked. They said they did not think they were what I feared, and that I was right to ask.` },
   { id: 'nobody_tracks', tab: 'question', title: 'Tracks to the door',

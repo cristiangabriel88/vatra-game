@@ -198,6 +198,10 @@ label.opt { display: flex; justify-content: space-between; align-items: center; 
 #modal .credit { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); font-size: 0.72em; letter-spacing: 0.14em; color: var(--dim); opacity: 0.45; text-decoration: none; transition: opacity .3s; }
 #modal .credit:hover { opacity: 0.9; }
 .credit-line { text-align: center; margin-top: 48px; }
+/* in the menu the link sits on the floor of the sheet, below everything, however short the content */
+#sheet.menu .body { display: flex; flex-direction: column; padding-bottom: 14px; }
+#sheet.menu .body > * { flex-shrink: 0; }
+#sheet.menu .credit-line { margin-top: auto; padding-top: 48px; }
 .credit-line a { font-size: 0.72em; letter-spacing: 0.14em; color: var(--dim); opacity: 0.45; text-decoration: none; transition: opacity .3s; }
 .credit-line a:hover { opacity: 0.9; }
 #modal .box { max-width: 34em; text-align: center; }

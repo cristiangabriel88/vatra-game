@@ -44,6 +44,7 @@ export function initSheets(): void {
     if (id !== shown) { sel = null; shown = id; }
     el.classList.toggle('open', !!id);
     el.classList.toggle('map', id === 'map');
+    el.classList.toggle('menu', id === 'menu');
     if (!id) return;
     el.querySelector('h2')!.textContent = TITLES[id];
     const body = el.querySelector('.body') as HTMLElement;

@@ -170,6 +170,8 @@ export function eat(s: GameState, id: string): void {
   if (eased.length) line += ` ${eased.join(', ')}.`;
   const hot = d.tags?.includes('hot');
   if (hot && atCabin(s) && s.fire.heat >= 13) { line += ' It is still hot, and you feel better for it.'; st.mind = clamp(st.mind + 2); }
+  // something hot inside you mends the body a little: a real meal more than a cup
+  if (hot) st.health = clamp(st.health + (f.food ? 4 : 1.5));
   feed(s, line, 'q');
   // clean hands from the washstand halve the chance of a bad stomach that day
   if (f.risk && chance(s, f.risk * (s.mode === 'forgiving' ? 0.75 : 1) * (s.flags['washed_today'] ? 0.5 : 1))) addAilment(s, f.ill ?? 'gutrot');

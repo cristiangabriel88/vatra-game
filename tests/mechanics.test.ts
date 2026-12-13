@@ -475,3 +475,16 @@ describe('travel between places', () => {
     expect(s.where).toEqual({ at: 'loc', loc: a.id });
   });
 });
+
+describe('body condition', () => {
+  it('low needs wear health down gradually, thirst hardest', async () => {
+    const { wear } = await import('../src/systems/world');
+    expect(wear('water', 60)).toBe(0);
+    expect(wear('water', 20)).toBeGreaterThan(0);
+    expect(wear('water', 0)).toBeGreaterThan(wear('water', 15));
+    for (const k of ['warmth', 'food', 'rest'] as const) {
+      expect(wear('water', 10)).toBeGreaterThan(wear(k, 10));
+      expect(wear('water', 0)).toBeGreaterThan(wear(k, 0));
+    }
+  });
+});

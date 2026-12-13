@@ -370,6 +370,26 @@ const WARN: [StatKey, number, string][] = [
   ['health', 30, 'You are in a bad way. One more hard thing could finish you.'],
 ];
 
+/** Health lost per ten minutes by a need at empty, and the level below which it starts to tell. Thirst is the worst. */
+const WEAR: Partial<Record<StatKey, [number, number]>> = {
+  water: [1.0, 35],
+  warmth: [0.7, 30],
+  food: [0.45, 30],
+  rest: [0.25, 25],
+};
+const WEAR_KEYS = Object.keys(WEAR) as StatKey[];
+
+/** Health a need takes per ten minutes at this level: nothing above its threshold, rising on a curve to the full rate at empty. */
+export function wear(k: StatKey, v: number): number {
+  const w = WEAR[k];
+  if (!w || v >= w[1]) return 0;
+  const d = 1 - Math.max(0, v) / w[1];
+  return w[0] * d * d;
+}
+
+/** Health mended per ten minutes when nothing wears on the body: about 3.6 an hour asleep, 1.5 sitting in, little while working. */
+const MEND: Record<Activity, number> = { sleep: 0.6, idle: 0.25, work: 0.08, travel: 0.05, heavy: 0 };
+
 /** Rest spent in ten waking minutes: about 3.3 an hour sitting in, 4.8 at chores, 5.7 on the road, 8.4 hauling wood. */
 const RESTCOST: Record<Activity, number> = { idle: 0.55, work: 0.8, travel: 0.95, heavy: 1.4, sleep: 0 };
 
@@ -401,11 +421,12 @@ function tickBody(s: GameState, f: number, act: Activity): void {
   // an ailment that bleeds health slows the mending in proportion; a bad one (half a point an hour or more) stops it
   const bleed = s.ailments.reduce((t, a) => t - Math.min(0, AILMENT[a.id]?.drain?.health ?? 0) * (a.treated ? 0.4 : 1), 0);
   const mend = Math.max(0, 1 - bleed / 0.5);
-  if (st.food > 35 && st.water > 35 && st.warmth > 35 && st.rest > 0 && mend > 0) st.health += 0.3 * f * mend * (act === 'sleep' ? 2 : 1);
-  if (st.food <= 0) st.health -= 0.45 * f * hurt;
-  if (st.water <= 0) st.health -= 0.8 * f * hurt;
-  if (st.warmth <= 0) st.health -= 0.7 * f * hurt;
-  if (st.rest <= 0) { st.health -= 0.15 * f * hurt; st.mind -= 0.25 * f; }
+  // it mends only while no need is wearing on it: best asleep, then sitting still, and barely on the move
+  const worn = WEAR_KEYS.some((k) => wear(k, st[k]) > 0);
+  if (!worn && mend > 0) st.health += MEND[act] * f * mend;
+  // a need running low wears the body down, gently at first and harder the closer it gets to empty
+  for (const k of WEAR_KEYS) st.health -= wear(k, st[k]) * f * hurt;
+  if (st.rest <= 0) st.mind -= 0.25 * f;
 
   // mind
   let dm = 0;
@@ -753,7 +774,10 @@ export function advance(s: GameState, minutes: number, act: Activity = 'idle'): 
     if (s.stats.health <= 0) {
       s.flags['dead'] = true;
       const st = s.stats;
-      const cause = st.warmth <= 0 ? 'cold' : st.water <= 0 ? 'thirst' : st.food <= 0 ? 'hunger' : s.ailments.length ? 'sickness' : 'exhaustion';
+      // whatever was wearing the body down hardest at the end
+      const names: Partial<Record<StatKey, string>> = { warmth: 'cold', water: 'thirst', food: 'hunger', rest: 'exhaustion' };
+      let cause = s.ailments.length ? 'sickness' : 'exhaustion', worst = 0;
+      for (const k of WEAR_KEYS) { const w = wear(k, st[k]); if (w > worst) { worst = w; cause = names[k]!; } }
       emit({ type: 'death', cause });
     }
   }

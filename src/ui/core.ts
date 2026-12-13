@@ -60,7 +60,7 @@ export function stir(chance = 0.4): void {
 export function act(fn: () => void): void {
   const s = G.s;
   if (!s || s.flags['dead'] || s.ended) return;
-  const t0 = s.t, day0 = s.lastDay, at0 = s.where.at;
+  const t0 = s.t, day0 = s.lastDay;
   beginAct();
   try {
     fn();
@@ -78,7 +78,7 @@ export function act(fn: () => void): void {
   else if (G.sheet === 'trade') G.sheet = null;
   if (s.where.at !== 'cabin' && (G.sheet === 'cabin' || G.sheet === 'map')) G.sheet = null;
   if (s.lastDay !== day0) { store.save(s, 'dawn'); toast(`day ${dayOf(s)}`); }
-  if (s.lastDay !== day0 || s.where.at !== at0 || s.t !== t0) store.save(s, 'auto');
+  store.save(s, 'auto');
   render();
 }
 
@@ -94,6 +94,12 @@ export function modal(...kids: Kid[]): HTMLElement {
 export const closeModal = (): void => { $('modal').classList.remove('open'); };
 const choice = (label: string, sub: string, fn: () => void): HTMLElement =>
   h('button', { onclick: fn }, label, sub ? h('small', null, sub) : null);
+
+// closing or reloading the page keeps where you are, even mid-conversation
+globalThis.addEventListener?.('pagehide', () => {
+  const s = G.s;
+  if (G.playing && s && !s.flags['dead'] && !s.ended) store.save(s, 'auto');
+});
 
 export const hooks = { audioOn: (): void => {}, audioOff: (): void => {}, started: (): void => {} };
 

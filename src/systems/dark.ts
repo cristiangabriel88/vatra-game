@@ -230,7 +230,8 @@ export function ringAnswers(s: GameState): void {
 export function streakDawn(s: GameState): void {
   if (s.vars['dark_carry_until'] !== undefined && dayOf(s) >= s.vars['dark_carry_until']) { delete s.vars['dark_carry']; delete s.vars['dark_carry_until']; }
   if (!s.flags['stoked']) return;
-  if (s.flags['dark_today'] || s.vars['dark_since'] !== undefined) { s.vars['flame_streak'] = 0; return; }
+  const cold = s.fire.heat <= 0 && s.fire.coals <= 0;
+  if (cold || s.flags['dark_today'] || s.vars['dark_since'] !== undefined) { s.vars['flame_streak'] = 0; return; }
   const n = (s.vars['flame_streak'] ?? 0) + 1;
   s.vars['flame_streak'] = n;
   if (n >= 3) s.stats.mind = clamp(s.stats.mind + 2);

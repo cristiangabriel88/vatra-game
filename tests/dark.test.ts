@@ -12,7 +12,7 @@ import { add } from '../src/systems/inv';
 import { npcOf } from '../src/systems/npc';
 import { beginReturn, walkOn } from '../src/systems/travel';
 import { wantedBeats } from '../src/systems/scenes';
-import { addAilment, advance } from '../src/systems/world';
+import { addAilment, advance, nudgeFire } from '../src/systems/world';
 
 const SIGN_TEXT = new Set(DARK_SIGNS.flat());
 const DARK_CONTENT_STAGES = [1, 2, 3, 4];
@@ -177,6 +177,25 @@ describe('the streak, the people at home, and death', () => {
     expect(s.vars['flame_streak']).toBe(3);
     expect(s.stats.mind).toBe(52);
     s.flags['dark_today'] = true;
+    streakDawn(s);
+    expect(s.vars['flame_streak']).toBe(0);
+  });
+
+  it('a fire drowned outright (rain down the chimney) starts the dark clock and ends the streak', () => {
+    const s = fresh(); at(s, 5, 14); fed(s);
+    s.fire.heat = 40; s.vars['flame_streak'] = 2;
+    nudgeFire(s, -100);
+    expect(s.fire.heat).toBe(0);
+    advance(s, 10);
+    expect(s.vars['dark_since']).toBeDefined();
+    expect(s.vars['flame_streak']).toBe(0);
+    streakDawn(s);
+    expect(s.vars['flame_streak']).toBe(0);
+  });
+
+  it('a morning with a stone-cold grate never counts toward the streak', () => {
+    const s = fresh(); at(s, 5, 6); fed(s);
+    s.fire.heat = 0; s.fire.coals = 0; s.fire.fuel = []; s.vars['flame_streak'] = 2;
     streakDawn(s);
     expect(s.vars['flame_streak']).toBe(0);
   });

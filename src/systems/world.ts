@@ -364,11 +364,15 @@ function tickFire(s: GameState, f: number): void {
   if (wasAlight && !alight && atCabin(s)) {
     feed(s, fi.fuel.length ? 'The flames die back. What is left in the grate has not caught; it only steams on the coals.' : 'The last of the wood settles into coals.', 'q');
   }
-  if (wasWarm && !alight && fi.coals <= 0 && fi.heat < 0.5) {
+  if (!alight && fi.coals <= 0 && fi.heat < 0.5) {
     fi.heat = 0;
     fi.banked = false;
-    s.flags['fire_died'] = true;
-    if (atCabin(s)) feed(s, 'The fire has gone out. The room is getting cold.', 'bad');
+    if (wasWarm) {
+      s.flags['fire_died'] = true;
+      if (atCabin(s)) feed(s, 'The fire has gone out. The room is getting cold.', 'bad');
+    }
+    // a fire drowned or stamped out between ticks was never warm at the start of one: it is just as dead,
+    // and the dark clock (and the end of the streak) must start all the same. onFireDied runs once per dark spell.
     onFireDied(s);
   }
 }

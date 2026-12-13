@@ -49,7 +49,10 @@ export function buildShell(root: HTMLElement): void {
       h('div', { id: 'feed', 'aria-live': 'polite', onclick: () => settle($('feed')) }),
     ),
     h('div', { id: 'side' }),
+    // on a phone the actions wait in a drawer this bar pulls up; on a wide screen it is never shown
+    h('button', { id: 'pull', onclick: () => setDrawer(!document.body.classList.contains('acts-open')) }),
   );
+  setDrawer(false);
   document.body.append(
     h('div', { id: 'sheet' }, h('header', null, h('h2'), h('button', { class: 'x', onclick: () => openSheet(null) }, 'close')), h('div', { class: 'body' })),
     h('div', { id: 'eat-pop' }),
@@ -62,9 +65,29 @@ export function buildShell(root: HTMLElement): void {
   onRender(renderStatus);
   onRender(renderSide);
   onRender(renderEatPop);
+  // a chosen action lets the drawer fall, so what follows can be read; picking a food to cook keeps it up, for its box of choices
+  const fall = (e: Event): void => {
+    if ((e.target as Element | null)?.closest?.('.act')) setTimeout(() => { if (!$('eat-pop').classList.contains('on')) setDrawer(false); }, 0);
+  };
+  $('side').addEventListener('click', fall);
+  $('eat-pop').addEventListener('click', fall);
   $('side').addEventListener('scroll', placeEatPop);
   window.addEventListener('resize', placeEatPop);
 }
+
+/** Opens or closes the actions drawer of the phone layout. Elsewhere the class does nothing. */
+function setDrawer(open: boolean): void {
+  document.body.classList.toggle('acts-open', open);
+  $('pull').textContent = open ? '▾  the story' : 'what to do  ▴';
+}
+
+// a tap anywhere outside the drawer (on the story, say) lets it fall
+document.addEventListener('click', (e) => {
+  if (!document.body.classList.contains('acts-open')) return;
+  if ((e.target as Element | null)?.closest?.('#side, #pull, #eat-pop, #sheet, #modal, #toast, #dev')) return;
+  setDrawer(false);
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('acts-open')) setDrawer(false); });
 
 export function openSheet(id: SheetId | null): void {
   const s = G.s;
@@ -522,5 +545,6 @@ function renderSide(): void {
     kids.push(...eatGroups(s, [hasFeature(s, 'thirst') && !!r?.tags?.includes('water') && { label: 'Drink from the stream', time: 5, fn: () => act(() => game.drinkStream(s)) }]));
   }
   side.replaceChildren(...(kids.filter(Boolean) as HTMLElement[]));
+  if (!side.childElementCount && document.body.classList.contains('acts-open')) setDrawer(false);
 }
 export { NPC };

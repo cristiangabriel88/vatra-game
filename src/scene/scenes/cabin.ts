@@ -227,7 +227,7 @@ export function paintCabin(s: Surf, g: Geo, m: CabinModel, notches: number): Pai
         fill(s, poly(win.x - u * 1.2, y + u * 0.3 * (i % 2), win.x + win.w + u * 1.2, y, win.x + win.w + u * 1.2, y + (win.h + u * 1.2) / 4 - u * 0.4, win.x - u * 1.2, y + (win.h + u * 1.2) / 4 - u * 0.4 + u * 0.3 * (i % 2)), { col: 'rgb(84,64,44)', mat: 'wood', sx: u * 40, sy: u * 6, lift: 0.88 });
       }
     } else if (m.parts.windows < 30) fill(s, poly(win.x, win.y + win.h * 0.56, win.x + win.w * 0.5, win.y + win.h * 0.5, win.x + win.w * 0.5, win.y + win.h * 0.78, win.x, win.y + win.h * 0.84), { col: 'rgb(80,62,44)', mat: 'wood', sx: u * 40, sy: u * 6, lift: 0.9 });
-    // sash bars, and a bead of pitch round every pane once they are sealed
+    // sash bars, and a bead of pine glue round every pane once they are sealed
     fill(s, rect(win.x + pw - u * 0.45, win.y, u * 0.9, win.h), { col: 'rgb(52,40,30)', lift: 0.8 });
     fill(s, rect(win.x, win.y + ph - u * 0.45, win.w, u * 0.9), { col: 'rgb(52,40,30)', lift: 0.8 });
     if (has('window_seal')) for (const [px, py] of [[win.x, win.y], [win.x + pw, win.y], [win.x, win.y + ph], [win.x + pw, win.y + ph]]) { s.c.strokeStyle = 'rgba(16,12,10,0.95)'; s.c.lineWidth = u * 0.5; s.c.strokeRect(px + u * 0.3, py + u * 0.3, pw - u * 0.6, ph - u * 0.6); s.r.strokeStyle = gray(0.7); s.r.lineWidth = u * 0.5; s.r.strokeRect(px + u * 0.3, py + u * 0.3, pw - u * 0.6, ph - u * 0.6); }

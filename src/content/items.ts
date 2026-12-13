@@ -32,7 +32,7 @@ export const ITEMS: ItemDef[] = [
   I('bark', 'Bark', 'natural', 0.2, 0, 'Slabs of fir bark. Roofing, tanning, fuel at a pinch.', { tags: ['bark'], fuel: { kw: 3, burn: 15, catch: 3, coal: 5, smoke: 1 } }),
   I('moss', 'Moss', 'natural', 0.1, 0, 'Springy and cold. Chinks gaps; dresses wounds if clean.', { tags: ['padding'] }),
   I('resin', 'Pine resin', 'natural', 0.1, 1, 'Amber beads scraped from a cut in the bark.', { tags: ['adhesive'] }),
-  I('pitch', 'Pitch', 'natural', 0.2, 3, 'Resin cooked black and tacky. Seals what it touches.', { tags: ['adhesive', 'waterproofing'] }),
+  I('pitch', 'Pine glue', 'natural', 0.2, 3, 'Resin cooked black and tacky. Seals what it touches.', { tags: ['adhesive', 'waterproofing'] }),
   I('stone', 'Stone', 'natural', 1.0, 0, 'A river cobble that fits the hand.', { tags: ['stone'] }),
   I('flint', 'Flint', 'natural', 0.2, 2, 'Grey and glassy. Struck against steel or a knife blade, it throws sparks.', { tags: ['stone'] }),
   I('clay', 'Clay', 'natural', 1.0, 0, 'Blue-grey clay from the stream bank, cold as meat.', {}),
@@ -136,7 +136,7 @@ export const ITEMS: ItemDef[] = [
   // ----------------------------------------------------------------- light
   I('candle', 'Candle', 'light', 0.1, 3, 'A proper wax candle, white and straight. It gives a small steady light.', { tags: ['light'], light: { power: 1 }, dur: true }),
   I('tallow_lamp', 'Animal fat lamp', 'light', 0.3, 5, 'A tin of fat with a rag wick. It smokes and gutters, but it gives light.', { tags: ['light'], light: { power: 1 }, dur: true, repair: 'fat' }),
-  I('torch', 'Pitch torch', 'light', 0.6, 3, 'Rag and pitch on a stick. Bright, brief, impossible to hide.', { tags: ['light', 'flame'], light: { power: 2 }, dur: true, weapon: 1 }),
+  I('torch', 'Resin torch', 'light', 0.6, 3, 'Rag and pine glue on a stick. Bright, brief, impossible to hide.', { tags: ['light', 'flame'], light: { power: 2 }, dur: true, weapon: 1 }),
   I('oil_lamp', 'Oil lamp', 'light', 0.6, 12, 'A glass-chimneyed lamp with a brass burner.', { tags: ['light'], light: { power: 2 }, dur: true, repair: 'lampfuel' }),
   I('storm_lamp', 'Storm lantern', 'light', 0.8, 18, 'A hurricane lantern. The flame stays lit in the wind.', { tags: ['light', 'stormproof'], light: { power: 3 }, dur: true, repair: 'lampfuel' }),
   I('carbide_lamp', 'Carbide lamp', 'light', 0.5, 20, 'A miner\'s lamp. Water drips on grey stone and makes a white, hard flame.', { tags: ['light', 'stormproof'], light: { power: 3 }, dur: true, repair: 'carbide' }),

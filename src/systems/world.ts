@@ -528,7 +528,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
 }
 
 // ---------------------------------------------------------------------- lights
-const BURN: Record<string, number> = { candle: 1.6, torch: 7, tallow_lamp: 0.5, oil_lamp: 0.25, storm_lamp: 0.2, carbide_lamp: 2, blue_lantern: 0.3 }; // per 10 minutes: a pitch torch lasts two or three hours, a lump of carbide three to five
+const BURN: Record<string, number> = { candle: 1.6, torch: 7, tallow_lamp: 0.5, oil_lamp: 0.25, storm_lamp: 0.2, carbide_lamp: 2, blue_lantern: 0.3 }; // per 10 minutes: a resin torch lasts two or three hours, a lump of carbide three to five
 /** Lamps left burning in the cabin use themselves up whether or not anyone is home to see them. */
 // ---------------------------------------------------------------------- traces
 /** Leave a trace in the cabin, or clear one. A trace left again is simply fresh again. */
@@ -704,7 +704,7 @@ function fabricHour(s: GameState): void {
     setMark(s, 'snow_bed');
     feed(s, 'Snow is blowing in through the empty window, across the floor and onto the foot of the bed.', 'bad');
   }
-  // glass set from shards with pitch splits in a hard frost; a double window keeps the cold off it
+  // glass set from shards with pine glue splits in a hard frost; a double window keeps the cold off it
   if (win === 'glazed' && outsideTemp(s) < -6 && !hasUp(s, 'double_window') && chance(s, 0.03)) {
     p.windows = clamp(p.windows - 8);
     setMark(s, 'pane_crack');

@@ -10,7 +10,7 @@ export type Risk = 'safe' | 'uncertain' | 'risky' | 'desperate';
 export type Beat = 'comfort' | 'curiosity' | 'unease' | 'suspense' | 'danger' | 'relief' | 'discovery';
 export type Op = '>=' | '<=' | '==' | '>' | '<' | '!=';
 export type Part = 'roof' | 'walls' | 'door' | 'windows' | 'chimney';
-/** What fills the window frame: nothing, rags stuffed in, boards nailed over, glass set from shards with pitch, or a whole pane. */
+/** What fills the window frame: nothing, rags stuffed in, boards nailed over, glass set from shards with pine glue, or a whole pane. */
 export type WindowState = 'open' | 'rags' | 'boarded' | 'glazed' | 'pane';
 /** Where rain comes through a bad roof, and what it spoils there. */
 export type LeakSpot = 'bed' | 'shelves' | 'hearth' | 'door';

@@ -276,7 +276,7 @@ export const encounters: Encounter[] = [
     text: 'A drop lands on the back of your hand. Then another. Somewhere above the bed the roof is letting the rain through, one drop at a time.',
     onEnter: [{ t: 'unlock', k: 'cabin' }, { t: 'unlock', k: 'build' }, dmg('roof', -4)],
     choices: [
-      { label: 'Put the cup under it', needs: [has('cup')], hint: 'You have nothing to catch it in.', text: 'Tick. Tick. Tick. A cup will not hold much, and when it runs over the bed gets wet. The roof needs boards and nails. Bark and pitch, or a tarp, would only patch it.', fx: [leak('bed', 'cup')] },
+      { label: 'Put the cup under it', needs: [has('cup')], hint: 'You have nothing to catch it in.', text: 'Tick. Tick. Tick. A cup will not hold much, and when it runs over the bed gets wet. The roof needs boards and nails. Bark and pine glue, or a tarp, would only patch it.', fx: [leak('bed', 'cup')] },
       { label: 'Move the bed', text: 'You drag the frame a hand\'s width. The drip lands on the floorboards instead and starts a dark wet patch there. Next time it may come through somewhere else.', fx: [mark('puddle')] },
     ],
   },

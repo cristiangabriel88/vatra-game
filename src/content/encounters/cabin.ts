@@ -663,7 +663,7 @@ export const encounters: Encounter[] = [
     text: 'A sound like a knuckle cracking. One pane has split corner to corner, and a thread of cold comes through the line, straight as a ruled margin.',
     onEnter: [dmg('windows', -8), snd('crack'), mark('pane_crack')],
     choices: [
-      { label: 'Seal the crack with resin', needs: [any(has('resin'), has('pitch'))], hint: 'Resin or pitch would hold it.', time: 20,
+      { label: 'Seal the crack with resin', needs: [any(has('resin'), has('pitch'))], hint: 'Resin or pine glue would hold it.', time: 20,
         text: 'You warm it on a knife and run it down the line. It sets amber. When the light comes through it, it glows.',
         fx: [takeTag('adhesive'), dmg('windows', 8), unmark('pane_crack'), mark('pane_resin'), st('mind', 2)] },
       { label: 'Paste paper over it', needs: [has('newspaper')], hint: 'A sheet of newspaper would do.', time: 10,

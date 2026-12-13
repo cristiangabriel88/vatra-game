@@ -34,7 +34,7 @@ export const RECIPES: Recipe[] = [
 
   // ------------------------------------------------------- at the fire
   R('mouse_trap', 'Make a mouse trap', 'hands', 'craft', [i('board'), t('wire')], [['mouse_trap', 1]], 30, { tools: ['blade'], desc: 'A board, a bent wire and a spring arm. Kept in the stores, it catches a mouse most nights.' }),
-  R('pitch', 'Cook pitch', 'fire', 'craft', [i('resin', 2)], [['pitch', 1]], 30, { tools: ['tin'] }),
+  R('pitch', 'Cook pine glue', 'fire', 'craft', [i('resin', 2)], [['pitch', 1]], 30, { tools: ['tin'] }),
   R('clay_pot', 'Fire a clay pot', 'fire', 'craft', [i('clay', 2)], [['clay_pot', 1]], 120, { desc: 'Coil it, dry it on the fireplace stone, bury it in the coals.' }),
   R('ember_pot', 'Pack an ember pot', 'fire', 'craft', [i('clay_pot'), i('ash', 2)], [['ember_pot', 1]], 15, { secret: true, desc: 'Ash below, live coals between, ash above. It will keep a day.' }),
   R('charcoal', 'Burn charcoal', 'fire', 'craft', [t('log', 2)], [['charcoal', 2]], 180, { desc: 'Smothered in the coals, two logs come out as a little charcoal: less heat than the wood, but it burns clean and long.' }),
@@ -145,7 +145,7 @@ export interface PartRepair { label: string; in: Ing[]; tools?: string[]; gain: 
 export const PART_REPAIRS: Record<string, { name: string; opts: PartRepair[] }> = {
   roof: { name: 'Roof', opts: [
     { label: 'Nail down new boards', in: [i('board'), i('nails', 4)], tools: ['hammer'], gain: 25, time: 60, q: 'proper' },
-    { label: 'Lay bark roof tiles with pitch', in: [i('bark', 4), i('pitch')], gain: 15, time: 60, q: 'patch' },
+    { label: 'Lay bark roof tiles with pine glue', in: [i('bark', 4), i('pitch')], gain: 15, time: 60, q: 'patch' },
     { label: 'Tie a tarpaulin over the worst of it', in: [i('tarp'), t('cordage', 2)], gain: 30, time: 45, q: 'patch' },
   ] },
   walls: { name: 'Walls', opts: [
@@ -160,7 +160,7 @@ export const PART_REPAIRS: Record<string, { name: string; opts: PartRepair[] }> 
   ] },
   windows: { name: 'Window', opts: [
     { label: 'Set a whole pane of glass in the frame', in: [i('window_pane'), i('pitch')], gain: 40, time: 45, q: 'proper', window: 'pane', min: 85 },
-    { label: 'Piece glass together in the frame with pitch', in: [i('glass_shard', 3), i('pitch')], gain: 25, time: 60, q: 'proper', window: 'glazed', min: 62 },
+    { label: 'Piece glass together in the frame with pine glue', in: [i('glass_shard', 3), i('pitch')], gain: 25, time: 60, q: 'proper', window: 'glazed', min: 62 },
     { label: 'Nail boards over the window', in: [i('board', 2), i('nails', 4)], tools: ['hammer'], gain: 30, time: 30, q: 'patch', window: 'boarded', min: 45 },
     { label: 'Stuff cloth into the frame', in: [t('fabric'), i('nails', 2)], gain: 12, time: 20, q: 'patch', window: 'rags' },
   ] },

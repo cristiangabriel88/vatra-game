@@ -260,17 +260,14 @@ function fireWords(s: GameState, loc: string): string {
   return d <= 1 ? 'wood for less than a day' : `wood for about ${['', 'one', 'two', 'three', 'four', 'five'][d] ?? d} days`;
 }
 
-/** The strip under the map: the nine fires in order, and how many are burning again. */
+/** The strip under the map: the nine fires in order. */
 function ringStrip(s: GameState): HTMLElement {
-  const relit = HEARTHS.filter((r) => r.loc && s.flags[r.flag]).length;
-  const own = s.fire.heat >= 13;
   return h('div', { class: 'ring' },
     h('div', { class: 'fires' }, ...HEARTHS.map((r) => {
       const st = hearthState(s, r);
       const where = r.loc ? (st === 'unseen' ? 'not yet found' : LOCATION[r.loc].name) : 'the cabin, your own fire';
       return h('span', { class: `fire ${st}`, title: `${r.n}: ${where}${st === 'lit' ? `, burning${r.loc ? `, ${fireWords(s, r.loc)}` : ''}` : st === 'cold' ? ', cold' : ''}` }, h('i'), r.n);
-    })),
-    h('p', { class: 'note' }, `${relit ? `Relit: ${relit} of the eight cold hearths.` : 'None of the eight cold hearths is lit yet.'} ${own ? 'Your own fire is burning.' : 'Your own fire is out.'}`));
+    })));
 }
 
 /** Under a hearth-house's name: how its fire stands, once you have been there and know what the hearths are. */

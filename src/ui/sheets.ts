@@ -70,7 +70,7 @@ function fitMap(body: HTMLElement): void {
   }, 0);
   const free = body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - rest - 4;
   const wide = body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  svg.style.height = `${Math.max(200, Math.min(free, wide / (MW / 100), 640))}px`;
+  svg.style.height = `${Math.max(200, Math.min(free, wide / 1.25, 640))}px`;
 }
 
 // ----------------------------------------------------------------------- pack
@@ -254,8 +254,6 @@ let mapSel: string | null = null;
 // the detail pane last shown under the map, and for which place, so a new pick can fade over it
 let paneKey = '';
 let paneLast: HTMLElement | null = null;
-// the map's drawn ground runs a little past the inked 125 x 100 on either side, so it sits wider at the same height
-const MX = 9, MW = 125 + 2 * MX;
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag: string, attrs: Record<string, string | number>, text = ''): SVGElement => {
   const el = document.createElementNS(NS, tag);
@@ -306,18 +304,18 @@ function hearthLine(s: GameState, loc: string): HTMLElement | null {
 
 function map(s: GameState): (HTMLElement | null)[] {
   const known = knownLocations(s);
-  const svg = sv('svg', { id: 'map', viewBox: `${-MX} 0 ${MW} 100` });
+  const svg = sv('svg', { id: 'map', viewBox: '0 0 125 100' });
   let r = s.seed >>> 0;
   const rnd = (): number => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296);
   // contour scribbles and tree ticks
-  svg.append(sv('rect', { x: -MX, y: 0, width: MW, height: 100, fill: '#15130f' }));
-  for (let i = 0; i < 18; i++) {
-    const cx = rnd() * MW - MX, cy = rnd() * 100, rr = 6 + rnd() * 16;
+  svg.append(sv('rect', { x: 0, y: 0, width: 125, height: 100, fill: '#15130f' }));
+  for (let i = 0; i < 16; i++) {
+    const cx = rnd() * 125, cy = rnd() * 100, rr = 6 + rnd() * 16;
     let d = '';
     for (let a = 0; a <= 12; a++) { const t = (a / 12) * Math.PI * 2; const q = rr * (0.8 + rnd() * 0.35); d += `${a ? 'L' : 'M'}${(cx + Math.cos(t) * q).toFixed(1)} ${(cy + Math.sin(t) * q * 0.7).toFixed(1)}`; }
     svg.append(sv('path', { d: d + 'Z', fill: 'none', stroke: '#3a3324', 'stroke-width': 0.2 }));
   }
-  for (let i = 0; i < 300; i++) { const x = rnd() * MW - MX, y = rnd() * 100; svg.append(sv('path', { d: `M${x} ${y}l.7 -1.8l.7 1.8`, fill: 'none', stroke: '#4a4530', 'stroke-width': 0.22 })); }
+  for (let i = 0; i < 260; i++) { const x = rnd() * 125, y = rnd() * 100; svg.append(sv('path', { d: `M${x} ${y}l.7 -1.8l.7 1.8`, fill: 'none', stroke: '#4a4530', 'stroke-width': 0.22 })); }
   const hx = HOME.x * 1.25, hy = HOME.y;
   for (const l of known) {
     const p = pos(s, l.id);
@@ -332,13 +330,13 @@ function map(s: GameState): (HTMLElement | null)[] {
   // fog
   const defs = sv('defs', {});
   const mask = sv('mask', { id: 'fog' });
-  mask.append(sv('rect', { x: -MX, y: 0, width: MW, height: 100, fill: '#fff' }));
+  mask.append(sv('rect', { x: 0, y: 0, width: 125, height: 100, fill: '#fff' }));
   const blur = sv('filter', { id: 'soft', x: '-50%', y: '-50%', width: '200%', height: '200%' }); blur.append(sv('feGaussianBlur', { stdDeviation: 5 })); defs.append(blur);
   const holes = sv('g', { filter: 'url(#soft)' });
   holes.append(sv('circle', { cx: hx, cy: hy, r: 11, fill: '#000' }));
   for (const l of known) { const p = pos(s, l.id); holes.append(sv('circle', { cx: p.x, cy: p.y, r: s.visited[l.id] ? 12 : 7, fill: '#000' })); }
   mask.append(holes); defs.append(mask); svg.append(defs);
-  svg.append(sv('rect', { x: -MX, y: 0, width: MW, height: 100, fill: '#0c0b09', opacity: 0.93, mask: 'url(#fog)' }));
+  svg.append(sv('rect', { x: 0, y: 0, width: 125, height: 100, fill: '#0c0b09', opacity: 0.93, mask: 'url(#fog)' }));
   // marks
   const home = sv('g', {});
   home.append(sv('path', { d: `M${hx - 1.6} ${hy + 1.2}v-2l1.6 -1.4l1.6 1.4v2z`, fill: '#d9903d' }), sv('text', { x: hx + 2.6, y: hy + 1 }, 'the cabin'));

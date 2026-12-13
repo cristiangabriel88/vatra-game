@@ -156,7 +156,7 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 .bar { height: 2px; background: var(--line); position: relative; margin: 4px 0 8px; }
 .bar b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--green); }
 .bar.low b { background: var(--rust); }
-#map { width: 100%; aspect-ratio: 1.43; display: block; background: #15130f; border: 1px solid var(--line); }
+#map { width: 100%; aspect-ratio: 1.25; display: block; background: #15130f; border: 1px solid var(--line); }
 #sheet.map { width: min(860px, 100vw); }
 #sheet.map .body { padding-bottom: 20px; }
 #sheet.map #map { width: auto; max-width: 100%; height: clamp(220px, calc(100vh - 400px), 640px); margin: 0 auto; }

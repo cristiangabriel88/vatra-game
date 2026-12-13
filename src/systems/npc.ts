@@ -10,6 +10,7 @@ import type { GameState, Job, NpcState, Stack } from '../engine/types';
 import { hasUp } from './cabin';
 import { keeperOf, keptBy, startKeeping, stopKeeping } from './hearths';
 import { add, countTag, feedGained, remove } from './inv';
+import { PATCH_CAP } from './parts';
 import { mendMarks } from './world';
 
 export function npcOf(s: GameState, id: string): NpcState {
@@ -164,9 +165,12 @@ function doJob(s: GameState, id: string, n: NpcState, got: [string, number][]): 
     case 'water': give(s.fire.heat > 25 ? 'clean_water' : 'dirty_water', k(3, 5)); break;
     case 'cook': s.stats.mind = clamp(s.stats.mind + 2 * best); break;
     case 'mend': {
+      // with no materials they can keep a patch together, not make it sound: rags stay rags until you put glass in
       const parts = s.cabin.parts;
-      const worst = (Object.keys(parts) as (keyof typeof parts)[]).sort((a, b) => parts[a] - parts[b])[0];
-      parts[worst] = clamp(parts[worst] + 5 * best);
+      const cap = (p: keyof typeof parts): number => (s.cabin.fix?.[p] === 'patch' ? PATCH_CAP : 100);
+      const worst = (Object.keys(parts) as (keyof typeof parts)[]).filter((p) => parts[p] < cap(p)).sort((a, b) => parts[a] - parts[b])[0];
+      if (!worst) return null;
+      parts[worst] = Math.min(cap(worst), clamp(parts[worst] + 5 * best));
       mendMarks(s, worst);
       break;
     }
@@ -202,7 +206,8 @@ export function npcDawn(s: GameState): void {
       n.hungry = 0;
       bondAdd(s, id, s.fire.heat >= 13 ? 0.6 : 0.2);
     }
-    const did = doJob(s, id, n, brought);
+    // in a house that lets the weather in, nobody works for it for long
+    const did = (s.vars['shelter_days'] ?? 0) >= 3 ? null : doJob(s, id, n, brought);
     if (did) lines.push(`${shortOf(s, id)} ${did}.`);
     // leaving
     const def = NPC[id];
@@ -212,6 +217,7 @@ export function npcDawn(s: GameState): void {
       feed(s, def?.leaveText ?? `${shortOf(s, id)} has gone. The bed is made and their things are not there.`, 'bad');
     }
   }
+  if ((s.vars['shelter_days'] ?? 0) === 3 && s.where.at === 'cabin') lines.push('Nobody has done their work today. Nobody says why. They are looking at the roof.');
   if (s.where.at === 'cabin' && lines.length) feed(s, lines.join(' '), 'q');
   if (s.where.at === 'cabin') feedGained(s, brought);
 }
@@ -231,8 +237,10 @@ export function giftValue(s: GameState, id: string, itemId: string): number {
 }
 
 // ---- barter
+/** Word gets round that you keep a good house: people deal more fairly with someone who is plainly staying. */
+const standing = (s: GameState): number => { const r = s.vars['home_rank'] ?? 0; return r >= 3 ? 0.1 : r >= 2 ? 0.05 : 0; };
 export function buyPrice(s: GameState, id: string, itemId: string): number {
-  const m = NPC[id]?.trader?.markup ?? 1.3;
+  const m = (NPC[id]?.trader?.markup ?? 1.3) * (1 - standing(s));
   return Math.max(1, Math.round((ITEM[itemId]?.v ?? 1) * m));
 }
 export function sellPrice(s: GameState, id: string, itemId: string): number {
@@ -240,7 +248,7 @@ export function sellPrice(s: GameState, id: string, itemId: string): number {
   if (!it || it.unique) return 0;
   const wants = NPC[id]?.trader?.wants ?? [];
   const liked = wants.includes(itemId) || (it.tags ?? []).some((t) => wants.includes(t));
-  return Math.max(0, Math.round(it.v * (liked ? 1.25 : 0.7)));
+  return Math.max(0, Math.round(it.v * (liked ? 1.25 : 0.7) * (1 + standing(s))));
 }
 /** A trader's stock is kept in vars so it depletes and slowly refills. */
 export function stockOf(s: GameState, id: string): [string, number][] {

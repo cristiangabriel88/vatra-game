@@ -67,6 +67,8 @@ export const ITEMS: ItemDef[] = [
   I('rubber_tube', 'Rubber tubing', 'salvage', 0.2, 2, 'Rotted at one end.', { tags: ['tube'] }),
   I('leather_scrap', 'Leather scraps', 'salvage', 0.2, 2, 'Cut from a boot upper and a harness strap.', { tags: ['leather'] }),
   I('glass_shard', 'Glass shards', 'salvage', 0.1, 0, 'Window glass, old enough to ripple.', { tags: ['glass'] }),
+  I('tar_paper', 'Roll of tar paper', 'salvage', 2.5, 6, 'Black roofing felt, stiff with tar and cracked at the outer turns. The inside of the roll is still good.', { tags: ['waterproofing'] }),
+  I('rusted_gutter', 'Old gutter', 'salvage', 3.0, 3, 'Two lengths of tin gutter with their brackets, rusted through in a few places. Most of it would still carry water.', { tags: ['metal'] }),
   I('window_pane', 'Pane of glass', 'salvage', 1.5, 9, 'A whole pane of old window glass, wrapped in sacking. Not a crack in it.', { tags: ['glass'] }),
   I('glass_jar', 'Glass jar', 'salvage', 0.3, 2, 'A preserving jar with its wire clasp.', { tags: ['container', 'glass', 'jar', 'vessel'] }),
   I('bottle', 'Empty bottle', 'salvage', 0.3, 1, 'Green glass, no label.', { tags: ['container', 'glass', 'vessel'] }),

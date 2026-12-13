@@ -3,16 +3,16 @@ import { AILMENT } from '../content/ailments';
 import { MARKS } from '../content/marks';
 import { isPluralName, ITEM, plural } from '../content/items';
 import { emit } from '../engine/bus';
-import { unlockFeature } from '../engine/fx';
+import { addJournal, unlockFeature } from '../engine/fx';
 import { isDark, residentsOf } from '../engine/cond';
 import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, pickW, rint, rnd, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from '../engine/state';
 import type { Feature, GameState, ItemDef, Part, Season, StatKey, Weather } from '../engine/types';
-import { bonus, comfort, hasUp } from './cabin';
-import { bedWet, boarded, dailyWear, glass, leakHour, roomLit, settleWindow, stormMul, tightness } from './parts';
+import { bonus, comfort, hasUp, HOME_RANKS, homeRank, type HomeRank } from './cabin';
+import { bedWet, boarded, dailyWear, glass, hasGutter, leakHour, roomLit, settleWindow, stormMul, tightness } from './parts';
 import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
 import { darkHourly, darkStage, DARK_DRAIN, onFireDied, residentsTend, streakDawn, tickDark } from './dark';
 import { hearthDawn } from './hearths';
-import { npcDawn } from './npc';
+import { npcDawn, setNpc, shortOf } from './npc';
 
 /** `heavy` is hard labour outdoors: felling and hauling wood. */
 export type Activity = 'idle' | 'work' | 'heavy' | 'sleep' | 'travel';
@@ -453,6 +453,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     if (hasUp(s, 'straw_tick')) q += 0.15;
     q += st.warmth > 40 ? 0.1 : -0.25;
     if (atCabin(s) && bedWet(s)) q -= 0.25; // a wet bed: you wake and turn and wake
+    if (atCabin(s)) q += RANK_SLEEP[homeRank(s)]; // a sound house sleeps better than a shelter
     // a dark house gives bad dreams: half the good of the sleep
     if (atCabin(s) && darkStage(s) >= 1) q *= darkStage(s) >= 3 ? 0.35 : 0.5;
     st.rest += 2 * f * q * (s.vars['rest_rate'] ?? 100) / 100;
@@ -474,7 +475,7 @@ function tickBody(s: GameState, f: number, act: Activity): void {
   let dm = 0;
   const n = residentsOf(s).length;
   if (atCabin(s)) {
-    if (s.fire.heat >= 13) dm += 0.1 + Math.min(0.24, comfort(s) * 0.006);
+    if (s.fire.heat >= 13) dm += 0.1 + Math.min(0.24, comfort(s) * 0.006) + RANK_MIND[homeRank(s)];
     else if (isDark(s)) dm -= 0.3;
     // the longer the ninth fire stays dark, the more the house wears on you, by day as well
     dm -= DARK_DRAIN[darkStage(s)];
@@ -721,6 +722,46 @@ function fabricHour(s: GameState): void {
   }
 }
 
+// ------------------------------------------------------------- the house as a whole
+const RANK_SLEEP: Record<HomeRank, number> = { shelter: -0.05, hut: 0, cabin: 0.05, home: 0.1 };
+/** Per ten minutes by a lit fire: a real home steadies you, a shelter wears on you. */
+const RANK_MIND: Record<HomeRank, number> = { shelter: -0.02, hut: 0, cabin: 0.01, home: 0.025 };
+const RANK_UP: Record<HomeRank, string> = {
+  shelter: '',
+  hut: 'You look round the room in the morning light. It keeps most of the weather out now. It is not much, but it is more than a shelter.',
+  cabin: 'The roof is sound, the window has glass in it, the walls hold the heat. Someone could live here through a winter.',
+  home: 'Every part of the house has been through your hands. You catch yourself thinking of it as home.',
+};
+const RANK_DOWN: Record<HomeRank, string> = {
+  shelter: 'The house is letting the weather in from every side. It is a shelter now, and barely that.',
+  hut: 'The house is slipping. What you mended is working loose again.',
+  cabin: 'Something has gone out of the house. It needs work again before it is a home.',
+  home: '',
+};
+/** Each dawn: say so when the house has got better or worse; and the people who live here notice a shelter. */
+function houseDawn(s: GameState): void {
+  const r = homeRank(s), i = HOME_RANKS.indexOf(r);
+  const was = s.vars['home_rank'] ?? 0;
+  s.vars['home_rank'] = i;
+  if (i > was) {
+    if (atCabin(s)) feed(s, RANK_UP[r], 'good');
+    if (!s.flags[`rank_${r}`]) { s.flags[`rank_${r}`] = true; s.stats.mind = clamp(s.stats.mind + 5); addJournal(s, `house_${r}`); }
+  } else if (i < was && atCabin(s)) feed(s, RANK_DOWN[r], 'bad');
+  // people put up with a shelter for a few days, then stop working for it, then go
+  const res = residentsOf(s);
+  if (r !== 'shelter' || !res.length) { s.vars['shelter_days'] = 0; return; }
+  const d = (s.vars['shelter_days'] = (s.vars['shelter_days'] ?? 0) + 1);
+  const who = res[rint(s, 0, res.length - 1)];
+  if (d <= 2) { if (atCabin(s)) feed(s, `${shortOf(s, who)} wakes stiff with cold and looks up at the roof without a word. The house is wearing on everyone.`, 'q'); }
+  else if (d >= 6) {
+    const leaver = [...res].sort((a, b) => s.npcs[a].bond - s.npcs[b].bond)[0];
+    setNpc(s, leaver, 'leave');
+    s.vars['shelter_days'] = 3;
+    feed(s, `${shortOf(s, leaver)} has gone. "I cannot winter in a place that lets the weather in," they said at the door. The bed is stripped.`, 'bad');
+  }
+}
+export const residentsIdle = (s: GameState): boolean => (s.vars['shelter_days'] ?? 0) >= 3;
+
 // ------------------------------------------------------------------------ dawn
 const DAMP: [string, string][] = [['damp_branches', 'branches'], ['damp_log', 'birch_log'], ['damp_pine_log', 'pine_log']];
 const WETTABLE: [string, string][] = [['branches', 'damp_branches'], ['birch_log', 'damp_log'], ['pine_log', 'damp_pine_log']];
@@ -802,7 +843,7 @@ function dawn(s: GameState): void {
   }
   // rain barrels and snow: without gutters a barrel catches only what runs off above it; with them, the whole roof
   const barrels = bonus(s, 'water');
-  const gutter = hasUp(s, 'gutter');
+  const gutter = hasGutter(s);
   if (barrels > 0 && (rain >= 2 || (s.vars['snow_hours'] ?? 0) >= 3)) {
     const n = Math.round((barrels + Math.floor(rain / 3)) * (gutter ? 1.6 : 0.6));
     add(s, rain >= 2 ? 'rain_water' : 'dirty_water', Math.min(gutter ? 10 : 4, Math.max(1, n)), { quiet: true, to: 'stash' });
@@ -848,6 +889,7 @@ function dawn(s: GameState): void {
   if (hasFeature(s, 'well') && !hasUp(s, 'well_cover') && (seasonOf(s) === 'winter' || (seasonOf(s) === 'firstsnow' && outsideTemp(s) < -4)) && chance(s, 0.4)) s.flags['well_frozen_today'] = true;
   delete s.flags['bell_rung_dusk'];
   hearthDawn(s);
+  houseDawn(s);
   npcDawn(s);
   emit({ type: 'dawn' });
 }

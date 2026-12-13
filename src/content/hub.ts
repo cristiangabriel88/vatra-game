@@ -1,7 +1,7 @@
 // The cabin's own story choices: the opening, and the things the house reveals over time.
 // Systemic actions (fire, food, sleep, gathering, crafting) live in game.ts; these are the authored ones.
 import {
-  any, confirm, cue, day, discover, feature, fire, flag, forecast, give, has, hasTag, inc, learn, note, phase, set, snd, st, stat, tense,
+  any, bright, confirm, cue, day, discover, feature, fire, flag, forecast, give, has, hasTag, inc, learn, note, phase, set, snd, st, stat, tense,
   unlock, unset, unsure, up, v, win, wx, noflag, season,
 } from '../engine/dsl';
 import type { Scene } from '../engine/types';
@@ -74,6 +74,36 @@ export const HUB: Scene = {
       label: 'Lift the tarp in the lean-to', once: true, if: [feature('outside'), day('>=', 2), phase('dawn', 'morning', 'afternoon')], time: 20,
       text: 'You untie the tarp and fold it. Under it: a workbench, sound under the dust. A hammer, a jar of bent nails, and three boards put by for some job that was never started.',
       fx: [set('found_workbench'), give('tarp'), give('hammer'), give('nails', 10), give('board', 3), unlock('cabin'), unlock('build')],
+    },
+    // ------------------------------------------------- looking harder: what a light, a hammer or a hard hour turns up
+    {
+      label: 'Search the dark back of the woodshed with a light', once: true, if: [feature('outside'), day('>=', 3)], time: 30,
+      needs: [bright(1)], hint: 'The back of the woodshed is pitch dark at any hour. You need a light you can carry.',
+      text: 'Behind the stacked frames, wrapped in sacking and leaned against the back wall: a whole pane of window glass, and a second one broken in three. Whoever lived here meant to glaze the window again.',
+      fx: [give('window_pane'), give('glass_shard', 3), st('mind', 3)],
+    },
+    {
+      label: 'Pull apart the old cold frame behind the woodshed', once: true, if: [feature('outside'), day('>=', 3), phase('dawn', 'morning', 'afternoon')], time: 40,
+      needs: [hasTag('hammer')], hint: 'The nails are rusted in. You need a hammer to draw them.',
+      text: 'A rotten cold frame lies in the nettles. You claw it apart board by board. Two boards are still sound, the nails come out straight enough to use again, and one hinge still turns. The glass is in pieces in the grass.',
+      fx: [give('board', 2), give('nails', 6), give('hinge'), give('glass_shard', 3), st('warmth', -4)],
+    },
+    {
+      label: 'Shift the whole woodpile', once: true, if: [feature('outside'), day('>=', 4), phase('dawn', 'morning', 'afternoon')], time: 60,
+      text: 'An hour of hauling. Under the bottom layer of logs: a roll of tar paper and two lengths of old gutter, flattened under the weight. And a mouse nest of chewed sacking, still warm. It is not far from the woodpile to your stores.',
+      fx: [give('tar_paper'), give('rusted_gutter'), st('rest', -8), st('warmth', -4)],
+    },
+    {
+      label: 'Search the far eaves of the attic with a light', once: true, if: [flag('attic_open')], time: 30,
+      needs: [bright(1)], hint: 'The far end of the attic, where the roof comes down to the floor, is too dark to search without a light.',
+      text: 'On your knees under the low end of the roof, with the light held close. Behind a beam: a roll of grey felt, a buckled square of roofing tin, and a jar of roofing nails, sorted by size.',
+      fx: [give('felt', 2), give('sheet_metal'), give('nails', 8)],
+    },
+    {
+      label: 'Look along the cellar walls with a light', once: true, if: [flag('basement_open')], time: 30,
+      needs: [bright(1)], hint: 'The corners of the cellar are black. You need a light you can carry.',
+      text: 'Along the foot of the stone wall, under old sacking: bricks stacked in rows, a sack of lime gone hard at the corners, and a crock of clay. Someone built the chimney with care and kept enough to mend it.',
+      fx: [give('brick', 4), give('lime'), give('clay', 2)],
     },
     {
       label: 'Follow the path', once: true, if: [feature('outside'), hasTag('vessel'), day('>=', 2), phase('dawn', 'morning', 'afternoon')], time: 25,

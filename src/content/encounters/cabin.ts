@@ -6,6 +6,9 @@ import {
   take, takeTag, tense, time, unset, unmark, mark, part, up, v, wearTool, woke, worn, wx, sparky } from '../../engine/dsl';
 
 export const journal: JournalEntry[] = [
+  { id: 'house_hut', tab: 'fact', title: 'Better than a shelter', text: 'The roof keeps most of the rain off now. It is not much of a house yet, but it is a roof and four walls that are mine to mend.' },
+  { id: 'house_cabin', tab: 'fact', title: 'A cabin', text: 'Sound roof, glass in the window, walls that hold the heat. Someone could live here through a winter. I could.' },
+  { id: 'house_home', tab: 'fact', title: 'A home', text: 'Every part of this house has been through my hands. It keeps the weather out and the heat in. I have stopped thinking of it as someone else\'s.' },
   { id: 'cabin_helper', tab: 'question', title: 'Who works at night', text: 'Something in this house sharpens, splits kindling and mends while I sleep, and takes bread for it. I have heard it at the table in the dark, drawing a blade along a wet stone.' },
   { id: 'cabin_neighbour', tab: 'person', title: 'The neighbour at the windowsill', text: 'Someone I never see leaves food on the windowsill. I leave salt. Neither of us has spoken, and I think that is the arrangement.' },
   { id: 'cabin_moths', tab: 'fact', title: 'Ember-moths', text: 'Grey moths with coal-red spots gather on the glass when the fire is sinking. Feed the fire and they go.' },

@@ -2,7 +2,8 @@ import { ITEM } from '../content/items';
 import { MARKS } from '../content/marks';
 import { NPC } from '../content/index';
 import { UPGRADE } from '../content/upgrades';
-import type { GameState, Ing, Upgrade } from '../engine/types';
+import type { GameState, Ing, Part, Upgrade } from '../engine/types';
+import { partState, type PartState } from './parts';
 import { count, countSpendable, countTag, remove, removeTag } from './inv';
 
 type BonusKey = keyof NonNullable<Upgrade['bonus']>;
@@ -32,6 +33,35 @@ export function comfort(s: GameState): number {
   const shelf = hasUp(s, 'memorial_shelf');
   for (const id of s.cabin.placed) c += (ITEM[id]?.comfort ?? 1) * (shelf && mourned(s, id) ? 2 : 1);
   return c - gloom(s);
+}
+
+// ------------------------------------------------------------ how good a home it is
+export type HomeRank = 'shelter' | 'hut' | 'cabin' | 'home';
+export const HOME_RANKS: HomeRank[] = ['shelter', 'hut', 'cabin', 'home'];
+/** The score where each rank begins. */
+const RANK_AT: Record<HomeRank, number> = { shelter: -99, hut: 10, cabin: 16, home: 22 };
+const PART_PTS: Record<PartState, number> = { failing: 0, poor: 1, worn: 2, sound: 3, tight: 4 };
+const WINDOW_PTS: Record<string, number> = { open: -2, rags: -1, boarded: 0, glazed: 1, pane: 2 };
+
+/** How good a home the cabin is: each part's state (less for a patch), the window, the drips, improvements, comfort. */
+export function homeScore(s: GameState): number {
+  let x = 0;
+  for (const p of ['roof', 'walls', 'door', 'windows', 'chimney'] as Part[]) x += Math.max(0, PART_PTS[partState(s, p)] - (s.cabin.fix?.[p] === 'patch' ? 1 : 0));
+  x += WINDOW_PTS[s.cabin.window ?? 'glazed'] ?? 0;
+  x -= (s.cabin.leaks ?? []).length;
+  x += s.cabin.upgrades.filter((id) => UPGRADE[id]?.area === 'house').length;
+  x += Math.min(4, Math.floor(Math.max(0, comfort(s)) / 6));
+  return x;
+}
+export function homeRank(s: GameState): HomeRank {
+  const x = homeScore(s);
+  return [...HOME_RANKS].reverse().find((r) => x >= RANK_AT[r])!;
+}
+export const rankAtLeast = (s: GameState, r: HomeRank): boolean => HOME_RANKS.indexOf(homeRank(s)) >= HOME_RANKS.indexOf(r);
+/** Points still wanted for the next rank, or 0 at the top. */
+export function toNextRank(s: GameState): number {
+  const i = HOME_RANKS.indexOf(homeRank(s));
+  return i >= HOME_RANKS.length - 1 ? 0 : RANK_AT[HOME_RANKS[i + 1]] - homeScore(s);
 }
 
 /** Beds for people who live here: two to begin with, one more with the second bunk, two more with the sleeping loft. */

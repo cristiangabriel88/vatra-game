@@ -9,8 +9,8 @@ import * as store from '../engine/save';
 import { dayOf, feed } from '../engine/state';
 import type { GameState, Ing, ItemDef, Job, Part, Recipe, Slot, Stack, WindowState } from '../engine/types';
 import * as game from '../game';
-import { canPay, comfort, defence, displaySlots, hasTools, hasUp, ingHave, ingName } from '../systems/cabin';
-import { stateOf } from '../systems/parts';
+import { canPay, comfort, defence, displaySlots, hasTools, HOME_RANKS, homeRank, type HomeRank, ingHave, ingName } from '../systems/cabin';
+import { hasGutter, stateOf } from '../systems/parts';
 import { hearthDays, keeperOf, keptBy } from '../systems/hearths';
 import * as inv from '../systems/inv';
 import { isGuest } from '../engine/cond';
@@ -165,7 +165,7 @@ function partNote(s: GameState, p: Part): string {
     const n = s.cabin.leaks.length;
     const now = n ? `Leaking in ${n === 1 ? 'one place' : `${n} places`} now. ` : '';
     return now + (v < 20 ? 'Rain comes through in three places at once, even in a drizzle.' : v < 40 ? 'Rain comes through, over the bed first. Wet bedding sleeps cold.' : v < 60 ? 'It holds in rain, but not in a downpour or a storm.' : 'It keeps the rain out.')
-      + (hasUp(s, 'gutter') ? '' : ' With no gutters, heavy rain runs down the walls.');
+      + (hasGutter(s) ? '' : ' With no gutters, heavy rain runs down the walls.');
   }
   if (p === 'windows') return w === 'open' ? 'Wind and snow come straight in, and so can anything else.' : w === 'rags' ? 'Rags let the cold through and keep most of the light out.'
     : w === 'boarded' ? 'Warm, but dark by day: you cannot read the sky, close work goes slowly without a lamp, and a lamp in the window is not seen.'
@@ -183,7 +183,15 @@ function cabin(s: GameState): (HTMLElement | null)[] {
   const marks = (s.cabin.marks ?? []).length;
   out.push(h('p', { class: 'note' }, `The room is ${cf < 4 ? 'bare' : cf < 10 ? 'plain' : cf < 18 ? 'homely' : cf < 28 ? 'comfortable' : 'a home'}${marks ? ', though it needs cleaning up' : ''}. A warm, comfortable room steadies your mind faster.`));
   out.push(h('p', { class: 'note' }, `Against what is outside it is ${df < 3 ? 'open' : df < 7 ? 'latched' : df < 12 ? 'secured' : 'well defended'}${safer > 0 ? `: what comes in the night is ${safer}% less likely to do harm` : ''}. Barring the door, the ash line and a lit lamp count only on the night you do them.`));
-  out.push(sec('fabric of the house'));
+  const rank = homeRank(s), next = HOME_RANKS[HOME_RANKS.indexOf(rank) + 1];
+  const RANK_SAY: Record<HomeRank, string> = {
+    shelter: 'It is a shelter, no more: you sleep badly, the house wears on you, and anyone living here will not put up with it for long.',
+    hut: 'It is a hut: it keeps most of the weather out.',
+    cabin: 'It is a cabin: you sleep better here, the house steadies you, and traders deal a little more fairly with someone plainly staying.',
+    home: 'It is a home: the best sleep, the steadiest mind, and the fairest dealing from traders.',
+  };
+  out.push(h('p', { class: 'note' }, `${RANK_SAY[rank]}${next ? ` Mend and improve it a little more and it will be a ${next}.` : ''}`));
+  out.push(sec('fabric of the house', rank));
   for (const p of PARTS) {
     const v = s.cabin.parts[p];
     const bar = h('b'); bar.style.width = `${v}%`;

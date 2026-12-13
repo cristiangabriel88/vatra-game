@@ -14,6 +14,8 @@ export const partState = (s: GameState, p: Part): PartState => stateOf(s.cabin.p
 export const PATCH_CAP = 59;
 
 const hasUp = (s: GameState, id: string): boolean => s.cabin.upgrades.includes(id);
+/** Gutters under the eaves, new or the old ones mended. */
+export const hasGutter = (s: GameState): boolean => hasUp(s, 'gutter') || hasUp(s, 'old_gutter');
 
 // ------------------------------------------------------------------ wear
 /** What each part loses every day on its own. */

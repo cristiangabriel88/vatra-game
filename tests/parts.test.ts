@@ -6,10 +6,12 @@ import { DAY, newGame } from '../src/engine/state';
 import type { GameState } from '../src/engine/types';
 import * as game from '../src/game';
 import { PART_REPAIRS } from '../src/content/recipes';
-import { defence, fabricDefence } from '../src/systems/cabin';
+import { defence, fabricDefence, homeRank } from '../src/systems/cabin';
+import { buyPrice, sellPrice, setNpc } from '../src/systems/npc';
+import { choicesOf, choose } from '../src/systems/scenes';
 import { add, count } from '../src/systems/inv';
-import { bedWet, leakHour, PATCH_CAP, tightness, workSlow } from '../src/systems/parts';
-import { bedWarmth, fireCeiling, roomTemp } from '../src/systems/world';
+import { bedWet, hasGutter, leakHour, PATCH_CAP, tightness, workSlow } from '../src/systems/parts';
+import { advance, bedWarmth, fireCeiling, residentsIdle, roomTemp } from '../src/systems/world';
 
 const fresh = (seed = 7): GameState => { const s = newGame(seed, 'forgiving'); game.begin(s); s.flags['stoked'] = true; return s; };
 const at = (s: GameState, d: number, h: number): void => { s.t = (d - 1) * DAY + Math.round(h * 60); s.lastDay = d; };
@@ -231,5 +233,86 @@ describe('older saves', () => {
     expect(m.cabin.fix.roof).toBe('proper');
     expect(m.cabin.window).toBe('glazed');
     expect(m.cabin.leaks).toEqual([]);
+  });
+});
+
+/** Days passing with the body kept going, so only the house changes. */
+const liveDays = (s: GameState, n: number): void => {
+  for (let h = 0; h < n * 6; h++) {
+    for (const k of ['food', 'water', 'warmth', 'rest', 'health', 'mind'] as const) s.stats[k] = 90;
+    add(s, 'potato', 1, { quiet: true, to: 'stash' });
+    s.scene = null;
+    advance(s, 4 * 60);
+  }
+};
+
+describe('how good a home it is', () => {
+  it('a new game is a shelter; a proper roof makes it a hut, glass and a sound roof a cabin', () => {
+    const s = fresh();
+    expect(homeRank(s)).toBe('shelter');
+    s.cabin.parts.roof = 59; s.cabin.fix.roof = 'proper';
+    expect(homeRank(s)).toBe('hut');
+    s.cabin.parts.roof = 84; s.cabin.window = 'glazed'; s.cabin.parts.windows = 62; s.cabin.fix.windows = 'proper';
+    expect(homeRank(s)).toBe('cabin');
+  });
+
+  it('a better house is told at dawn, once, with a lift and a journal entry', () => {
+    const s = fresh();
+    s.cabin.parts.roof = 84; s.cabin.fix.roof = 'proper'; s.cabin.window = 'glazed'; s.cabin.parts.windows = 62; s.cabin.fix.windows = 'proper';
+    at(s, 3, 5.5); s.weather = 'clear'; s.weatherUntil = s.t + 900;
+    game.wait(s, 60);
+    expect(s.flags['rank_cabin']).toBe(true);
+    expect(s.journal.some((j) => j.id === 'house_cabin')).toBe(true);
+  });
+
+  it('a sound house sleeps better than a shelter', () => {
+    const a = fresh(), b = fresh();
+    for (const s of [a, b]) { at(s, 3, 13); s.weather = 'clear'; s.weatherUntil = s.t + 900; s.stats.rest = 20; s.stats.warmth = 70; s.fire.heat = 40; }
+    for (const p of ['roof', 'walls', 'door', 'windows', 'chimney'] as const) { b.cabin.parts[p] = 90; b.cabin.fix[p] = 'proper'; }
+    b.cabin.window = 'pane';
+    expect(homeRank(b)).toBe('home');
+    advance(a, 60, 'sleep'); advance(b, 60, 'sleep');
+    expect(b.stats.rest).toBeGreaterThan(a.stats.rest);
+  });
+
+  it('people living in a shelter complain, then stop working, then one of them goes', () => {
+    const s = fresh();
+    setNpc(s, 'lia', 'join');
+    s.npcs['lia'].job = 'watch'; // a mender would hold the patches together and lift the house out of shelter
+    expect(s.npcs['lia'].status).toBe('home');
+    at(s, 3, 12); s.weather = 'clear'; s.weatherUntil = s.t + 9 * DAY;
+    liveDays(s, 3);
+    expect(residentsIdle(s)).toBe(true);
+    liveDays(s, 3);
+    expect(s.npcs['lia'].status).not.toBe('home');
+  });
+
+  it('traders deal more fairly with someone who keeps a home', () => {
+    const s = fresh();
+    const was = buyPrice(s, 'vasile', 'lamp_oil');
+    s.vars['home_rank'] = 3;
+    expect(buyPrice(s, 'vasile', 'lamp_oil')).toBeLessThanOrEqual(was);
+    expect(sellPrice(s, 'vasile', 'board')).toBeGreaterThanOrEqual((s.vars['home_rank'] = 0, sellPrice(s, 'vasile', 'board')));
+  });
+});
+
+describe('looking harder', () => {
+  it('the back of the woodshed needs a light, and hides a whole pane of glass', () => {
+    const s = fresh();
+    s.features.push('outside');
+    at(s, 3, 11);
+    const label = 'Search the dark back of the woodshed with a light';
+    const row = (): { ok: boolean } | undefined => choicesOf(s, 'hub').find((x) => x.c.label === label);
+    expect(row()?.ok).toBe(false);
+    add(s, 'candle', 1, { quiet: true });
+    expect(row()?.ok).toBe(true);
+    choose(s, 'hub', choicesOf(s, 'hub').find((x) => x.c.label === label)!.i);
+    expect(count(s, 'window_pane')).toBe(1);
+  });
+
+  it('the old gutter from under the woodpile works as gutters do', () => {
+    const s = fresh();
+    s.cabin.upgrades.push('rain_barrel', 'old_gutter');
+    expect(hasGutter(s)).toBe(true);
   });
 });

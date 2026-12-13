@@ -176,9 +176,16 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 .ring .fire.cold { color: var(--dim); }
 .ring .fire.unseen i { border-style: dotted; }
 .ring .note { text-align: center; margin: 4px 0 0; }
-#sheet.map .body { padding-top: 10px; font-size: 0.92em; }
+#sheet.map .body { padding-top: 10px; padding-bottom: 12px; font-size: 0.92em; }
 #sheet.map .ring { margin: 6px 0 0; }
-#sheet.map .detail { margin-top: 8px; padding-top: 8px; }
+.mapinfo { display: grid; height: 18em; margin-top: 8px; border-top: 1px solid var(--line); overflow-y: auto; overflow-x: hidden; }
+.mapinfo .pane { grid-area: 1 / 1; padding-top: 8px; min-width: 0; }
+.mapinfo .pane.in { animation: paneIn .38s ease-out both; }
+.mapinfo .pane.out { animation: paneOut .3s ease-in both; pointer-events: none; }
+@keyframes paneIn { from { opacity: 0; transform: translateY(4px); } }
+@keyframes paneOut { to { opacity: 0; transform: translateY(-3px); } }
+.mapinfo .hint { text-align: center; padding-top: 2em; }
+#sheet.map .detail { margin-top: 0; padding-top: 0; border-top: 0; }
 #sheet.map .detail p { margin: 0 0 4px; line-height: 1.35; }
 #sheet.map .recipe { padding: 4px 0; }
 #sheet.map .note { line-height: 1.35; }
@@ -236,7 +243,8 @@ label.opt { display: flex; justify-content: space-between; align-items: center; 
 #dev button, #dev select { font: inherit; color: #cfc; background: #121; border: 1px solid #353; margin: 2px; padding: 1px 5px; }
 #dev pre { white-space: pre-wrap; margin: 4px 0; color: #8a8; }
 
-.reduce #feed p, .reduce #feed .w, .reduce #modal, .reduce #modal .box, .reduce #sheet { animation: none; transition: none; }
+.reduce #feed p, .reduce #feed .w, .reduce #modal, .reduce #modal .box, .reduce #sheet, .reduce .mapinfo .pane { animation: none; transition: none; }
+.reduce .mapinfo .pane.out { display: none; }
 
 @media (max-width: 820px) {
   html { font-size: 17px; }

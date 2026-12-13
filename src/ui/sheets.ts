@@ -251,6 +251,9 @@ function cabin(s: GameState): (HTMLElement | null)[] {
 
 // ------------------------------------------------------------------------ map
 let mapSel: string | null = null;
+// the detail pane last shown under the map, and for which place, so a new pick can fade over it
+let paneKey = '';
+let paneLast: HTMLElement | null = null;
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag: string, attrs: Record<string, string | number>, text = ''): SVGElement => {
   const el = document.createElementNS(NS, tag);
@@ -368,7 +371,10 @@ function map(s: GameState): (HTMLElement | null)[] {
   }
   const out: (HTMLElement | null)[] = [svg as unknown as HTMLElement];
   if (ring) out.push(ringStrip(s));
-  if (!known.length) out.push(h('p', { class: 'note' }, 'The forester inked very little. The rest you will have to walk.'));
+  // under the map, a box of fixed height: what you picked out fades in over what was there before, so nothing above it moves
+  const pane: HTMLElement[] = [];
+  if (!known.length) pane.push(h('p', { class: 'note' }, 'The forester inked very little. The rest you will have to walk.'));
+  else if (!mapSel) pane.push(h('p', { class: 'note hint' }, 'Pick out a place on the map to see the ways there.'));
   const l = mapSel ? LOCATION[mapSel] : null;
   if (l && known.includes(l)) {
     const home2 = s.where.at === 'cabin' && !s.scene;
@@ -378,7 +384,7 @@ function map(s: GameState): (HTMLElement | null)[] {
     const canGo = home2 || away;
     const why = here === l.id ? 'You are here.' : here ? 'Only between events.' : 'Only from your own door.';
     const routes = here && here !== l.id ? routesOf(s, l).slice(0, 1) : routesOf(s, l);
-    out.push(h('div', { class: 'detail' }, h('h3', null, l.name), s.visited[l.id] ? h('p', null, l.blurb) : null,
+    pane.push(h('div', { class: 'detail' }, h('h3', null, l.name), s.visited[l.id] ? h('p', null, l.blurb) : null,
       h('div', { class: 'meta' }, s.visited[l.id] ? `you have been here ${s.visited[l.id] === 1 ? 'once' : `${s.visited[l.id]} times`}` : 'you have not been here'),
       hearthLine(s, l.id),
       ...routes.map((rt) => h('div', { class: 'recipe' },
@@ -389,11 +395,18 @@ function map(s: GameState): (HTMLElement | null)[] {
         h('div', { class: 'need' }, here && here !== l.id ? 'Off the paths, straight through the trees by the map and the light.' : rt.desc)))));
     const w = inv.packWeight(s), cap = inv.capacity(s);
     const light = inv.carriedLight(s);
-    out.push(h('p', { class: 'note', style: 'margin-top:12px' }, `You would carry ${kg(w)} of ${kg(cap)}. ${light ? `Your light: ${ITEM[light.id].name.toLowerCase()}.` : 'You carry no light.'} ${s.fire.heat >= 13 ? (s.fire.banked ? 'The fire is covered with ash and burning low.' : 'The fire is burning; cover it with ash if you will be gone long.') : 'The fireplace is cold.'}`));
+    pane.push(h('p', { class: 'note', style: 'margin-top:12px' }, `You would carry ${kg(w)} of ${kg(cap)}. ${light ? `Your light: ${ITEM[light.id].name.toLowerCase()}.` : 'You carry no light.'} ${s.fire.heat >= 13 ? (s.fire.banked ? 'The fire is covered with ash and burning low.' : 'The fire is burning; cover it with ash if you will be gone long.') : 'The fireplace is cold.'}`));
     const res = Object.keys(s.npcs).filter((id) => s.npcs[id].status === 'home');
-    if (res.length && home2) out.push(h('div', { class: 'btns' }, b(s.companion ? `Go without ${shortOf(s, s.companion)}` : 'Going alone', () => act(() => game.askAlong(s, null)), !!s.companion),
+    if (res.length && home2) pane.push(h('div', { class: 'btns' }, b(s.companion ? `Go without ${shortOf(s, s.companion)}` : 'Going alone', () => act(() => game.askAlong(s, null)), !!s.companion),
       ...res.filter((id) => id !== s.companion).map((id) => b(`Ask ${shortOf(s, id)} along`, () => act(() => game.askAlong(s, id))))));
   }
+  const key = mapSel ?? '';
+  const now = h('div', { class: `pane${key !== paneKey && paneLast ? ' in' : ''}` }, ...pane);
+  const info = h('div', { class: 'mapinfo' });
+  if (key !== paneKey && paneLast) { paneLast.className = 'pane out'; info.append(paneLast); }
+  info.append(now);
+  paneKey = key; paneLast = now;
+  out.push(info);
   return out;
 }
 

@@ -398,7 +398,7 @@ function journal(s: GameState): (HTMLElement | null)[] {
           let ok = false;
           act(() => { ok = game.linkEntries(s, a, c); });
           const doubt = game.unsureEntry(s, a) || game.unsureEntry(s, c);
-          linkNote = ok ? 'They join. Something follows from it.' : done ? 'You have already put these together.' : doubt ? "You wrote one of these when your head was bad. Go over it in the forester's journal before you trust it." : 'Nothing joins them. Not yet, or not ever.';
+          linkNote = ok ? 'They join. Something follows from it.' : done ? 'You have already put these together.' : doubt ? "You wrote one of these when your head was bad. Check it at the house before you trust it." : 'Nothing joins them. Not yet, or not ever.';
           picks = []; render();
         }, picks.length === 2),
         b('Put them down', () => { picks = []; linkNote = ''; render(); }))));

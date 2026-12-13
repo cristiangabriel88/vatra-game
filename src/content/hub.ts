@@ -183,13 +183,9 @@ export const HUB: Scene = {
 
     // -------------------------------------------------------------- small acts
     {
-      id: 'write', label: 'Write in the forester\'s journal', daily: true, if: [has('forester_journal')], time: 15,
-      text: [
-        { if: [unsure()], t: 'You go back over the pages you wrote when your head was bad. Some of it you cross out. The rest you write out again, clearly, so that you can trust it.' },
-        { if: [day('>=', 9), v('writes', '>=', 2), noflag('know_handwriting')], t: 'You write down the weather, the wood you burned and what you heard in the night. Halfway down the page you stop. You cross your sevens the way the last pages of this journal do.' },
-        { t: 'You write down the weather, the wood you burned and what you heard in the night. Putting it in order helps.' },
-      ],
-      fx: [confirm(), inc('writes'), st('mind', 4)],
+      id: 'write', label: 'Check what you are unsure of', daily: true, if: [unsure()], time: 15,
+      text: 'You go back over the notes you made when your head was bad. Some of it you cross out. The rest you go through slowly until you can trust it.',
+      fx: [confirm(), st('mind', 4)],
     },
     {
       label: 'Learn the fire-carrying from the journal', once: true, if: [has('forester_journal'), day('>=', 7), noflag('know_ember')], time: 20,

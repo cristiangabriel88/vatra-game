@@ -40,7 +40,7 @@ export type HomeRank = 'shelter' | 'hut' | 'cabin' | 'home';
 export const HOME_RANKS: HomeRank[] = ['shelter', 'hut', 'cabin', 'home'];
 /** The score where each rank begins. */
 const RANK_AT: Record<HomeRank, number> = { shelter: -99, hut: 10, cabin: 16, home: 22 };
-const PART_PTS: Record<PartState, number> = { failing: 0, poor: 1, worn: 2, sound: 3, tight: 4 };
+const PART_PTS: Record<PartState, number> = { failing: 0, poor: 1, worn: 2, solid: 3, tight: 4 };
 const WINDOW_PTS: Record<string, number> = { open: -2, rags: -1, boarded: 0, glazed: 1, pane: 2 };
 
 /** How good a home the cabin is: each part's state (less for a patch), the window, the drips, improvements, comfort. */

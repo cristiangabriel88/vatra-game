@@ -66,12 +66,14 @@ export const HUB: Scene = {
 
     // ------------------------------------------------------------- early days
     {
-      label: 'Search the woodshed properly', once: true, if: [feature('outside'), day('>=', 2), phase('dawn', 'morning', 'afternoon')], time: 30,
+      label: 'Search the woodshed properly', once: true, if: [feature('outside'), day('>=', 2)], time: 30,
+      needs: [phase('dawn', 'morning', 'afternoon')], hint: 'Too dark in the woodshed. Wait for daylight.',
       text: 'Behind the pile, hanging on two nails: a hatchet with its handle worn dark by use, and a whetstone hollowed out by years of sharpening. A coil of cord. Whoever lived here kept their tools sharp.',
       fx: [give('hatchet'), give('whetstone'), give('cord', 2)],
     },
     {
-      label: 'Lift the tarp in the lean-to', once: true, if: [feature('outside'), day('>=', 2), phase('dawn', 'morning', 'afternoon')], time: 20,
+      label: 'Lift the tarp in the lean-to', once: true, if: [feature('outside'), day('>=', 2)], time: 20,
+      needs: [phase('dawn', 'morning', 'afternoon')], hint: 'Wait for daylight.',
       text: 'You untie the tarp and fold it. Under it: a workbench, sound under the dust. A hammer, a jar of bent nails, and three boards put by for some job that was never started.',
       fx: [set('found_workbench'), give('tarp'), give('hammer'), give('nails', 10), give('board', 3), unlock('cabin'), unlock('build')],
     },
@@ -83,13 +85,14 @@ export const HUB: Scene = {
       fx: [give('window_pane'), give('glass_shard', 3), st('mind', 3)],
     },
     {
-      label: 'Pull apart the old cold frame behind the woodshed', once: true, if: [feature('outside'), day('>=', 3), phase('dawn', 'morning', 'afternoon')], time: 40,
-      needs: [hasTag('hammer')], hint: 'The nails are rusted in. You need a hammer to draw them.',
+      label: 'Pull apart the old cold frame behind the woodshed', once: true, if: [feature('outside'), day('>=', 3)], time: 40,
+      needs: [hasTag('hammer'), phase('dawn', 'morning', 'afternoon')], hint: 'The nails are rusted in: it wants a hammer to draw them, and daylight to work by.',
       text: 'A rotten cold frame lies in the nettles. You claw it apart board by board. Two boards are still sound, the nails come out straight enough to use again, and one hinge still turns. The glass is in pieces in the grass.',
       fx: [give('board', 2), give('nails', 6), give('hinge'), give('glass_shard', 3), st('warmth', -4)],
     },
     {
-      label: 'Shift the whole woodpile', once: true, if: [feature('outside'), day('>=', 4), phase('dawn', 'morning', 'afternoon')], time: 60,
+      label: 'Shift the whole woodpile', once: true, if: [feature('outside'), day('>=', 4)], time: 60,
+      needs: [phase('dawn', 'morning', 'afternoon')], hint: 'Wait for daylight.',
       text: 'An hour of hauling. Under the bottom layer of logs: a roll of tar paper and two lengths of old gutter, flattened under the weight. And a mouse nest of chewed sacking, still warm. It is not far from the woodpile to your stores.',
       fx: [give('tar_paper'), give('rusted_gutter'), set('mouse_nest'), st('rest', -8), st('warmth', -4)],
     },
@@ -111,7 +114,8 @@ export const HUB: Scene = {
       fx: [give('brick', 4), give('lime'), give('clay', 2)],
     },
     {
-      label: 'Follow the path', once: true, if: [feature('outside'), hasTag('vessel'), day('>=', 2), phase('dawn', 'morning', 'afternoon')], time: 25,
+      label: 'Follow the path', once: true, if: [feature('outside'), day('>=', 2)], time: 25,
+      needs: [hasTag('vessel'), phase('dawn', 'morning', 'afternoon')], hint: 'It wants daylight, and something to carry water in.',
       text: 'Forty paces through the firs, a stream runs over brown stones. The water is so cold it makes your teeth ache. You fill what you carry. On the far bank there are hoof prints in the mud where deer came down to drink.',
       fx: [give('dirty_water', 2), set('found_stream'), unlock('thirst')],
     },
@@ -143,7 +147,8 @@ export const HUB: Scene = {
 
     // -------------------------------------------------------- the doorframe
     {
-      id: 'notch', label: 'Cut a notch for the day', at: 'door', daily: true, if: [hasTag('blade'), feature('time'), any(flag('saw_marks'), v('notches', '>=', 1))], time: 2,
+      id: 'notch', label: 'Cut a notch for the day', at: 'door', daily: true, if: [feature('time'), any(flag('saw_marks'), v('notches', '>=', 1))], time: 2,
+      needs: [hasTag('blade')], hint: 'You have nothing to cut with.',
       text: [
         { if: [flag('deathmark')], t: `You cut today's notch beside the others. The deep one is there in the row. You don't remember cutting it, and you try not to look at it.` },
         { if: [v('notches', '==', 0)], t: `You cut your first notch beside the three old ones. Your knife slips into the same angle without trying. You don't know why you would have cut those three.` },
@@ -216,7 +221,8 @@ export const HUB: Scene = {
 
     // -------------------------------------------------------------- rest
     {
-      id: 'sit', label: 'Sit by the fire and do nothing', at: 'fire', daily: true, if: [fire('>=', 30), phase('evening', 'night')], time: 30,
+      id: 'sit', label: 'Sit by the fire and do nothing', at: 'fire', daily: true, if: [phase('evening', 'night')], time: 30,
+      needs: [fire('>=', 30)], hint: 'The fire is too low to sit by.',
       text: [
         { if: [stat('mind', '<', 35)], t: 'You watch the flames for half an hour and think about nothing. Your head is quieter afterwards.' },
         { if: [wx('rain', 'downpour', 'storm')], t: 'Rain on the roof and the fire in the grate. You sit between them for half an hour and do nothing at all.' },

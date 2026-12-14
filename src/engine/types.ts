@@ -304,8 +304,11 @@ export interface Recipe {
   time: number;
   /** Must be learned (via the `learn` effect or a manual) before it appears. */
   secret?: boolean;
-  /** Only listed when true. */
+  /** Only listed when true: for what is learned or found, never for what comes and goes. */
   if?: Cond[];
+  /** Listed but greyed unless all are true (snow lying, say); `hint` says what is missing. */
+  needs?: Cond[];
+  hint?: string;
   desc?: string;
 }
 
@@ -319,7 +322,11 @@ export interface Upgrade {
   cost: Ing[];
   tools?: string[];
   time: number;
+  /** Only listed when true: for what is learned or found, never for what comes and goes. */
   if?: Cond[];
+  /** Listed but greyed unless all are true (a part in good enough shape, say); `hint` says what is missing. */
+  needs?: Cond[];
+  hint?: string;
   bonus?: { insul?: number; defence?: number; comfort?: number; storage?: number; dry?: number; water?: number; foodKeep?: number };
   fx?: Effect[];
   /** An improvement to a part of the cabin: how fast it wears from now on (×) and how much a storm takes from it (×). */

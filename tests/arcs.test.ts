@@ -48,12 +48,14 @@ describe('the doorframe notches', () => {
     expect(lastText(s)).toContain('three notches you don');
   });
 
-  it('without a blade there is no notch to cut', () => {
+  it('without a blade the notch stays offered but cannot be cut', () => {
     const s = fresh();
     at(s, 3, 10);
     s.flags['saw_marks'] = true;
     removeTag(s, 'blade', 99);
-    expect(labels(s, 'hub')).not.toContain('Cut a notch for the day');
+    const c = choicesOf(s, 'hub').find((x) => x.c.label === 'Cut a notch for the day');
+    expect(c?.ok).toBe(false);
+    expect(c?.c.hint).toContain('nothing to cut with');
   });
 });
 

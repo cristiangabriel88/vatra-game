@@ -15,7 +15,7 @@ import { pestWord } from '../systems/pests';
 import { hearthDays, keeperOf, keptBy } from '../systems/hearths';
 import { canWet, fireHere, warmKept, wetLabel } from '../systems/wet';
 import * as inv from '../systems/inv';
-import { isGuest } from '../engine/cond';
+import { isGuest, testAll } from '../engine/cond';
 import { beginTalk, buyPrice, isHere, nameOf, npcOf, sellPrice, shortOf, stockOf } from '../systems/npc';
 import { defenceFactor, talkId } from '../systems/scenes';
 import { HOME, crossRouteMinutes, depart, knownLocations, routeMinutes, routesOf } from '../systems/travel';
@@ -158,7 +158,7 @@ function pack(s: GameState): (HTMLElement | null)[] {
 let kind = 'ready';
 const KINDS: [string, string][] = [['ready', 'can make now'], ['all', 'everything'], ['cook', 'cooking'], ['craft', 'by hand'], ['carpentry', 'woodwork'], ['sew', 'sewing'], ['repair', 'repairs'], ['preserve', 'preserving'], ['dismantle', 'taking apart']];
 const stationNote = (s: GameState, r: Recipe): string =>
-  game.stationOk(s, r) ? '' : r.station === 'fire' ? (s.where.at === 'cabin' ? 'needs a proper fire' : 'needs your fireplace') : r.station === 'bench' ? 'needs the workbench' : 'needs a smokehouse';
+  !testAll(s, r.needs) ? (r.hint ?? 'not now').replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase()) : game.stationOk(s, r) ? '' : r.station === 'fire' ? (s.where.at === 'cabin' ? 'needs a proper fire' : 'needs your fireplace') : r.station === 'bench' ? 'needs the workbench' : 'needs a smokehouse';
 
 function make(s: GameState): (HTMLElement | null)[] {
   const all = game.recipesKnown(s);
@@ -215,7 +215,7 @@ function cabin(s: GameState): (HTMLElement | null)[] {
   };
   out.push(h('p', { class: 'note' }, `${RANK_SAY[rank]}${next ? ` Mend and improve it a little more and it will be a ${next}.` : ''}`));
   const px = s.cabin.pests ?? 0;
-  if (px >= 15) out.push(h('p', { class: 'note' }, `Mice: ${pestWord(s)}. They come in through gaps in the walls, under a loose door and up through the old floor, and they eat the stores${px >= 30 ? ' and keep you awake' : ''}. Sound walls, a new floor, traps or a cat keep them down.`));
+  if (px >= 15) out.push(h('p', { class: 'note' }, `Mice: ${pestWord(s)}. They come in through gaps in the walls, under a loose door and up through the old floor, and they eat the stores${px >= 30 ? ' and keep you awake' : ''}. Solid walls, a new floor, traps or a cat keep them down.`));
   out.push(sec('fabric of the house', rank));
   for (const p of PARTS) {
     const v = s.cabin.parts[p];
@@ -226,9 +226,10 @@ function cabin(s: GameState): (HTMLElement | null)[] {
       h('div', null, PART_REPAIRS[p]?.name ?? p, h('span', { class: 'n', style: 'color:var(--dim)' }, `  ${word}`), h('div', { class: `bar ${v < 40 ? 'low' : ''}` }, bar)),
       h('div', null),
       h('div', { class: 'need', style: 'grid-column:1/-1' }, partNote(s, p)),
-      ...opts.map((o, i) => [o, i] as const).filter(([, i]) => game.repairUseful(s, p, i)).map(([o, i]) => h('div', { class: 'need', style: 'grid-column:1/-1;display:flex;justify-content:space-between;gap:12px' },
-        h('span', null, o.label, o.q === 'patch' ? h('span', { style: 'color:var(--faint)' }, ' (a patch)') : null, ': ', cost(s, o.in, o.tools)),
-        h('span', { class: 'btns', style: 'margin:0' }, b('Do it', () => act(() => { stir(0.6); game.repairPart(s, p, i); }), canPay(s, o.in) && hasTools(s, o.tools)))))));
+      // every repair stays listed: one that would do nothing now is greyed with the reason, so none comes and goes as the part wears
+      ...opts.map((o, i) => { const why = game.repairBlock(s, p, i); return h('div', { class: 'need', style: `grid-column:1/-1;display:flex;justify-content:space-between;gap:12px${why ? ';opacity:.55' : ''}` },
+        h('span', null, o.label, o.q === 'patch' ? h('span', { style: 'color:var(--faint)' }, ' (a patch)') : null, ': ', why ? h('span', { style: 'color:var(--faint)' }, why) : cost(s, o.in, o.tools)),
+        h('span', { class: 'btns', style: 'margin:0' }, b('Do it', () => act(() => { stir(0.6); game.repairPart(s, p, i); }), !why && canPay(s, o.in) && hasTools(s, o.tools)))); })));
   }
   const open = game.upgradesOpen(s);
   if (open.length) {
@@ -239,7 +240,7 @@ function cabin(s: GameState): (HTMLElement | null)[] {
       out.push(h('div', { class: `recipe ${game.canBuild(s, u) ? '' : 'no'}` },
         h('div', null, u.name, h('span', { class: 'n', style: 'color:var(--dim);font-size:.85em' }, `  ${u.time >= 60 ? `${Math.round(u.time / 6) / 10} h` : `${u.time} min`}`)),
         h('div', { class: 'btns' }, b('Build', () => act(() => { stir(0.6); game.build(s, u.id); }), game.canBuild(s, u))),
-        h('div', { class: 'need' }, u.desc, h('br'), cost(s, u.cost, u.tools))));
+        h('div', { class: 'need' }, u.desc, h('br'), cost(s, u.cost, u.tools), testAll(s, u.needs) ? null : h('span', { class: 'miss' }, ` · ${u.hint ?? 'Not yet.'}`))));
     }
   }
   if (s.cabin.upgrades.length) { out.push(sec('done')); out.push(h('p', { class: 'note' }, s.cabin.upgrades.map((id) => UPGRADE[id]?.name ?? id).join(' · '))); }

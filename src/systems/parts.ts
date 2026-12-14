@@ -1,16 +1,16 @@
 // The fabric of the house, part by part: what a leaking roof, a broken window, a loose door or gappy walls cost you,
-// and what mending them properly gives back. Patches (rags, tarp, bark) hold a part together but cannot make it sound.
+// and what mending them properly gives back. Patches (rags, tarp, bark) hold a part together but cannot make it solid.
 import { ITEM } from '../content/items';
 import { UPGRADE } from '../content/upgrades';
 import { atCabin, chance, clamp, dayOf, feed, phaseOf, rint } from '../engine/state';
 import type { GameState, Leak, LeakSpot, Part, Weather, WindowState } from '../engine/types';
 import { add, count } from './inv';
 
-export type PartState = 'failing' | 'poor' | 'worn' | 'sound' | 'tight';
-export const stateOf = (v: number): PartState => (v < 20 ? 'failing' : v < 40 ? 'poor' : v < 60 ? 'worn' : v < 80 ? 'sound' : 'tight');
+export type PartState = 'failing' | 'poor' | 'worn' | 'solid' | 'tight';
+export const stateOf = (v: number): PartState => (v < 20 ? 'failing' : v < 40 ? 'poor' : v < 60 ? 'worn' : v < 80 ? 'solid' : 'tight');
 export const partState = (s: GameState, p: Part): PartState => stateOf(s.cabin.parts[p]);
 
-/** The most a patch can bring a part to: worn, never sound. */
+/** The most a patch can bring a part to: worn, never solid. */
 export const PATCH_CAP = 59;
 
 const hasUp = (s: GameState, id: string): boolean => s.cabin.upgrades.includes(id);

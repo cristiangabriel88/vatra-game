@@ -533,7 +533,7 @@ export const recipesKnown = (s: GameState): Recipe[] =>
 export const hasToolsFor = (s: GameState, r: Recipe): boolean => hasTools(s, r.tools);
 /** A unique thing you already hold cannot be made a second time. */
 const uniqueHeld = (s: GameState, r: Recipe): boolean => r.out.some(([o]) => ITEM[o]?.unique && count(s, o) > 0);
-export const canCraft = (s: GameState, r: Recipe): boolean => stationOk(s, r) && hasTools(s, r.tools) && canPay(s, r.in) && !uniqueHeld(s, r);
+export const canCraft = (s: GameState, r: Recipe): boolean => testAll(s, r.needs) && stationOk(s, r) && hasTools(s, r.tools) && canPay(s, r.in) && !uniqueHeld(s, r);
 export function maxCraft(s: GameState, r: Recipe): number {
   if (!canCraft(s, r)) return 0;
   if (r.out.some(([o]) => ITEM[o]?.unique)) return 1;
@@ -568,7 +568,7 @@ export function craft(s: GameState, id: string, n = 1): void {
 
 // -------------------------------------------------------------------- building
 export const upgradesOpen = (s: GameState): Upgrade[] => UPGRADES.filter((u) => !s.cabin.upgrades.includes(u.id) && testAll(s, u.if));
-export const canBuild = (s: GameState, u: Upgrade): boolean => canPay(s, u.cost) && hasTools(s, u.tools);
+export const canBuild = (s: GameState, u: Upgrade): boolean => testAll(s, u.needs) && canPay(s, u.cost) && hasTools(s, u.tools);
 export function build(s: GameState, id: string): void {
   const u = UPGRADE[id];
   if (!u || s.cabin.upgrades.includes(id) || !canBuild(s, u) || !atCabin(s)) return;
@@ -583,15 +583,19 @@ export function build(s: GameState, id: string): void {
 }
 
 const WINDOW_RANK: Record<WindowState, number> = { open: 0, rags: 1, boarded: 2, glazed: 3, pane: 4 };
-/** Whether a repair would do anything: a patch cannot take a part past worn, and other work only helps a part not yet tight. */
-export function repairUseful(s: GameState, part: Part, opt: number): boolean {
+/** Why a repair would do nothing now, or null when it would help: a patch cannot take a part past worn, other work
+ *  only helps a part not yet tight, and nothing worse than what is in the window frame is worth putting in. The menu
+ *  lists every repair all the time and greys these out with the reason, so none comes and goes as the part wears. */
+export function repairBlock(s: GameState, part: Part, opt: number): string | null {
   const o = PART_REPAIRS[part]?.opts[opt];
-  if (!o) return false;
+  if (!o) return 'No such repair.';
   const v = s.cabin.parts[part];
-  // something better in the window frame is always worth putting in; something worse never is
-  if (o.window && o.window !== s.cabin.window) return WINDOW_RANK[o.window] > WINDOW_RANK[s.cabin.window];
-  return o.q === 'patch' ? v < PATCH_CAP : v < 96;
+  if (o.window && o.window !== s.cabin.window) return WINDOW_RANK[o.window] > WINDOW_RANK[s.cabin.window] ? null : 'what is in the frame now is better';
+  if (o.q === 'patch' && v >= PATCH_CAP) return 'a patch can do no more; it wants a proper repair';
+  if (v >= 96) return 'it needs nothing now';
+  return null;
 }
+export const repairUseful = (s: GameState, part: Part, opt: number): boolean => repairBlock(s, part, opt) === null;
 export function repairPart(s: GameState, part: Part, opt: number): void {
   const o = PART_REPAIRS[part]?.opts[opt];
   if (!o || !canPay(s, o.in) || !hasTools(s, o.tools) || !repairUseful(s, part, opt)) return;
@@ -619,8 +623,8 @@ export function repairPart(s: GameState, part: Part, opt: number): void {
   const name = PART_REPAIRS[part]?.name.toLowerCase() ?? part;
   const are = part === 'walls' ? 'are' : 'is';
   feed(s, o.q === 'patch'
-    ? `${o.label}. It will hold, for now. A patch like this works loose, and the ${name} will not be sound until it is mended properly.`
-    : `${o.label}. The ${name} ${are} sounder for it.`, 'good');
+    ? `${o.label}. It will hold, for now. A patch like this works loose, and the ${name} will not be solid until it is mended properly.`
+    : `${o.label}. The ${name} ${are} the better for it.`, 'good');
 }
 
 // ---------------------------------------------------------------- the drips
@@ -695,7 +699,7 @@ export function toggleLamp(s: GameState): void {
   if (countTag(s, 'lampfuel') + count(s, 'tallow') + count(s, 'candle_stub') < 1) { feed(s, 'Nothing to burn in it: lamp oil, animal fat or candle ends.', 'q'); return; }
   // candle ends stand on the sill by themselves; oil and fat need a lamp to burn in
   if (count(s, 'candle_stub') < 1 && !reach(s).some((x) => ITEM[x.id]?.tags?.includes('light') && ITEM[x.id]?.light && x.id !== 'torch')) { feed(s, 'You have oil or fat, but no lamp to burn it in.', 'q'); return; }
-  s.cabin.windowLamp = true; s.flags['window_lamp_lit'] = true;
+  s.cabin.windowLamp = true; s.flags['window_lamp_lit'] = true; s.flags['window_lamp_used'] = true;
   const where = hasUp(s, 'window_lamp') ? 'You set a lamp on the bracket in the window and light it. It can be seen from the ridge.' : 'You light a lamp on the windowsill. The light falls on the snow and the path outside.';
   feed(s, hasUp(s, 'porch_lantern') ? `${where} You hang a lantern on the porch hook as well.` : where, 'q');
 }

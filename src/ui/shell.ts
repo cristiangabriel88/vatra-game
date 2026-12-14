@@ -2,6 +2,7 @@
 import { AILMENT } from '../content/ailments';
 import { LOCATION, NPC } from '../content/index';
 import { ITEM, itOf } from '../content/items';
+import { testAll } from '../engine/cond';
 import { apply } from '../engine/fx';
 import { clockText, dayOf, feed, hasFeature, hourOf, phaseOf, seasonOf } from '../engine/state';
 import type { GameState, Recipe, StatKey } from '../engine/types';
@@ -339,7 +340,7 @@ function placeEatPop(): void {
 const cooksFrom = (s: GameState, id: string): Recipe[] =>
   game.recipesKnown(s).filter((r) => r.kind === 'cook' && r.in.some((g) => g.id === id || (g.tag && g.tag !== 'water' && ITEM[id].tags?.includes(g.tag)) || (g.tag === 'water' && ITEM[id].tags?.includes('water') && game.canCraft(s, r))));
 const cookWhy = (s: GameState, r: Recipe): string =>
-  s.where.at !== 'cabin' ? 'needs your fireplace' : s.fire.heat < 25 ? 'needs a proper fire' : !game.hasToolsFor(s, r) ? 'you have nothing to heat it in' : 'you lack something for it';
+  !testAll(s, r.needs) ? r.hint ?? 'not now' : s.where.at !== 'cabin' ? 'needs your fireplace' : s.fire.heat < 25 ? 'needs a proper fire' : !game.hasToolsFor(s, r) ? 'you have nothing to heat it in' : 'you lack something for it';
 function eatGroups(s: GameState, extra: Opt[] = []): (HTMLElement | null)[] {
   if (!hasFeature(s, 'hunger') && !hasFeature(s, 'thirst')) return [];
   const foods = new Map<string, number>(), smokes = new Map<string, number>();
@@ -419,9 +420,9 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
   for (const st of game.fuelsHere(s)) fuels.set(st.id, (fuels.get(st.id) ?? 0) + st.n);
   const fi = s.fire;
   const fireRows = walking([
-    fi.heat >= 13 && hasFeature(s, 'sleep') && { label: fi.banked ? 'Rake the fire open' : 'Cover the fire with ash for the night', fn: () => act(() => game.bank(s)) },
+    hasFeature(s, 'sleep') && { label: fi.banked ? 'Rake the fire open' : 'Cover the fire with ash for the night', ok: fi.heat >= 13, hint: 'There is no fire to cover.', fn: () => act(() => game.bank(s)) },
     fi.ash >= 1 && hasFeature(s, 'room') && { label: 'Rake out and sift the ash', time: 10, fn: () => act(() => game.siftAsh(s)) },
-    countTag(s, 'brush') > 0 && fi.soot > 35 && { label: 'Sweep the chimney', time: 40, fn: () => act(() => game.sweepFlue(s)) },
+    fi.soot > 35 && { label: 'Sweep the chimney', time: 40, ok: countTag(s, 'brush') > 0, hint: 'You have nothing to sweep it with.', fn: () => act(() => game.sweepFlue(s)) },
   ]);
   const fuelChips = walking([...fuels].map(([id, n]) => ({ label: `${ITEM[id].name.toLowerCase()} ×${n}`, echo: `Put ${ITEM[id].name.toLowerCase()} on the fire`, tip: `${ITEM[id].desc} ${game.fuelNote(id)}`, fn: () => act(() => game.stoke(s, id)) })), 0.3);
   put('fire', ...fireRows, ...fuelChips);
@@ -439,11 +440,12 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
 
   // outside
   if (hasFeature(s, 'outside')) {
+    const dayLeft = !['evening', 'night'].includes(phaseOf(s));
     const cold = seasonOf(s) === 'firstsnow' || seasonOf(s) === 'winter' || isSnowing(s.weather);
     out.push(group('outside', walking([
       { label: countTag(s, 'chop') > 0 ? 'Cut and gather wood' : 'Gather fallen wood', time: 60, fn: () => act(() => game.gatherWood(s, 1)) },
-      dayOf(s) >= 2 && !['evening', 'night'].includes(phaseOf(s)) && { label: `Gather wood ${longStint(hourOf(s))}`, time: 180, fn: () => act(() => game.gatherWood(s, 3)) },
-      dayOf(s) >= 2 && !['evening', 'night'].includes(phaseOf(s)) && { label: 'Forage among the trees', time: 60, fn: () => act(() => game.forage(s)) },
+      dayOf(s) >= 2 && { label: dayLeft ? `Gather wood ${longStint(hourOf(s))}` : 'Gather wood for three hours', time: 180, ok: dayLeft, hint: 'Not enough daylight left for it.', fn: () => act(() => game.gatherWood(s, 3)) },
+      dayOf(s) >= 2 && { label: 'Forage among the trees', time: 60, ok: dayLeft, hint: 'Too dark to see what grows.', fn: () => act(() => game.forage(s)) },
       !!s.flags['found_stream'] && { label: 'Fetch water from the stream', time: 25, ok: game.vesselCap(s) > 0, hint: 'You have nothing to carry water in.', fn: () => act(() => game.fetchWater(s, 'stream')) },
       hasFeature(s, 'well') && !game.wellFrozen(s) && { label: 'Draw water from the well', time: 12, ok: game.vesselCap(s) > 0, hint: 'You have nothing to carry water in.', fn: () => act(() => game.fetchWater(s, 'well')) },
       hasFeature(s, 'well') && game.wellFrozen(s) && { label: 'Break the ice on the well', time: 20, fn: () => act(() => game.breakIce(s)) },
@@ -465,8 +467,8 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
   c.placed.forEach((id, i) => put(`placed:${i}`, { label: `Take the ${ITEM[id]?.name.toLowerCase() ?? id} down`, fn: () => act(() => game.unplaceItem(s, i)) }));
   const houseRows = walking([
     dayOf(s) >= 2 && { label: c.barred ? 'Lift the bar from the door' : 'Bar the door', fn: () => act(() => game.toggleBar(s)) },
-    (count(s, 'ash') > 0 || c.ashLine) && dayOf(s) >= 2 && { label: c.ashLine ? 'The ash line is laid' : 'Lay ash across the doorstep', time: c.ashLine ? 0 : 5, ok: !c.ashLine, fn: () => act(() => game.toggleAsh(s)) },
-    (lampable || c.windowLamp) && dayOf(s) >= 2 && { label: c.windowLamp ? 'Put out the window lamp' : 'Light a lamp in the window', fn: () => act(() => game.toggleLamp(s)) },
+    (count(s, 'ash') > 0 || c.ashLine || s.flags['ash_line_laid']) && dayOf(s) >= 2 && { label: c.ashLine ? 'The ash line is laid' : 'Lay ash across the doorstep', time: c.ashLine ? 0 : 5, ok: !c.ashLine && count(s, 'ash') > 0, hint: c.ashLine ? undefined : 'You have no ash. Rake it out of the fireplace.', fn: () => act(() => game.toggleAsh(s)) },
+    (lampable || c.windowLamp || s.flags['window_lamp_used']) && dayOf(s) >= 2 && { label: c.windowLamp ? 'Put out the window lamp' : 'Light a lamp in the window', ok: c.windowLamp || lampable, hint: 'You have nothing to burn in it.', fn: () => act(() => game.toggleLamp(s)) },
     ...lampRows,
   ]);
   // the drips through the roof: something under each, emptied before it runs over
@@ -505,8 +507,8 @@ function cabinGroups(s: GameState): (HTMLElement | null)[] {
       !!d.comfort && { label: `Give ${itOf(d.id)} a place in the room`, step: 0.6, fn: () => act(() => game.placeItem(s, d.id)) },
       !!mc && { label: `Mend the ${name}`, ok: mc.ok, hint: mc.why, fn: () => act(() => game.mend(s, st)) },
       !!d.fuel && { label: `Put ${itOf(d.id)} on the fire`, step: 0.3, fn: () => act(() => game.stoke(s, d.id)) },
-      { label: `Take ${itOf(d.id)} with you`, fn: () => act(() => move(s, 'stash', idx, 1)) },
-      st.n > 1 && { label: `…all of ${itOf(d.id)}`, fn: () => act(() => move(s, 'stash', idx, st.n)) },
+      { label: `Take ${itOf(d.id)} with you`, echo: `Take ${st.n > 1 ? 'one of the' : 'the'} ${name} with you`, fn: () => act(() => move(s, 'stash', idx, 1)) },
+      st.n > 1 && { label: `…all of ${itOf(d.id)}`, echo: `Take all of the ${name} with you`, fn: () => act(() => move(s, 'stash', idx, st.n)) },
     );
   });
   // whoever is in the room can be spoken to from the picture

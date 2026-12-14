@@ -144,13 +144,24 @@ export function bestTool(s: GameState, tag: string): Stack | null {
 
 /** Wear down (or, with negative d, restore) the best tool carrying a tag. Returns a message if it broke. */
 export function wearTag(s: GameState, tag: string, d: number): string | null {
-  const st = d < 0 ? worstTool(s, tag) : bestTool(s, tag);
+  // only something that can wear takes the wear: a trowel or a box of matches beside the shovel or the lighter
+  // must not spare them for ever
+  const st = d < 0 ? worstTool(s, tag) : bestWearing(s, tag);
   if (!st || st.c === undefined) return null;
   // tools hung on the tool wall between jobs stay dry and wear a fifth slower
   const hard = (s.mode === 'forgiving' ? 0.7 : 1) * (s.cabin.upgrades.includes('tool_wall') ? 0.8 : 1);
   st.c = Math.max(0, Math.min(100, st.c - (d > 0 ? d * hard : d)));
   if (st.c <= 0) return plural(st.id) ? `Your ${ITEM[st.id].name.toLowerCase()} are past using until they are mended.` : `Your ${ITEM[st.id].name.toLowerCase()} is past using until it is mended.`;
   return null;
+}
+
+function bestWearing(s: GameState, tag: string): Stack | null {
+  let best: Stack | null = null;
+  for (const st of reach(s)) {
+    if (!ITEM[st.id]?.tags?.includes(tag) || st.c === undefined || !usable(st)) continue;
+    if (!best || st.c > (best.c ?? 0)) best = st;
+  }
+  return best;
 }
 
 function worstTool(s: GameState, tag: string): Stack | null {

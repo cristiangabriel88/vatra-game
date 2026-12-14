@@ -1,4 +1,4 @@
-// Fixes from the 2026-12-11 audit (docs/audit-2026-12-11.md): each test pins one repaired rule.
+// Fixes from the audit (docs/audit.md): each test pins one repaired rule.
 import { describe, expect, it } from 'vitest';
 import { LOCATION } from '../src/content/index';
 import { armedWith, resolveText, test as cond } from '../src/engine/cond';
@@ -8,7 +8,9 @@ import { apply } from '../src/engine/fx';
 import { DAY, newGame } from '../src/engine/state';
 import type { GameState } from '../src/engine/types';
 import * as game from '../src/game';
-import { add, count, remove } from '../src/systems/inv';
+import { add, count, reach, remove, wearTag } from '../src/systems/inv';
+import { ITEM } from '../src/content/items';
+import { RECIPES, RECIPE } from '../src/content/recipes';
 import { npcOf, setNpc, stockOf, stockTake } from '../src/systems/npc';
 import { addAilment, advance } from '../src/systems/world';
 import { legsFor, restOnRoad } from '../src/systems/travel';
@@ -158,5 +160,61 @@ describe('audit fixes', () => {
     expect(ENDING['last_train'].stay).toBeUndefined();
     expect(ENDING['the_walk'].stay).toBeUndefined();
     expect(ENDING['ninth_fire'].stay?.label).toBe('Go on keeping the fire');
+  });
+});
+
+describe('audit fixes, 2026-12-14', () => {
+  const stack = (s: GameState, id: string) => reach(s).find((x) => x.id === id)!;
+
+  it('a box of matches does not spare the lighter, nor a trowel the shovel', () => {
+    const s = fresh();
+    add(s, 'lighter', 1); add(s, 'matches', 5); add(s, 'shovel', 1); add(s, 'trowel', 1);
+    wearTag(s, 'firestarter', 2);
+    expect(stack(s, 'lighter').c).toBeLessThan(100);
+    wearTag(s, 'dig', 3);
+    expect(stack(s, 'shovel').c).toBeLessThan(100);
+  });
+
+  it('Black Salt lifts the mind once a day, not every ten minutes', () => {
+    const s = fresh();
+    add(s, 'black_salt', 1);
+    s.stats.mind = 50;
+    game.useMed(s, 'black_salt');
+    const after = s.stats.mind;
+    expect(after).toBeGreaterThan(50);
+    game.useMed(s, 'black_salt');
+    expect(s.stats.mind).toBeLessThanOrEqual(after);
+    expect(count(s, 'black_salt')).toBe(1);
+  });
+
+  it('re-pointing the spear keeps the knife', () => {
+    const s = fresh();
+    add(s, 'spear', 1); add(s, 'folding_knife', 1);
+    stack(s, 'spear').c = 40;
+    const knives = count(s, 'folding_knife');
+    expect(game.mendCost(s, stack(s, 'spear')).ok).toBe(true);
+    game.mend(s, stack(s, 'spear'));
+    expect(stack(s, 'spear').c).toBeGreaterThan(40);
+    expect(count(s, 'folding_knife')).toBe(knives);
+  });
+
+  it('a one-of-a-kind thing cannot pay for a repair', () => {
+    const s = fresh();
+    for (const id of ['cordage', 'rope', 'twine', 'cord', 'bark_cord']) { while (count(s, id) > 0) remove(s, id, 1); }
+    for (const st of [...reach(s)]) if (ITEM[st.id]?.tags?.includes('cordage')) remove(s, st.id, st.n);
+    add(s, 'stone_hatchet', 1); add(s, 'spindle', 1);
+    stack(s, 'stone_hatchet').c = 30;
+    expect(game.mendCost(s, stack(s, 'stone_hatchet')).ok).toBe(false);
+  });
+
+  it('a brew gives back no more water than went into it', () => {
+    for (const r of RECIPES) {
+      const water = r.in.filter((g) => g.tag === 'water' || ['dirty_water', 'clean_water', 'rain_water', 'hot_water'].includes(g.id ?? '')).reduce((n, g) => n + (g.n ?? 1), 0);
+      // a stew or soup gets water from what is cooked in it; a drink only from the water
+      if (!water || !r.out.every(([id]) => ITEM[id]?.cat === 'drink')) continue;
+      const out = r.out.reduce((n, [id, k]) => n + (ITEM[id]?.food?.water ?? 0) * k, 0);
+      expect(out, r.id).toBeLessThanOrEqual(water * 32);
+    }
+    expect(RECIPE['melt_snow'].out).toEqual([['clean_water', 1]]);
   });
 });

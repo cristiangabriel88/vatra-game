@@ -79,7 +79,7 @@ export const RECIPES: Recipe[] = [
   R('fried_eggs', 'Fry eggs', 'fire', 'cook', [i('egg', 2), t('fat')], [['fried_eggs', 1]], 10, { tools: ['pan'] }),
   R('honey_cake_bake', 'Bake honey cake', 'fire', 'cook', [i('flour'), i('honey'), t('nut')], [['honey_cake', 3]], 90, { secret: true }),
   R('cheese', 'Press cheese', 'fire', 'cook', [i('milk', 3), i('salt')], [['cheese', 1]], 90, { tools: ['pot'] }),
-  R('melt_snow', 'Melt snow', 'fire', 'cook', [], [['clean_water', 2]], 25, { tools: ['pot'], needs: [any(season('winter'), since('last_snow', '<=', 2))], hint: 'There is no snow lying to melt.', desc: 'A pot of snow makes a cup of water. There has to be snow lying: in winter it always is; before that, only for a day or two after it falls.' }),
+  R('melt_snow', 'Melt snow', 'fire', 'cook', [], [['clean_water', 1]], 25, { tools: ['pot'], needs: [any(season('winter'), since('last_snow', '<=', 2))], hint: 'There is no snow lying to melt.', desc: 'A pot of snow makes a cup of water. There has to be snow lying: in winter it always is; before that, only for a day or two after it falls.' }),
 
   // -------------------------------------------------------- preserving
   R('dried_apple', 'Dry apple rings', 'fire', 'preserve', [i('apple', 3)], [['dried_apple', 2]], 120),

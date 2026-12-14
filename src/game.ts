@@ -10,7 +10,7 @@ import { addJournal, apply, rollLoot, unlockFeature } from './engine/fx';
 import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, rint, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from './engine/state';
 import type { GameState, Job, LeakSpot, Part, Recipe, Stack, Upgrade, WindowState } from './engine/types';
 import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
-import { add, feedGained, bestTool, lightSource, type Light, count, countTag, fixEquip, move, reach, remove, removeTag, wearTag } from './systems/inv';
+import { add, feedGained, bestTool, lightSource, type Light, count, countSpendable, countTag, fixEquip, move, reach, remove, removeTag, wearTag } from './systems/inv';
 import { bedWet, dripVessel, LEAK_WHERE, leakWant, PATCH_CAP, VESSEL, vesselsInUse, workSlow } from './systems/parts';
 import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
 import { darkStage, encounterMul, gapMin, tellFedBy } from './systems/dark';
@@ -206,7 +206,11 @@ export function useMed(s: GameState, id: string): void {
   if (!d?.med || count(s, id) < 1) return;
   const helped = useMedEffects(s, id);
   if (!helped.length && !d.med.health && !d.med.mind && !d.med.rest) { feed(s, 'It would do nothing for what ails you now.', 'q'); return; }
-  if (!d.unique) remove(s, id, 1);
+  // a one-of-a-kind thing is never used up, so its comfort comes once a day, not every ten minutes
+  const daily = `used_${id}_today`;
+  if (d.unique && !helped.length && s.flags[daily]) { feed(s, 'It has done what it can for you today.', 'q'); return; }
+  if (d.unique) s.flags[daily] = true;
+  else remove(s, id, 1);
   const st = s.stats;
   if (d.med.health) st.health = clamp(st.health + d.med.health);
   if (d.med.mind) st.mind = clamp(st.mind + d.med.mind);
@@ -672,13 +676,16 @@ export function mendCost(s: GameState, st: Stack): { ok: boolean; why: string } 
   const tag = d.repair;
   if (tag === 'sharpen') return countTag(s, 'sharpen') > 0 || hasUp(s, 'grindstone') ? { ok: true, why: `Sharpen ${itOf(st.id)}` } : { ok: false, why: 'Needs a sharpening stone or file.' };
   if (tag === 'file') return countTag(s, 'file') > 0 ? { ok: true, why: `Dress ${itOf(st.id)} with a file` } : { ok: false, why: 'Needs a file.' };
-  return countTag(s, tag) > 0 ? { ok: true, why: `Uses one ${tag}` } : { ok: false, why: `Needs something for ${itOf(st.id)}: ${tag}.` };
+  // a blade re-points a spear and is kept; it is a tool here, not a material
+  if (tag === 'blade') return countTag(s, 'blade') > 0 ? { ok: true, why: `Re-point ${itOf(st.id)} with a blade` } : { ok: false, why: 'Needs a knife or a blade.' };
+  // a one-of-a-kind thing is never spent, so it can't pay for a repair either
+  return countSpendable(s, tag) > 0 ? { ok: true, why: `Uses one ${tag}` } : { ok: false, why: `Needs something for ${itOf(st.id)}: ${tag}.` };
 }
 export function mend(s: GameState, st: Stack): void {
   const d = ITEM[st.id];
   if (!mendCost(s, st).ok || st.c === undefined) return;
   const tag = d.repair!;
-  if (tag !== 'sharpen' && tag !== 'file') removeTag(s, tag, 1);
+  if (tag !== 'sharpen' && tag !== 'file' && tag !== 'blade') removeTag(s, tag, 1);
   const gain = hasUp(s, 'bench_vise') ? 60 : hasUp(s, 'workbench') ? 45 : 30;
   st.c = Math.min(100, st.c + gain);
   advance(s, 20 * workSlow(s), 'work');

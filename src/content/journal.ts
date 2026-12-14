@@ -97,7 +97,7 @@ export const JOURNAL_CORE: JournalEntry[] = [
 export const LINKS: JournalLink[] = [
   { a: 'map_nine_squares', b: 'print_ridge', text: 'Nine squares on the map. Nine smokes in the photograph. They are the same nine places. The squares are houses, and the houses had fires that never went out.', fx: [set('know_hearth_houses'), st('mind', 3)] },
   { a: 'print_weir', b: 'map_nine_squares', text: 'The hill in Anca\'s print is not on the forester\'s map. The map is wrong, or the camera is, or the valley is not the same shape for both.', fx: [set('prints_contradict')] },
-  { a: 'notch_tally', b: 'handwriting', text: "Three notches after Toma's last day. Three days between his last entry and my first. I was here those three days, cutting notches and writing in his journal, and then I forgot.", fx: [set('know_three_days'), note('three_days'), st('mind', -4)] },
+  { a: 'notch_tally', b: 'handwriting', text: "Three notches after Toma's last day, and my first entry three days after his last. I came back on the third day and kept the fire three more, a notch for each, writing in his journal. Then I forgot.", fx: [set('know_three_days'), note('three_days'), st('mind', -4)] },
   { a: 'forester_journal', b: 'handwriting', text: 'The forester stopped writing in October. I began three days later. Nobody handed me the journal. I already knew where it was kept.', fx: [set('know_three_days'), note('three_days')] },
   { a: 'register_page', b: 'your_photograph', text: 'The name in the register. The face on the doorstep. One is marked gone and the mark is crossed out. I went, and I came back.', fx: [st('mind', -4)] },
   { a: 'signal_log', b: 'timetable_0309', text: 'The log and the timetable agree on one thing only: 03:09. A train with no origin that Radu wrote down eleven pages running.', fx: [set('know_0309')] },
@@ -106,6 +106,6 @@ export const LINKS: JournalLink[] = [
   { a: 'ring_date', b: 'the_hush', text: '14 X. The ring was cut to remember a wedding. The whole valley remembers the same date now, for another reason.' },
   { a: 'keeper_ledger', b: 'last_match', text: '"For the night the fire must be given, not kept." The last match is not for lighting this fireplace. It is for letting it go out and lighting it once more, from nothing, in the Still.', fx: [set('know_last_match')] },
   { a: 'brass_compass', b: 'nine_hearths', text: 'The compass points to the nearest cold fireplace. That is all it has ever done.', fx: [set('compass_understood')] },
-  { a: 'surveyor_map', b: 'map_nine_squares', text: 'The round clearing on the surveyor\'s sheet lies inside the ring, a short walk from my cabin. None of the nine squares is near it. The ring was drawn round it, and kept away from it.', fx: [st('mind', -3)] },
+  { a: 'surveyor_map', b: 'map_nine_squares', text: 'The round clearing on the surveyor\'s sheet lies inside the ring, a short walk from my cabin. Of the nine squares only mine is near it. The ring was drawn round it, and my fire was set closest, like a man posted at a door.', fx: [st('mind', -3)] },
   { a: 'named_coat', b: 'register_page', text: 'The name tape in the coat. The name in the register. The same.', fx: [st('mind', -4)] },
 ];

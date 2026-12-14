@@ -370,10 +370,10 @@ function eatGroups(s: GameState, extra: Opt[] = []): (HTMLElement | null)[] {
     }
   }
   pickRows = rows;
-  const eatBox = group('eat and drink', extra, [...foods].slice(0, 16).map(chip));
+  const eatBox = group('eat and drink', extra, [...foods].map(chip));
   eatBox?.setAttribute('data-eat', '1');
   // the picked chip is marked, so the box of choices can be laid beside it
-  const shown = [...foods].slice(0, 16).findIndex(([id]) => id === picked);
+  const shown = [...foods].findIndex(([id]) => id === picked);
   const chipEl = shown >= 0 ? eatBox?.querySelectorAll<HTMLElement>('.inline .act')[shown] : null;
   if (chipEl) { chipEl.classList.add('on'); chipEl.dataset.pick = '1'; }
   return [

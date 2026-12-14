@@ -60,6 +60,15 @@ Done since 2026-12-11 but never logged:
 - **The map ring** matches canon, and Simion and Bogdan point you to the fire tower (d6cb562, 2d80392).
 - **Perspective doc, roadmap item 1** (unify the two code versions): done; there is one repo.
 
+Fixed on 2026-12-14, with tests in `tests/fixes.test.ts`:
+- **Exploits.** A box of matches or a trowel no longer spares the lighter or the shovel from wear (`wearTag` wears only something that can wear). Black Salt comforts once a day. Re-pointing the spear keeps the knife. A one-of-a-kind thing can't pay for a repair. Teas give back no more water than went in (14 a cup). Melting snow gives one cup, as its text says.
+- **Item 49.** The hollow counts 209 pairs and the gap; the register comes out short of the names; Petra's roll is "every soul who went, and one more".
+- **Item 51.** The surveyor map link (only your square is near the clearing) and the notch link (back on the third day, then three kept).
+- **Item 52, Ilinca's part.** She knocked on every door in her street, and found beds thrown back and lamps burned dry.
+- **Item 54.** Every ending choice says "(this ends it)", or "for good" for the train.
+- **Item 57.** Simion's silent-bell variant also plays when he lives with you or keeps a hearth.
+- **Small leftovers.** The eat and drink box shows everything, not the first 16. The lime render costs the lime its text names. Dropped the unread `mind_broke` flag and the non-item `sack` from what mice chew.
+
 ## 3. Story: canon contradictions
 
 47. **OPEN: the Hush is written as supper time in about 14 places** (M). Canon is 03:00, and the 02:59 mast lamps, the stopped watches and the 03:09 train hang on it. Rewrite each to night:
@@ -68,11 +77,10 @@ Done since 2026-12-11 but never logged:
     - Night versions: beds thrown back and lamps left burning; boots by the door, coats left on the pegs at home; the night shift's tea in the station canteen with a duty roster; a spoon becomes a cup of water by the bed; Dănuț was asleep in the lorry cab before a dawn run.
     - Bogdan says the walkers came down the ridge with no lamps (`bogdan.ts:400`); the tower log has lamps going uphill. Make the log say "no lamps; the village dark, then moving toward the trees".
 48. **OPEN: who started the playback, and when people stood** (S). Lia says she pressed the key and "nine minutes later they all stood up" (`npcs/lia.ts:323`) and also "I didn't start it" (`lia.ts:88`). The station says "I stopped it at the half" (`station.ts:424`). Simion says they stood "when the sound stopped" (`simion.ts:381`). Decided sequence: silence at 03:00, the people stood at 03:09 when the sound came back, Lia started the playback after the silence. Keep `lia.ts:323` as her lie, add a line after the memo and Hush link (`journal.ts:104`) where she admits it; fix Simion's line to 03:09.
-49. **OPEN: the shoes don't count the player out** (S). The hollow counts "two hundred and ten pairs" and shows a gap for yours (`hollow.ts:122`, `:128`). It should be 209 pairs and your gap. The same scene says the count matches the register (`:121`), but the register holds 211 names with Petra's; and Petra calls all 211 "who stood up and went" (`petra.ts:84`, `:444`).
+49. **DONE** (2026-12-14): the shoes and the register count the player out and Petra in. See section 2.
 50. **OPEN: the station's 41** (S). 41 signed in, 40 trays, the cook and Lia stayed (`station.ts:114`, `:590`). Say whether the other 39 are part of the 210 (suggested: yes, they walked down to the village road, which also explains why the ring count includes the station).
-51. **OPEN: two journal links say the wrong thing** (S). The surveyor map link says none of the nine squares is near the hollow (`journal.ts:109`), but the cabin is square IX and the hollow is a short walk from it. The forester journal link treats Toma's last three days as the three notches (`journal.ts:100`); canon has two separate threes (back on day three, then three days kept).
-52. **OPEN: people knowing what they can't** (S).
-    - Ilinca's arrival: "I've knocked on every door in Tăcuta in three days. Nobody answered." (`ilinca.ts:519`), and "Tables laid, beds made, nobody." (`:143`). Petra and Simion live there, and three days breaks the gap. (Old #13 fixed her other line only.)
+51. **DONE** (2026-12-14): both journal links fixed. See section 2.
+52. **PARTLY: people knowing what they can't** (S). Ilinca's lines are fixed (section 2). Still open:
     - Petra the teacher asks after "Tudora, and Matei with her? ... He is seven." (`petra.ts:157`). She would know he isn't Tudora's. With item 53 she should say she doesn't know him, which is itself a clue.
     - Petra says the roll has "three names on it and one is mine" (`petra.ts:146`) before the short-list scene makes her own name the payoff (`:195-202`).
     - Toma "went down to the village in October" (`bogdan.ts:345`) against "Went out to the voices" (`story.ts:153`).
@@ -81,7 +89,7 @@ Done since 2026-12-11 but never logged:
 
 ## 4. Story: endings
 
-54. **OPEN: final choices that don't say they're final** (S). The content guide asks for a clearly final label (`docs/content-guide.md`, Endings). Only the last train says "(leave the valley for good)" (`halt.ts:457`). Unmarked: `story.ts:71` (ninth fire), `:80` (nothing in ash), `:94` (the walk), `:305` (keepers' table), `hollow.ts:320`, `station.ts:574` (silent bell).
+54. **DONE** (2026-12-14): every final choice is marked. See section 2.
 55. **PARTLY: the ninth fire ignores the name thread** (old #22). Still open: it can be won without the truth (`story.ts:42` needs hearths and the basement only), and nine people's "I don't know my name" replies ignore `saw_register` (`anca.ts:82`, `costin.ts:72`, `dorin.ts:97`, `lia.ts:91`, `petra.ts:86`, `radu.ts:260`, `simion.ts:89`, `tudora.ts:118`, `ilinca.ts:284`). Add a `saw_register` variant to each ("I know it now. I'd rather not say it yet.").
 56. **OPEN: some endings are barely signposted** (old #24, M).
 
@@ -96,7 +104,7 @@ Done since 2026-12-11 but never logged:
     | nothing in ash | last match, ledger link, fire dead, Still weather | the Still is about 1% of hours, or 1 in 6 via the red notebook |
 
     Suggested hints: the window forecast's "dead calm" mentions the last match once you hold the ledger link; Simion's clapper secret names the station shaft; a dawn at day 25+ with 4 or more residents lays a long table.
-57. **OPEN: Simion's silent-bell variant drops out for players closest to him** (S). It needs `npc('simion','met')` (`endings.ts:62`), which is false if he lives at the cabin or keeps a hearth.
+57. **DONE** (2026-12-14): the variant counts Simion met, living with you or keeping a hearth.
 58. **OPEN: nothing personal reaches the endings** (M). No ending reads romances, who keeps which hearth, or who died or left. Ninth fire and keepers' table count people but don't name the keepers.
 59. **OPEN: Radu's line has no close** (S). Elena's "coach four" appears only in the last-train ending (`halt.ts:459`) and never in `radu.ts`. Refusing the train (`train_refused`) gives him no scene.
 60. **OPEN: three romances run at once with no reaction** (M). `romance_anca` (`anca.ts:424`), `romance_ilinca` (Ilinca's `hearth` scene) and `romance_lia` (`lia.ts:248`) are never read anywhere else. Decided: exclusive, with a closing scene for the other two, and a line in each ending and from residents.
@@ -181,7 +189,7 @@ Simulator, 2026-12-14, `npm run sim -- 200 40` and `-- 200 40 hard` (40 runs per
 | shack | 78% | cold 21, thirst 8, sickness 2 | 100% | thirst 19, cold 17, exhaustion 2 | 33 / 41 |
 | neglect | 100% | cold 37 | 100% | cold 36 | 2 / 8 |
 
-No run reached an ending; 0 errors or stalls. On 2026-12-11 the homebody died 10% (forgiving) and 33% (hard); cabin parts, water and house rank since then moved it.
+No run reached an ending; 0 errors or stalls. On 2026-12-11 the homebody died 10% (forgiving) and 33% (hard); cabin parts, water and house rank since then moved it. Re-run after the 2026-12-14 exploit fixes: the same within one run per bot (forgiving explorer 28%).
 
 90. **QUESTION: is hard mode too hard for a careful player?** At 85%, staying home is deadlier than exploring (60%). Cold is the killer. Forgiving is fine as decided.
 91. **QUESTION: thirst kills again.** 2 to 19 deaths per 40 runs, against 1 in 200 before 64ef864. Part may be the bots (they may not pack a vessel or fit the well lid). Check the bots before changing the game.
@@ -232,7 +240,7 @@ Ranked within each group. Verdicts on the perspective doc's ideas are in bracket
 
 ## 11. Recommended order
 
-1. **Text fixes that cost little:** 49, 51, 52, 54, 57 (done 2026-12-14, see section 2 once marked).
+1. **Text fixes that cost little:** 49, 51, 54 and 57 are done; finish 52 (Petra, Toma, Bogdan, Costin).
 2. **The canon rewrites:** 47, 48, 53. One sitting, then the playback and Matei lines.
 3. **Late-game pressure:** 94, 95, 96, with 93 first so the simulator can show the effect. This is the biggest change to how a run feels.
 4. **Endings and people:** 55, 56, 58, 60, 61, 69. Then the threads 63 to 67.

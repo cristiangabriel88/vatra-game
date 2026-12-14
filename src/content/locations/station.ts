@@ -571,7 +571,7 @@ export const location: LocationDef = {
       text: 'The bell has no clapper and makes no sound. Then, from far down the shaft, a bell answers: one soft stroke, exactly in time. You swing again. It answers again, nearer.',
       choices: [
         {
-          label: 'Keep ringing, and do not stop',
+          label: 'Keep ringing, and do not stop (this ends it)',
           text: 'You ring. It answers. You ring again, and the answer comes sooner, until there is no gap between them at all. The hall, the masts and the whole valley go quiet to listen.',
           fx: [snd('bell'), ending('silent_bell')],
         },

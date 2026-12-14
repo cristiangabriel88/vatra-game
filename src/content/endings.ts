@@ -1,4 +1,4 @@
-import { flag, npc, residents, v } from '../engine/dsl';
+import { any, flag, npc, residents, v } from '../engine/dsl';
 import type { EndingDef } from '../engine/types';
 
 const KEEP = { label: 'Go on keeping the fire', desc: 'The valley continues. Nothing is undone.' };
@@ -59,7 +59,7 @@ export const ENDINGS: EndingDef[] = [
       'You ring until your arm aches. Something below answers every stroke, and then at last it does not.',
       'Something that has been under the valley for longer than there has been a valley stops listening, and goes.',
       [
-        { if: [npc('simion', 'met')], t: 'The masts fall over one by one. Birds come back before you have reached the gate. Down in the village Simion sits on the church step and listens to them.' },
+        { if: [any(npc('simion', 'met'), npc('simion', 'home'), npc('simion', 'keep'))], t: 'The masts fall over one by one. Birds come back before you have reached the gate. Down in the village Simion sits on the church step and listens to them.' },
         { t: 'The masts fall over one by one. Birds come back before you have reached the gate. You never find out what you let loose, or where it went.' },
       ],
     ],

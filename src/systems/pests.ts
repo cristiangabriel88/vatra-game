@@ -13,7 +13,7 @@ const edible = (id: string): boolean => {
   return !!d && (d.cat === 'food' || id === 'seeds') && !d.tags?.includes('tinned') && !!d.tags?.some((t) => EDIBLE.includes(t));
 };
 /** What they chew to line their nests. */
-const CHEW = ['cloth', 'cord', 'rope', 'felt', 'sack', 'newspaper', 'cardboard'];
+const CHEW = ['cloth', 'cord', 'rope', 'felt', 'newspaper', 'cardboard'];
 
 /** How many mice the house lets in each day, before anything is done about them. */
 export function pestRise(s: GameState): number {

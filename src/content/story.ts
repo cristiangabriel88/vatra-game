@@ -68,7 +68,7 @@ export const scenes: Scene[] = [
     id: 'story.ninth_fire', kind: 'cellar',
     text: 'The stone glows without a flame, and heat fills the room. You can feel the warmth running out along eight lines, through rock and root, to eight fireplaces, and coming back. Above you, for the first time since you woke here, the forest is full of small ordinary sounds.',
     choices: [
-      { label: 'Write your name on the record book\'s last line', text: 'You pick up the pen and write. Your hand knows how to spell your name, and as you read it back, so do you.', fx: [st('mind', 30), ending('ninth_fire')] },
+      { label: 'Write your name on the record book\'s last line (this ends it)', text: 'You pick up the pen and write. Your hand knows how to spell your name, and as you read it back, so do you.', fx: [st('mind', 30), ending('ninth_fire')] },
       { label: 'Not yet. Go back up.', text: 'The coals will stay in their cups. The last line in the record book can stay empty a while longer.', goto: 'end' },
     ],
   },
@@ -77,7 +77,7 @@ export const scenes: Scene[] = [
     kind: 'cellar',
     text: 'One match. If it fails, there will be no fire in this house, in the Still. The record book says that on this night the fire must be given, not kept. It does not say to what.',
     choices: [
-      { label: 'Strike it', text: 'It catches. A flame the size of a fingernail stands perfectly upright in the dead air. You feel something very large come close in the dark. You hold the match out to it.', fx: [take('last_match'), ending('nothing_in_ash')] },
+      { label: 'Strike it (this ends it)', text: 'It catches. A flame the size of a fingernail stands perfectly upright in the dead air. You feel something very large come close in the dark. You hold the match out to it.', fx: [take('last_match'), ending('nothing_in_ash')] },
       { label: 'Close the box', text: 'Your thumb was already on the head of the match. You close the lid on it and breathe out.', fx: [st('mind', -4), tense(10)], goto: 'story.basement' },
     ],
   },
@@ -91,7 +91,7 @@ export const scenes: Scene[] = [
     ],
     onEnter: [note('the_walk_pull'), cue('figure'), snd('silence')],
     choices: [
-      { label: 'Go on between the trees', text: 'You step off the doorstep and walk into the trees. You do not look back at the house.', fx: [ending('the_walk')] },
+      { label: 'Go on between the trees (this ends it)', text: 'You step off the doorstep and walk into the trees. You do not look back at the house.', fx: [ending('the_walk')] },
       { label: 'Shut the door. Find a match. Find anything.', text: 'The latch is the hardest thing you have ever lifted. You shut out the dark and stand with your back against the door, shaking, alive.', fx: [st('mind', 8), tense(15)], goto: 'end' },
     ],
   },
@@ -302,7 +302,7 @@ export const encounters: Encounter[] = [
     ],
     onEnter: [note('story_feast')],
     choices: [
-      { label: 'Sit down at the head of the table', text: 'You sit. Somebody passes you the bread. Outside, the forest is exactly as it was. In here, that does not matter.', fx: [st('mind', 30), ending('keepers_table')] },
+      { label: 'Sit down at the head of the table (this ends it)', text: 'You sit. Somebody passes you the bread. Outside, the forest is exactly as it was. In here, that does not matter.', fx: [st('mind', 30), ending('keepers_table')] },
       { label: 'Eat with them, but leave the head of the table empty', text: 'A good meal, a real one. But there is still something out there you mean to settle first.', fx: [st('mind', 12), st('food', 30), tense(-15)] },
     ],
   },

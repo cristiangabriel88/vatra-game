@@ -604,7 +604,6 @@ function tickBody(s: GameState, f: number, act: Activity): void {
     s.vars['mind_broke_at'] = stretchOf(s);
     st.mind = 18;
     st.health = clamp(st.health - 6);
-    s.flags['mind_broke'] = true;
     feed(s, 'You lose track of yourself for a while. When you come to, you are standing at the door with your hand on the latch, and you do not know for how long.', 'bad');
     emit({ type: 'cue', id: 'shadow' });
   }

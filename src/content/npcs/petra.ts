@@ -81,7 +81,7 @@ export const npc: NpcDef = {
       ],
       fx: [bondUp('petra', 2)] },
     { id: 'roll', label: 'Ask about the register',
-      text: `"Two hundred and eleven. Every soul in the parish who stood up and went. I read them at eight, indoors, with the door shut. Names are for inside." She keeps her finger in the place.`,
+      text: `"Two hundred and eleven. Every soul in the parish who stood up and went, and one more. I read them at eight, indoors, with the door shut. Names are for inside." She keeps her finger in the place.`,
       fx: [note('petra_roll')] },
     { id: 'name', label: `Tell her you can't remember your name`,
       text: `"Then I will keep a place for it." She rules a short line in her book. "A line can be filled in later. I never rub anything out." She does not seem surprised.`,
@@ -441,7 +441,7 @@ export const encounters: Encounter[] = [
 
 export const journal: JournalEntry[] = [
   { id: 'petra_roll', tab: 'fact', title: 'The roll-call',
-    text: `The teacher keeps a register of everyone in the parish who walked: 211 names. She reads it aloud at eight, indoors, with the door shut.` },
+    text: `The teacher keeps a register of everyone in the parish who walked, and one name more: 211 names. She reads it aloud at eight, indoors, with the door shut.` },
   { id: 'petra_letters', tab: 'question', title: 'She taught me my letters',
     text: `Petra taught me to write. I was never late until that day. She saw me on the road afterwards, alive, and struck out the word against my name. Where was I going?` },
   { id: 'petra_house', tab: 'place', title: 'The lane with the walnut',

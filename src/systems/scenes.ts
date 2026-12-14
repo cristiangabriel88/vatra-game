@@ -10,6 +10,8 @@ import type { Beat, Choice, Effect, Encounter, GameState, Outcome, Scene, Trigge
 import { defence, hasUp } from './cabin';
 import { darkStage, flameStreak } from './dark';
 import { hearthDays, keeperOf, keptBy } from './hearths';
+import { attention, heldHearth } from './listener';
+import { houseOdds } from './odds';
 import { count } from './inv';
 import { beginReturn } from './travel';
 import { advance } from './world';
@@ -96,7 +98,10 @@ function movesKeeper(s: GameState, c: Choice): boolean {
 /** In a hearth-house, a line on how its fire stands: who keeps it, or how much wood it has left. */
 export function hearthNote(s: GameState, loc: string): string {
   const keeper = keeperOf(s, loc);
-  if (keeper) return resolveText(s, NPC[keeper]?.keeper?.line);
+  if (keeper) {
+    const line = resolveText(s, NPC[keeper]?.keeper?.line);
+    return heldHearth(s, loc) ? `${line} Your logs are stacked by the hearth and your food is on the shelf. This fire is held.` : line;
+  }
   const d = hearthDays(s, loc);
   if (d <= 0) return '';
   if (d === 1) return 'The fire is low. Grey moths with red eyespots have settled on the hearthstone. Without more wood it will be out by morning.';
@@ -340,10 +345,14 @@ export function pickEncounter(s: GameState, trig: Trigger, routeTags?: string[],
     if (e.cat === 'dark') w *= 2 + dk;
     // and crowds out the ordinary: from the second stage the house's own small events mostly stop
     else if (dk >= 2 && (trig === 'night' || trig === 'cabin')) w *= dk >= 3 ? 0.12 : 0.4;
-    // a fire kept for days on end keeps the worst away; after a week, visitors stop at the edge of the light
-    const streak = flameStreak(s);
-    if (streak >= 3 && e.beats.includes('danger')) w *= 0.6;
-    if (streak >= 7 && trig === 'night' && e.visit && e.beats.includes('danger')) w *= 0.3;
+    // a fire kept for days on end keeps the worst away, but it is also what draws things by night: the longer the streak
+    // and the more hearths of the ring burn unheld, the likelier the night visit is something that has come to see the fire
+    if (flameStreak(s) >= 3 && e.beats.includes('danger')) w *= 0.6;
+    if (trig === 'night') {
+      const a = attention(s);
+      if (e.beats.includes('suspense')) w *= 1 + 0.35 * a;
+      if (e.beats.includes('danger')) w *= 1 + 0.15 * a;
+    }
     return w;
   });
 }
@@ -376,6 +385,8 @@ export function trigger(s: GameState, trig: Trigger, routeTags?: string[], sched
     else if (hasUp(s, 'noise_trap') && e.visit !== 'yard') feed(s, 'Stones clatter off the porch boards. Something has stepped onto the porch.', 'bad');
   }
   enterScene(s, e.id);
+  // what stands between you and it, said plainly before you choose
+  if (trig === 'night' && e.visit && atCabin(s)) feed(s, houseOdds(s), 'q');
   return true;
 }
 

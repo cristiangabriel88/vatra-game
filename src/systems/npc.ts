@@ -5,13 +5,14 @@ import { ITEM } from '../content/items';
 import { LOOT } from '../content/loot';
 import { emit } from '../engine/bus';
 import { isGuest, residentsOf, resolveText, test } from '../engine/cond';
-import { chance, clamp, dayOf, feed, pickW, rint, seasonOf } from '../engine/state';
+import { chance, clamp, dayOf, deepWinter, feed, pickW, rint, seasonOf } from '../engine/state';
 import type { GameState, Job, NpcState, Stack } from '../engine/types';
 import { hasUp } from './cabin';
 import { keeperOf, keptBy, startKeeping, stopKeeping } from './hearths';
+import { noteHelped } from './listener';
 import { add, countTag, feedGained, remove } from './inv';
 import { PATCH_CAP } from './parts';
-import { mendMarks } from './world';
+import { isSnowing, mendMarks } from './world';
 
 export function npcOf(s: GameState, id: string): NpcState {
   let n = s.npcs[id];
@@ -58,6 +59,8 @@ export function beginTalk(s: GameState, id: string): void {
 export function bondAdd(s: GameState, id: string, d: number): void {
   const n = npcOf(s, id);
   n.bond = clamp(n.bond + d, -100, 100);
+  // a real kindness, not a nod: the last person you helped is the voice the dark will borrow
+  if (d >= 2) noteHelped(s, id);
 }
 export function remember(s: GameState, id: string, text: string): void {
   const n = npcOf(s, id);
@@ -155,6 +158,7 @@ function doJob(s: GameState, id: string, n: NpcState, got: [string, number][]): 
       break;
     }
     case 'forage': {
+      if (deepWinter(s) && isSnowing(s.weather) && chance(s, 0.5)) return null; // fresh deep snow hides what is left
       const tab = LOOT[seasonOf(s) === 'autumn' ? 'forage_autumn' : seasonOf(s) === 'thaw' ? 'forage_thaw' : 'forage_winter'];
       for (let i = 0; i < Math.round(2 * best); i++) {
         const row = pickW(s, tab.rows, (r) => r[1]);
@@ -255,16 +259,30 @@ export function sellPrice(s: GameState, id: string, itemId: string): number {
   const liked = wants.includes(itemId) || (it.tags ?? []).some((t) => wants.includes(t));
   return Math.max(0, Math.round(it.v * (liked ? 1.25 : 0.7) * (1 + standing(s))));
 }
-/** A trader's stock is kept in vars so it depletes and slowly refills. */
+/** What a trader carries at this time of year: the usual stock, and what they bring only in this season. */
+function fullStock(s: GameState, id: string): [string, number][] {
+  const t = NPC[id]?.trader;
+  if (!t) return [];
+  const extra = t.season?.[seasonOf(s)] ?? [];
+  return [...t.stock, ...extra.filter(([item]) => !t.stock.some(([x]) => x === item))];
+}
+/** Seasonal goods are only on the cart in their season; out of it they are not offered, whatever is left of them. */
+const inSeason = (s: GameState, id: string, item: string): boolean => fullStock(s, id).some(([x]) => x === item);
+/** A trader's stock is kept in vars so it depletes and slowly refills. A seasonal line starts empty until the next restock. */
 export function stockOf(s: GameState, id: string): [string, number][] {
   const base = NPC[id]?.trader?.stock ?? [];
-  return base.map(([item, n]) => [item, s.vars[`stock:${id}:${item}`] ?? n] as [string, number]).filter(([, n]) => n > 0);
+  return fullStock(s, id).map(([item, n]) => [item, s.vars[`stock:${id}:${item}`] ?? (base.some(([x]) => x === item) ? n : 0)] as [string, number]).filter(([, n]) => n > 0);
 }
 export function stockTake(s: GameState, id: string, itemId: string, n: number): void {
-  const base = NPC[id]?.trader?.stock.find(([i]) => i === itemId)?.[1] ?? 0;
+  if (!inSeason(s, id, itemId)) return;
+  const base = fullStock(s, id).find(([i]) => i === itemId)?.[1] ?? 0;
   const cur = s.vars[`stock:${id}:${itemId}`] ?? base;
   s.vars[`stock:${id}:${itemId}`] = Math.max(0, cur - n);
 }
 export function restock(s: GameState, id: string): void {
-  for (const [item, n] of NPC[id]?.trader?.stock ?? []) s.vars[`stock:${id}:${item}`] = n;
+  for (const [item, n] of fullStock(s, id)) s.vars[`stock:${id}:${item}`] = n;
+  s.vars[`restock_season:${id}`] = SEASONS.indexOf(seasonOf(s));
 }
+const SEASONS = ['autumn', 'firstsnow', 'winter', 'thaw'];
+/** A trader met in a new season has restocked for it, however lately you last traded. */
+export const newSeason = (s: GameState, id: string): boolean => s.vars[`restock_season:${id}`] !== SEASONS.indexOf(seasonOf(s));

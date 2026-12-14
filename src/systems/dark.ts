@@ -236,8 +236,8 @@ export function streakDawn(s: GameState): void {
   s.vars['flame_streak'] = n;
   if (n >= 3) s.stats.mind = clamp(s.stats.mind + 2);
   if (!atCabin(s)) return;
-  if (n === 3) feed(s, 'Three days and the fire has not gone out once. The cabin feels like yours. The nights have been quieter.', 'good');
-  else if (n === 7) feed(s, 'A week, and the fire has never gone out. Whatever comes to the clearing at night now stops at the edge of the light and will not cross it.', 'good');
+  if (n === 3) feed(s, 'Three days and the fire has not gone out once. The cabin feels like yours.', 'good');
+  else if (n === 7) feed(s, 'A week, and the fire has never gone out. A fire kept that long can be seen from a long way off, and not only by people.', 'q');
 }
 
 export const flameStreak = (s: GameState): number => s.vars['flame_streak'] ?? 0;

@@ -3,6 +3,7 @@ import { ENDINGS } from '../content/endings';
 import { HEARTHS, type HearthDef } from '../content/hearths';
 import { JLINKS, JOURNAL, LOCATION, NPC, NPCS } from '../content/index';
 import { ITEM, itOf } from '../content/items';
+import { LORE } from '../content/lore';
 import { PART_REPAIRS } from '../content/recipes';
 import { UPGRADE } from '../content/upgrades';
 import * as store from '../engine/save';
@@ -18,8 +19,9 @@ import * as inv from '../systems/inv';
 import { isGuest, testAll } from '../engine/cond';
 import { beginTalk, buyPrice, isHere, nameOf, npcOf, sellPrice, shortOf, stockOf } from '../systems/npc';
 import { defenceFactor, talkId } from '../systems/scenes';
-import { HOME, crossRouteMinutes, depart, knownLocations, routeMinutes, routesOf } from '../systems/travel';
-import { $, G, act, h, hooks, onRender, render, showTitle, stir, toast } from './core';
+import { HOME, closedWay, crossMinutes, crossRouteMinutes, depart, knownLocations, routeMinutes, routesOf } from '../systems/travel';
+import { $, G, act, closeModal, h, hooks, onRender, render, showTitle, stir, toast } from './core';
+import { showHistory } from './history';
 import { openSheet } from './shell';
 
 const TITLES: Record<string, string> = { pack: 'what you have', make: 'making', cabin: 'the cabin', map: 'the valley', journal: 'journal', people: 'people', trade: 'barter', menu: 'menu' };
@@ -129,7 +131,7 @@ function pack(s: GameState): (HTMLElement | null)[] {
     if (d.comfort) meta.push('a comfort to have about');
     const m = d.dur && d.repair ? game.mendCost(s, st) : null;
     const go = (fn: () => void): (() => void) => () => act(fn);
-    out.push(h('div', { class: 'detail top' }, h('h3', null, d.name), h('p', null, d.desc), h('div', { class: 'meta' }, meta.join(' · '), wetNote ? h('span', { class: 'wet' }, ` · ${wetNote}`) : null),
+    out.push(h('div', { class: 'detail top' }, h('h3', null, d.name), h('p', null, d.desc), LORE[d.id] ? h('p', { class: 'lore' }, LORE[d.id]) : null, h('div', { class: 'meta' }, meta.join(' · '), wetNote ? h('span', { class: 'wet' }, ` · ${wetNote}`) : null),
       h('div', { class: 'btns' },
         d.food ? b({ eat: 'Eat', drink: 'Drink', smoke: 'Smoke' }[game.verbOf(d.id)], go(() => game.eat(s, d.id))) : null,
         d.med && (!d.food || d.tags?.includes('antiseptic')) ? b(d.food ? `Clean a wound with ${itOf(d.id)}` : 'Use', go(() => game.useMed(s, d.id))) : null,
@@ -283,7 +285,10 @@ function fireWords(s: GameState, loc: string): string {
 
 /** The strip under the map: the nine fires in order. */
 function ringStrip(s: GameState): HTMLElement {
+  const lit = HEARTHS.filter((r) => hearthState(s, r) === 'lit').length;
+  const NUM = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'all nine'];
   return h('div', { class: 'ring' },
+    h('div', { class: 'count' }, lit === 9 ? 'The whole ring is burning.' : `${NUM[lit][0].toUpperCase()}${NUM[lit].slice(1)} of the nine fires burning.`),
     h('div', { class: 'fires' }, ...HEARTHS.map((r) => {
       const st = hearthState(s, r);
       const where = r.loc ? (st === 'unseen' ? 'not yet found' : LOCATION[r.loc].name) : 'the cabin, your own fire';
@@ -347,6 +352,26 @@ function map(s: GameState): (HTMLElement | null)[] {
   if (ring) {
     const glow = sv('filter', { id: 'ember', x: '-100%', y: '-100%', width: '300%', height: '300%' });
     glow.append(sv('feGaussianBlur', { stdDeviation: 0.9 })); defs.append(glow);
+    // the ring itself, filling in as it is relit: II to IX sunwise and back to II, each stretch between two fires you have
+    // found drawn in, and lit like an ember where both ends burn; from the first fire in the middle, a spoke to each that burns
+    const at = (r: HearthDef): { x: number; y: number } | null =>
+      !r.loc ? { x: hx, y: hy - 0.5 } : hearthState(s, r) !== 'unseen' && known.some((k) => k.id === r.loc) ? pos(s, r.loc) : null;
+    const ringG = sv('g', { class: 'ringlines' });
+    const outer = HEARTHS.slice(1);
+    outer.forEach((r, i) => {
+      const nx = outer[(i + 1) % outer.length], a = at(r), c = at(nx);
+      if (!a || !c) return;
+      const both = hearthState(s, r) === 'lit' && hearthState(s, nx) === 'lit';
+      ringG.append(sv('path', { d: `M${a.x} ${a.y}L${c.x} ${c.y}`, fill: 'none', stroke: both ? '#e07a2a' : '#4d473a', 'stroke-width': both ? 0.45 : 0.25, 'stroke-dasharray': both ? '' : '0.8 1.2', opacity: both ? 0.75 : 0.6 }));
+    });
+    const mid = at(HEARTHS[0]);
+    if (mid) for (const r of outer) {
+      const p = at(r);
+      if (!p || hearthState(s, r) !== 'lit') continue;
+      const hot = hearthState(s, HEARTHS[0]) === 'lit';
+      ringG.append(sv('path', { d: `M${mid.x} ${mid.y}L${p.x} ${p.y}`, fill: 'none', stroke: hot ? '#c8692a' : '#4d473a', 'stroke-width': 0.2, 'stroke-dasharray': '0.4 0.9', opacity: hot ? 0.6 : 0.4 }));
+    }
+    svg.append(ringG);
     for (const r of HEARTHS) {
       const st = hearthState(s, r);
       if (st === 'unseen' || (r.loc && !known.some((k) => k.id === r.loc))) continue;
@@ -392,8 +417,12 @@ function map(s: GameState): (HTMLElement | null)[] {
         h('div', null, here && here !== l.id ? 'Across the forest' : rt.name, h('span', { class: 'n', style: 'color:var(--dim);font-size:.85em' }, here && here !== l.id
           ? `  about ${Math.round(crossRouteMinutes(s, here, l.id, rt) / 6) / 10} h from ${LOCATION[here].name} · ${RISK[rt.risk]}`
           : `  about ${Math.round(routeMinutes(s, rt) / 6) / 10} h each way · ${RISK[rt.risk]}`)),
-        h('div', { class: 'btns' }, b('Set out', () => { G.sheet = null; act(() => depart(s, l.id, rt.id)); }, canGo, canGo ? '' : why)),
-        h('div', { class: 'need' }, here && here !== l.id ? 'Off the paths, straight through the trees by the map and the light.' : rt.desc)))));
+        h('div', { class: 'btns' }, (() => {
+          const shut = closedWay(s, here && here !== l.id ? crossMinutes(here, l.id, rt) : rt.min);
+          return b('Set out', () => { G.sheet = null; act(() => depart(s, l.id, rt.id)); }, canGo && !shut, shut ?? (canGo ? '' : why));
+        })()),
+        h('div', { class: 'need' }, here && here !== l.id ? 'Off the paths, straight through the trees by the map and the light.' : rt.desc,
+          closedWay(s, here && here !== l.id ? crossMinutes(here, l.id, rt) : rt.min) ? h('span', { class: 'miss' }, ' · drifted shut since the blizzard') : null)))));
     const w = inv.packWeight(s), cap = inv.capacity(s);
     const light = inv.carriedLight(s);
     pane.push(h('p', { class: 'note', style: 'margin-top:12px' }, `You would carry ${kg(w)} of ${kg(cap)}. ${light ? `Your light: ${ITEM[light.id].name.toLowerCase()}.` : 'You carry no light.'} ${s.fire.heat >= 13 ? (s.fire.banked ? 'The fire is covered with ash and burning low.' : 'The fire is burning; cover it with ash if you will be gone long.') : 'The fireplace is cold.'}`));
@@ -575,6 +604,7 @@ function menu(s: GameState): (HTMLElement | null)[] {
   out.push(sec('endings', `${seen.length} of ${ENDINGS.length}`));
   const found = ENDINGS.filter((e) => seen.includes(e.id)).map((e) => e.title);
   if (found.length) out.push(h('p', { class: 'note' }, found.join('   ')));
+  out.push(h('div', { class: 'btns' }, b('What the valley remembers', () => showHistory(() => { closeModal(); render(); }))));
   out.push(h('div', { class: 'credit-line' }, h('a', { href: 'https://cristiangabriel.dev', target: '_blank', rel: 'noopener' }, 'cristiangabriel.dev')));
   return out;
 }

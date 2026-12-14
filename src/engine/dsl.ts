@@ -58,6 +58,10 @@ export const soot = (op: Op, n: number): Cond => ({ t: 'soot', op, v: n });
 export const armed = (n = 1): Cond => ({ t: 'armed', n });
 /** You carry a working light of at least this power: candle 1, torch or oil lamp 2, storm or carbide lamp 3. */
 export const bright = (n = 1): Cond => ({ t: 'bright', n });
+/** How much the fires you keep draw what listens in the dark: 0 none, 1 noticed, 2 watched (systems/listener). */
+export const attention = (op: Op, n: number): Cond => ({ t: 'attention', op, v: n });
+/** You have two logs and a meal's worth of food to leave for a keeper. */
+export const canSupply = (): Cond => ({ t: 'canSupply' });
 /** The best tool with this tag is below good condition. */
 export const worn = (tag: string): Cond => ({ t: 'worn', tag });
 /** The player was asleep when this event began (set by sleep for night and dawn events). */
@@ -160,6 +164,8 @@ export const place = (id: string): Effect => ({ t: 'place', id });
 export const mark = (id: string): Effect => ({ t: 'mark', id, on: true });
 export const unmark = (id: string): Effect => ({ t: 'mark', id, on: false });
 export const fireAdd = (d: number): Effect => ({ t: 'fire', d });
+/** Leave two logs and a meal's worth of food for the person keeping a hearth. */
+export const supply = (id: string): Effect => ({ t: 'supply', id });
 export const fireColor = (c: 'blue' | 'green' | 'white' | 'none'): Effect => ({ t: 'firecolor', c });
 export const setWx = (to: Weather): Effect => ({ t: 'weather', to });
 export const goHome = (): Effect => ({ t: 'home' });

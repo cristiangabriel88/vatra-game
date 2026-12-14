@@ -1,4 +1,5 @@
-// Night encounters: the player is asleep or sitting up at the cabin between 23:00 and 05:00.
+// Night encounters: the player is asleep or sitting up at the cabin between 23:00 and 05:00 (sitting up, from 21:00 or
+// 22:00 once the fires are noticed: see systems/listener).
 // Every event reads true whether it woke you (woke()) or found you sitting up (awake()).
 // Ringing the bell with no clapper at dusk (bell_rung_dusk, cleared at dawn) keeps the worst visits away that night.
 import type { Encounter, JournalEntry } from '../../engine/types';

@@ -13,6 +13,7 @@ import { choicesOf, choose, closeTalk, enterScene } from '../src/systems/scenes'
 import { beginReturn, depart, knownLocations, routesOf, walkOn } from '../src/systems/travel';
 import { fireMinutes } from '../src/systems/world';
 import { bedWet, VESSEL } from '../src/systems/parts';
+import { wornStack } from '../src/systems/wet';
 
 /** `shack` lives like a homebody but never mends or improves the house, and lets the drips fall where they fall. */
 type Bot = 'homebody' | 'explorer' | 'reckless' | 'neglect' | 'shack';
@@ -112,6 +113,11 @@ function cabinStep(s: GameState, bot: Bot, r: () => number): void {
       const pick = opts.find(({ o }) => o.q === 'proper') ?? opts[0];
       if (pick) { game.repairPart(s, p, pick.i); return; }
     }
+    // clothes worn thin are mended with whatever they take
+    for (const slot of ['body', 'feet', 'hands', 'head'] as const) {
+      const st = wornStack(s, slot);
+      if (st && st.c !== undefined && st.c < 50 && game.mendCost(s, st).ok) { game.mend(s, st); return; }
+    }
   }
   const up = game.upgradesOpen(s).find((u) => game.canBuild(s, u) && (bot !== 'shack' || u.area !== 'house'));
   if (up && r() < 0.5) { game.build(s, up.id); return; }
@@ -171,9 +177,9 @@ function run(seed: number, bot: Bot, days: number): Result {
 }
 
 const runs = Number(process.argv[2] ?? 200), days = Number(process.argv[3] ?? 40);
-// npm run sim -- 200 40 hard
+// npm run sim -- 200 40 hard; BOTS=homebody,explorer limits the bots
 const MODE = (process.argv[4] ?? 'forgiving') as Mode;
-const bots: Bot[] = ['homebody', 'explorer', 'reckless', 'neglect', 'shack'];
+const bots: Bot[] = (process.env.BOTS ? process.env.BOTS.split(',') : ['homebody', 'explorer', 'reckless', 'neglect', 'shack']) as Bot[];
 const all: Result[] = [];
 const t0 = Date.now();
 for (let i = 0; i < runs; i++) all.push(run(1000 + i * 7919, bots[i % bots.length], days));

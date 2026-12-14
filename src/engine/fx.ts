@@ -4,8 +4,9 @@ import { ITEM } from '../content/items';
 import { LOOT } from '../content/loot';
 import { UPGRADE } from '../content/upgrades';
 import { add, feedGained, listItems, remove, removeTag, wearTag } from '../systems/inv';
-import { feedHearth, onHearthLit } from '../systems/hearths';
-import { beginTalk, bondAdd, keepAt, remember, restock, setNpc } from '../systems/npc';
+import { feedHearth, onHearthLit, supplyKeeper } from '../systems/hearths';
+import { onRelit } from '../systems/listener';
+import { beginTalk, bondAdd, keepAt, newSeason, remember, restock, setNpc } from '../systems/npc';
 import { canSeeSky, dripVessel, mendWorstPart, openLeak, setWindowState, settleWindow, stopLeaks } from '../systems/parts';
 import { addAilment, advance, cureAilment, forecast, nudgeFire, planNext, setMark, setWeather } from '../systems/world';
 import { emit } from './bus';
@@ -81,9 +82,12 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
         if (e.k === 'ash_line_laid') s.cabin.ashLine = e.v;
         if (e.k === 'door_barred') s.cabin.barred = e.v;
         if (e.k === 'window_lamp_lit') s.cabin.windowLamp = e.v;
-        if (e.v) s.flags[e.k] = true; else delete s.flags[e.k];
-        // a relit hearth has wood for a few days
-        if (e.v && e.k.startsWith('hearth_')) onHearthLit(s, e.k);
+        {
+          const was = !!s.flags[e.k];
+          if (e.v) s.flags[e.k] = true; else delete s.flags[e.k];
+          // a relit hearth has wood for a few days, and the night after it is answered
+          if (e.v && e.k.startsWith('hearth_') && onHearthLit(s, e.k) && !was) onRelit(s);
+        }
         break;
       case 'var': s.vars[e.k] = (s.vars[e.k] ?? 0) + e.d; break;
       case 'setvar': s.vars[e.k] = e.v; break;
@@ -109,7 +113,7 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
       }
       case 'remember': remember(s, e.id, e.text); break;
       case 'talk': beginTalk(s, e.id); break;
-      case 'trade': setNpc(s, e.id, 'meet'); if (s.npcs[e.id]?.status !== 'home' && (!s.vars[`restock:${e.id}`] || dayOf(s) - s.vars[`restock:${e.id}`] >= 5)) { restock(s, e.id); s.vars[`restock:${e.id}`] = dayOf(s); } s.trade = e.id; break;
+      case 'trade': setNpc(s, e.id, 'meet'); if (s.npcs[e.id]?.status !== 'home' && (!s.vars[`restock:${e.id}`] || dayOf(s) - s.vars[`restock:${e.id}`] >= 5 || newSeason(s, e.id))) { restock(s, e.id); s.vars[`restock:${e.id}`] = dayOf(s); } s.trade = e.id; break;
       case 'journal': addJournal(s, e.id); break;
       case 'forget': {
         const facts = s.journal.filter((j) => JOURNAL[j.id]?.tab === 'fact' || JOURNAL[j.id]?.tab === 'question');
@@ -171,6 +175,7 @@ export function apply(s: GameState, fx: Effect[] | undefined): void {
       case 'place': if (!s.cabin.placed.includes(e.id)) s.cabin.placed.push(e.id); break;
       case 'fire': nudgeFire(s, e.d); break;
       case 'feedHearth': feedHearth(s, e.loc); break;
+      case 'supply': supplyKeeper(s, e.id); break;
       case 'firecolor': s.fire.color = e.c; s.fire.colorUntil = s.t + 60; break;
       case 'weather': setWeather(s, e.to); break;
       case 'home': s.where = { at: 'cabin' }; s.node = null; emit({ type: 'home' }); break;

@@ -30,6 +30,12 @@ export const npc: NpcDef = {
     ],
     wants: ['luxury', 'jewel', 'clockwork', 'book', 'music'],
     markup: 1.2,
+    // what he brings round only at its time of year: wool before the snow, the dear things in the hard months, seed at the thaw
+    season: {
+      firstsnow: [['mittens', 1], ['wool_hat', 1], ['felt_boots', 1], ['lamp_oil', 2]],
+      winter: [['cojoc', 1], ['quilt', 1], ['antibiotics', 1], ['med_kit', 1], ['carbide', 2], ['storm_lamp', 1]],
+      thaw: [['seeds', 4], ['rubber_boots', 1], ['raincoat', 1], ['fishing_rod', 1]],
+    },
   },
 
   greet: [

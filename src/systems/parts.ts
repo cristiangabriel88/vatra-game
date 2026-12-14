@@ -18,8 +18,9 @@ const hasUp = (s: GameState, id: string): boolean => s.cabin.upgrades.includes(i
 export const hasGutter = (s: GameState): boolean => hasUp(s, 'gutter') || hasUp(s, 'old_gutter');
 
 // ------------------------------------------------------------------ wear
-/** What each part loses every day on its own. */
-const WEAR: Record<Part, number> = { roof: 0.4, walls: 0.15, door: 0, windows: 0, chimney: 0 };
+/** What each part loses every day on its own: the roof and the bottom logs most; the door on its hinges, the putty in
+ * the window and the chimney's mortar slowly but surely. Storms and hard frost wear them further (world.ts, hourly). */
+const WEAR: Record<Part, number> = { roof: 0.4, walls: 0.15, door: 0.08, windows: 0.06, chimney: 0.1 };
 
 /** What an improvement does to a part: the product of every built improvement's factor for it. */
 function improved(s: GameState, p: Part, k: 'decay' | 'storm'): number {
@@ -34,6 +35,8 @@ export function dailyWear(s: GameState, p: Part): number {
 }
 /** How much of a storm's battering reaches a part. */
 export const stormMul = (s: GameState, p: Part): number => improved(s, p, 'storm');
+/** How fast a part wears with time and frost, after its improvements. */
+export const decayMul = (s: GameState, p: Part): number => improved(s, p, 'decay');
 
 // --------------------------------------------------------------- the cold
 /** How much a window lets the cold in on top of its frame, by what fills it. */

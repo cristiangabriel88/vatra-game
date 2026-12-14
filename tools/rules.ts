@@ -8,6 +8,7 @@ import { ENDING } from '../src/content/endings';
 import { HUB } from '../src/content/hub';
 import { ENCOUNTER, ENCOUNTERS, JLINKS, JOURNAL, LOCATIONS, NPC, NPCS, SCENES } from '../src/content/index';
 import { ITEMS } from '../src/content/items';
+import { LORE } from '../src/content/lore';
 import { MARKS } from '../src/content/marks';
 import { PART_REPAIRS, RECIPES } from '../src/content/recipes';
 import { UPGRADES } from '../src/content/upgrades';
@@ -20,7 +21,7 @@ const find = (rule: string, msg: string): void => { out.push({ rule, msg }); };
 
 /** Rules that fail the run. Every rule is an error now that the content is clean; a new rule starts as a warning until the content meets it. */
 export const ERROR_RULES = new Set<string>([
-  'arrival-movein', 'bye', 'ctx-object', 'ctx-time', 'ctx-weather', 'dup-key', 'flags-dead', 'flags-unset', 'food-unit', 'food-verb', 'greet', 'item-use', 'join-label', 'join-room', 'later-trig', 'long', 'manual-orphan', 'repeat-cost', 'stat-only', 'style', 'vars-dead', 'vars-unset', 'was',
+  'arrival-movein', 'bye', 'ctx-object', 'ctx-time', 'ctx-weather', 'dup-key', 'flags-dead', 'flags-unset', 'food-unit', 'food-verb', 'greet', 'item-use', 'join-label', 'join-room', 'later-trig', 'long', 'lore', 'manual-orphan', 'repeat-cost', 'stat-only', 'style', 'vars-dead', 'vars-unset', 'was',
 ]);
 
 // ------------------------------------------------------------------ helpers
@@ -255,6 +256,12 @@ for (const n of NPCS as NpcDef[]) {
   for (const b of n.bye ?? []) lintVariants(b.text, ctx, b.if ?? [], `npc ${n.id} bye "${b.label}"`);
 }
 for (const it of ITEMS) for (const [re, what] of STYLE) if (re.test(it.desc)) find('style', `item ${it.id}: ${what}: "${it.desc}"`);
+// item lore: every line belongs to a real item, keeps the house style, and stays short enough to read in the pack
+for (const [id, text] of Object.entries(LORE)) {
+  if (!ITEMS.some((it) => it.id === id)) find('lore', `lore for '${id}', which is no item`);
+  if (words(text) > 45) find('long', `lore ${id}: ${words(text)} words (split it)`);
+  for (const [re, what] of STYLE) if (re.test(text)) find('style', `lore ${id}: ${what}: "${text.slice(0, 90)}"`);
+}
 
 export function runRules(): Finding[] { return out; }
 export { asked as MOVE_IN_SCENES };

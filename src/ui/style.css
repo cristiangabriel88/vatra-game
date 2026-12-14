@@ -176,6 +176,8 @@ button:focus-visible { outline: 1px solid var(--amber); outline-offset: 3px; }
 .ring .fire.cold { color: var(--dim); }
 .ring .fire.unseen i { border-style: dotted; }
 .ring .note { text-align: center; margin: 4px 0 0; }
+.ring .count { text-align: center; color: var(--dim); font-style: italic; font-family: var(--italic); font-size: 0.85em; margin: 0 0 4px; }
+.detail .lore { font-style: italic; font-family: var(--italic); color: var(--dim); font-size: 0.92em; }
 #sheet.map .body { padding-top: 10px; padding-bottom: 12px; font-size: 0.92em; }
 #sheet.map .ring { margin: 6px 0 0; }
 .mapinfo { display: grid; height: 18em; margin-top: 8px; border-top: 1px solid var(--line); overflow-y: auto; overflow-x: hidden; }
@@ -233,6 +235,13 @@ label.opt { display: flex; justify-content: space-between; align-items: center; 
 #modal .choices .listen { margin-top: 44px; }
 #modal .choices button:hover { border-bottom-color: var(--amber); color: #f4e7c5; }
 #modal .choices small { display: block; color: var(--dim); font-style: italic; font-family: var(--italic); font-size: 0.8em; max-width: 30em; }
+#modal .box.hist { max-width: 38em; max-height: 88vh; overflow-y: auto; text-align: left; padding-right: 8px; }
+#modal .box.hist h2 { text-align: center; }
+#modal .box.hist h3 { font-weight: 400; font-variant: small-caps; letter-spacing: 0.2em; color: var(--dim); font-size: 0.9em; margin: 22px 0 6px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+#modal .box.hist ul { list-style: none; margin: 0; padding: 0; }
+#modal .box.hist li { margin: 0 0 4px; color: var(--ink); }
+#modal .box.hist li b { font-weight: 400; color: #eadcb8; }
+#modal .box.hist .dim { color: var(--faint); font-style: italic; font-family: var(--italic); }
 #modal .foot { margin-top: 40px; color: var(--faint); font-size: 0.8em; font-style: italic; font-family: var(--italic); }
 #toast { position: fixed; left: 50%; top: 54px; transform: translateX(-50%); z-index: 30; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: center; }
 #toast div.click { pointer-events: auto; cursor: pointer; }

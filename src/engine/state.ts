@@ -43,6 +43,9 @@ export function seasonOf(s: GameState): Season {
   if (d <= 24) return 'firstsnow';
   return 'winter';
 }
+/** The deep winter: days 30 to 40, before any thaw. The coldest nights, the worst snow, nothing to forage. */
+export const DEEP_FROM = 30, DEEP_TO = 40;
+export const deepWinter = (s: GameState): boolean => !s.flags['thaw'] && dayOf(s) >= DEEP_FROM && dayOf(s) <= DEEP_TO;
 export const clockText = (s: GameState): string => {
   const h = Math.floor(hourOf(s));
   const m = Math.floor(s.t % 60);

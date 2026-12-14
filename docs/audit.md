@@ -166,8 +166,8 @@ Fixed on 2026-12-14, with tests in `tests/fixes.test.ts`:
 79. **OPEN: customs barely work** (old #33, M). "Call out" after dark forces a name even when you know the custom (`travel.ts:91`); the Borrowed need a resident (`night.ts:305`); `know_custom_knock` is read by no knock night; `know_listener` only by Simion. The dark-clock salt choices (0dbc1f9) are the first customs with teeth.
 80. **OPEN: the Tall Quiet almost never comes** (old #34, S). Still weather weights are unchanged (`world.ts:24-26`, `:64`).
 81. **PARTLY: mind barely drops for a careful player** (old #35, M). New drains exist (the dark clock, boarded windows, shelter rank) but the lowest mind averages 46 to 54 for the normal bots, and comfort's effect stops at 40 (`world.ts:572`) while about 55 is available. Low-mind text (38 variants) is still rare.
-82. **OPEN: clothes never wear** (M). About 20 garments have wear and repair settings, warmth scales with condition (`inv.ts:233`), but nothing lowers condition. One mend makes a garment perfect forever.
-83. **OPEN: the house stops needing upkeep** (M). Door, window and chimney never wear (`parts.ts:22`); roof wear drops from 0.4 to 0.06 a day with shingles and tar paper; storms never touch doors (`world.ts:747-751`). So the double window's "no wear", the lime render's slower wear and the storm door's protection do nothing.
+82. **DONE by 94** (2026-12-14). Was: clothes never wear (M). About 20 garments have wear and repair settings, warmth scales with condition (`inv.ts:233`), but nothing lowers condition. One mend makes a garment perfect forever.
+83. **DONE by 94** (2026-12-14). Was: the house stops needing upkeep (M). Door, window and chimney never wear (`parts.ts:22`); roof wear drops from 0.4 to 0.06 a day with shingles and tar paper; storms never touch doors (`world.ts:747-751`). So the double window's "no wear", the lime render's slower wear and the storm door's protection do nothing.
 84. **OPEN: insulation erases winter** (M). Full insulation adds +48 to the fire's warmth cap (`world.ts:207`); a low fire on a winter night still gives about 98.
 85. **OPEN: residents' jobs** (old #37, S). The trap and fish jobs need no gear (`npc.ts:179-180`); mending uses no materials. The fishing loot table is never rolled (`content/loot.ts:23`).
 86. **OPEN: the late game runs out of things to want** (M). Most upgrades cost boards and nails (1 log, 2 boards; 1 scrap, 6 nails), so the 70 can be built early. Trade dries up (Vasile 18 goods, Radu 9, no restock worth having). The fire steel never wears; an oil lamp burns about 67 hours and a flask adds 20 to 40. Food-keeping upgrades add +1.4 together and only help fresh food. The garden gives about 5 food a day against 50 needed.
@@ -192,9 +192,11 @@ Simulator, 2026-12-14, `npm run sim -- 200 40` and `-- 200 40 hard` (40 runs per
 
 No run reached an ending; 0 errors or stalls. On 2026-12-11 the homebody died 10% (forgiving) and 33% (hard); cabin parts, water and house rank since then moved it. Re-run after the 2026-12-14 exploit fixes: the same within one run per bot (forgiving explorer 28%).
 
+After items 94 to 96, 98, 100, 106, 107, 110 and 114 (2026-12-14), homebody and explorer, 80 runs each on matched seeds (`BOTS=homebody,explorer npx tsx tools/simulate.ts 160 40 [hard]`): forgiving 33% and 29% (before 34% and 33%), hard 88% and 74% (before 81% and 68%). Switching each new system off in turn showed the deep winter as the only one that moved deaths; its flat temperature drop and its year-round barren forage were taken out for that reason. The bots now mend clothes worn below half.
+
 90. **QUESTION: is hard mode too hard for a careful player?** At 85%, staying home is deadlier than exploring (60%). Cold is the killer. Forgiving is fine as decided.
 91. **QUESTION: thirst kills again.** 2 to 19 deaths per 40 runs, against 1 in 200 before 64ef864. Part may be the bots (they may not pack a vessel or fit the well lid). Check the bots before changing the game.
-92. **OPEN: the game gets easier the longer the fire burns** (M). After 3 days unbroken, danger is x0.6; after 7, night visits are x0.18 (`scenes.ts:344-346`); the streak also gives +2 mind a day (`dark.ts:237`). Nothing scales with the day count. This is the main reason the middle goes quiet. See item 97.
+92. **DONE by 96** (2026-12-14). Was: the game gets easier the longer the fire burns (M). After 3 days unbroken, danger is x0.6; after 7, night visits are x0.18 (`scenes.ts:344-346`); the streak also gives +2 mind a day (`dark.ts:237`). Nothing scales with the day count. This is the main reason the middle goes quiet. See item 97.
 93. **OPEN: the simulator records no stock levels** (S). Add wood, food and water at day 10, 20, 30 to `Result` (`tools/simulate.ts:139`) so pressure changes can be measured.
 
 ## 9. Ideas and features
@@ -202,15 +204,15 @@ No run reached an ending; 0 errors or stalls. On 2026-12-11 the homebody died 10
 Ranked within each group. Verdicts on the perspective doc's ideas are in brackets.
 
 **Late game (high priority).**
-94. **Wear that never ends** (M). Clothes wear with outdoor hours, wet and work; door, window and chimney wear with weather and storms. Turns on items 82 and 83 and makes the dead upgrade effects real. Mending stays a real choice of materials.
-95. **A deep-winter phase** (M). Days 30 to 40: colder nights, blizzards that close the long routes for a day or two, forage near zero, the well freezing more. The thaw (day 45) becomes relief. Mark it with a fixed season beat (item 73). [Perspective "winter as the antagonist": yes.]
-96. **The Listener escalates** (M). Invert item 92: a long fire streak and each relit hearth draw attention. Knocks come earlier, the Borrowed use the name of the last person you helped, the night after a relight is the hardest. Each hearth becomes a gate you win and then hold. [Perspective "every relit hearth wakes something": yes.]
+94. **DONE** (2026-12-14): clothes wear with outdoor hours, hard work, travel (boots), wet and frost, down to rags that still keep a little heat, never to nothing (`systems/garb.ts`); the feed says so at half and at a quarter. Door, window and chimney now wear (`parts.ts`), storms batter the door, and frost cracks a hot chimney on the coldest nights, so the double window, the lime render and the storm door do something. Closes 82 and 83.
+95. **DONE** (2026-12-14): days 30 to 40, until the thaw, are the deep winter (`deepWinter` in `state.ts`). More blizzards and hard frosts, a blizzard drifts the long ways (two hours and more) shut for a day or two after it ends, while fresh snow falls half the forage hours bring nothing (resident foragers too), the well freezes three dawns in four. Three mornings before, the sky warns you to lay in wood and food; the dawn says when it starts and when it lifts, and the journal keeps a note. A flat drop of the temperature was tried and dropped: it raised the deaths too much. Left: a fixed story beat for it (item 73).
+96. **DONE** (2026-12-14): the Listener's attention (`systems/listener.ts`) grows with the fire streak and with each ring hearth that burns unheld. It brings the knocks an hour or two sooner, makes night visits likelier and more often unsettling (suspense x1+0.35a, danger x1+0.15a, both on top of the streak's x0.6 against danger), and the night after a relight always brings a visit to the door (`night.relit_answer`). A Borrowed voice uses the name of the last person you really helped (`night.borrowed_name`), and at the top something watches from the yard (`night.watched`). The dawn says when attention rises or falls. A hearth is held while its keeper has been supplied in the last six days, and a held hearth draws nothing. Closes 92.
 97. **Hearths as the late-game sink** (M). Builds on ea3dafd: storms or a Knocker can put out an unkept hearth; keepers need supplying (wood, food) or they come home. [Perspective "hearths can go out": mostly done.]
-98. **A use for late resources** (M). Things worth spending on after day 20: supplying keepers (97), Vasile restocking rare goods by season, gifts that open late topics.
+98. **PARTLY DONE** (2026-12-14): keepers can be supplied with two logs and a meal's food ("Leave food and wood for..."), which holds their hearth against the Listener; Vasile carries winter gear at first snow, the rare things (cojoc, quilt, antibiotics, med kit, carbide, storm lamp) in deep winter and seeds and rain gear at the thaw, and restocks when the season turns. Left: gifts that open late topics.
 
 **Replayability (high priority).**
 99. **Exclusive questlines** (M). Romances (item 60); Dorin's fate against Bogdan's trust; Costin's theft against Vasile's book. Runs differ and players compare. [Perspective: yes.]
-100. **Run history** (M). A screen with endings seen, people's fates seen, days kept, hearths lit, notches cut. [Perspective "records worth chasing" and "ending-specific lore unlocks": yes.]
+100. **DONE** (2026-12-14): "What the valley remembers" on the title and in the menu (`ui/history.ts`, `engine/history.ts`): endings found, the furthest each person's fate has gone, days kept, hearths lit, notches cut, and the last ten runs with how they ended. Kept in the browser, forty runs.
 101. **New Game Plus** (L). After any ending: the journal's customs and confirmed facts carry over; the valley is deeper (earlier winter, more Borrowed, a station level only open on a second run). [Perspective: yes, after 100.]
 102. **Past runs on the keepers' wall** (M). Each finished run adds a tally to the passage, with one line or a small cache. Fits the 31 tallies exactly. [Perspective: kept, lower priority.]
 103. **Seeded valley** (L). Vary where key items lie, which hearth is hard, the order routes close. [Perspective: kept, lower priority.]
@@ -218,17 +220,17 @@ Ranked within each group. Verdicts on the perspective doc's ideas are in bracket
 
 **Story depth.**
 105. **The late beats** from section 6, and endings that read romances, keepers and the dead (58). (M to L)
-106. **A ring map that fills in** (S). The nine fires and which burn. [Perspective: yes.]
-107. **A dusk hook** (S). At dusk, one open journal question or one sign in the sky. [Perspective: yes.]
+106. **DONE** (2026-12-14): the map draws the ring of nine, with the fires that burn joined and lit, and the ring strip counts them.
+107. **DONE** (2026-12-14): at five, once a day (`systems/dusk.ts`), either an open journal question comes back to mind or there is a sign in the sky: smoke over the ring fires that burn, rooks over the clearing when the fires are watched, the weather coming. Not when asleep or with the window boarded.
 108. **Readable documents** (M). Petra's roll, Toma's pages, station memos, Reel 9 as readable text in the journal. [Perspective: yes.]
 109. **A deduction board** (M). Link journal notes into conclusions; the linking already exists. Pairs with item 71. [Perspective: yes.]
-110. **Item lore** (M). Short descriptions on found belongings that tell part of a walker's life. [Perspective: yes.]
+110. **DONE** (2026-12-14): about 55 belongings carry a line of lore in the pack (`content/lore.ts`), checked by the validator. Clothes, tools, the house's things and the walkers' salvage.
 111. **Chores that change over time** (M). Chopping with Bogdan teaches a custom; night water tests the name rule. [Perspective: yes.]
 112. **A different home house per run** (L). [Perspective: kept, but it conflicts with the fixed register and coat tape; low.]
 
 **Learnable danger.**
 113. **Tells before danger** (M). A readable sign before each dangerous encounter: ember-moths before the fire dies, the Still before the Tall Quiet, birds going quiet before a Borrowed voice. Read the sign and answer with the custom, and you are nearly safe. [Perspective: yes.]
-114. **Odds hinted in the text** (S to M). "Your lamp throws light to the far wall" against "the candle shows you three steps". [Perspective: yes.]
+114. **DONE** (2026-12-14): the odds show in the text (`systems/odds.ts`). Setting out after dark and entering a tunnel or mine says how far your light reaches; a night visit at the cabin reads the house (bar, ash line, lamp, an open window, a loose door) and says how it stands; risky choices carry a hover line with the stakes.
 115. **A customs codex** (M). Each custom starts as a rumour and is confirmed by what happened. Builds on item 79. [Perspective: yes.]
 116. **Breaking a custom on purpose** (M). Some secrets open only by answering the Borrowed or opening on the third knock, at a real cost. [Perspective: yes.]
 
@@ -243,7 +245,7 @@ Ranked within each group. Verdicts on the perspective doc's ideas are in bracket
 
 1. **Text fixes that cost little:** 49, 51, 54 and 57 are done; finish 52 (Petra, Toma, Bogdan, Costin).
 2. **The canon rewrites:** 47, 48, 53. One sitting, then the playback and Matei lines.
-3. **Late-game pressure:** 94, 95, 96, with 93 first so the simulator can show the effect. This is the biggest change to how a run feels.
+3. **Late-game pressure:** 94, 95, 96 and most of 98 are in (2026-12-14). Next: 97 (unsupplied keepers going home) and 93.
 4. **Endings and people:** 55, 56, 58, 60, 61, 69. Then the threads 63 to 67.
 5. **Replayability:** 99, 100, then 101.
 6. **Learnable danger:** 113, 114, 115, with 78 and 79.

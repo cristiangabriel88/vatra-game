@@ -8,6 +8,7 @@ import { hasUp } from './cabin';
 import { darkStage, tellFedBy } from './dark';
 import { capacity, packWeight } from './inv';
 import { shortOf } from './npc';
+import { lightOdds, needLight } from './odds';
 import { enterScene, trigger } from './scenes';
 import { advance, isSnowing, isWet, setMark, sunOut, travelSlow } from './world';
 
@@ -46,10 +47,20 @@ export const crossRouteMinutes = (s: GameState, fromId: string, toId: string, r:
 /** Under the trees: everything but open roads and the rail line. Untagged routes are forest paths. */
 export const underTrees = (r: RouteDef): boolean => !r.tags?.length || r.tags.some((t) => t !== 'road' && t !== 'rail');
 
+/** A way this long or longer is closed by the drifts after a deep-winter blizzard. */
+export const LONG_WAY = 120;
+/** Why this way cannot be walked now, or null: the drifts after a blizzard in the deep winter close the long ways. */
+export function closedWay(s: GameState, min: number): string | null {
+  if ((s.vars['drifts_until'] ?? 0) <= s.t || min < LONG_WAY) return null;
+  return 'Since the blizzard the snow on the long ways lies in drifts deeper than your waist. Not for a day or two.';
+}
+
 export function depart(s: GameState, locId: string, routeId: string): void {
   const l = LOCATION[locId];
   const r = l?.routes.find((x) => x.id === routeId);
   if (!l || !r) return;
+  const shut = closedWay(s, s.where.at === 'loc' ? crossMinutes(s.where.loc, locId, r) : r.min);
+  if (shut) { feed(s, shut, 'q'); return; }
   if (s.where.at === 'loc') {
     const from = s.where.loc;
     if (from === locId) return;
@@ -58,6 +69,7 @@ export function depart(s: GameState, locId: string, routeId: string): void {
     s.scene = null; s.node = null; s.talk = null;
     const named = (n: string): string => n.replace(/^The /, 'the ');
     feed(s, `You leave ${named(LOCATION[from].name)} behind and strike out across the forest for ${named(l.name)}, keeping off the paths.`);
+    if (needLight(s)) feed(s, lightOdds(s), 'q');
     emit({ type: 'sound', id: 'walk' });
     if (s.companion) feed(s, `${shortOf(s, s.companion)} walks a few paces behind.`, 'q');
     return;
@@ -68,6 +80,7 @@ export function depart(s: GameState, locId: string, routeId: string): void {
   s.cabin.barred = false; delete s.flags['door_barred'];
   emit({ type: 'sound', id: 'door' });
   feed(s, `You pull the door to and take ${r.name.toLowerCase()}. ${r.desc}`);
+  if (needLight(s)) feed(s, lightOdds(s), 'q');
   if (underTrees(r)) emit({ type: 'sound', id: 'walk' });
   if (s.companion) feed(s, `${shortOf(s, s.companion)} walks a few paces behind.`, 'q');
 }
@@ -125,6 +138,8 @@ function arrive(s: GameState, l: LocationDef): void {
   if (l.real && s.visited[l.id] === 1) feed(s, 'This is not where the map puts it. You strike out the forester\'s mark and ink in a truer one.', 'q');
   enterScene(s, l.start);
   s.node = l.start;
+  // underground, how far you can see is how safe you are
+  if (l.kind === 'tunnel' || l.kind === 'mine') feed(s, lightOdds(s), 'q');
 }
 
 /** Legs of about 40 minutes, and never fewer than two, so even a short walk has one point where something can happen on the way. */

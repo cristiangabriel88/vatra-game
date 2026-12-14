@@ -5,13 +5,16 @@ import { isPluralName, ITEM, plural } from '../content/items';
 import { emit } from '../engine/bus';
 import { addJournal, unlockFeature } from '../engine/fx';
 import { isDark, residentsOf } from '../engine/cond';
-import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, pickW, rint, rnd, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from '../engine/state';
+import { atCabin, chance, clamp, DAY, dayOf, DEEP_FROM, deepWinter, feed, hasFeature, hourOf, phaseOf, pickW, rint, rnd, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from '../engine/state';
 import type { Feature, GameState, ItemDef, Part, Season, Slot, Stack, StatKey, Weather } from '../engine/types';
 import { bonus, comfort, hasUp, HOME_RANKS, homeRank, type HomeRank } from './cabin';
-import { bedWet, boarded, dailyWear, glass, hasGutter, leakHour, roomLit, settleWindow, stormMul, tightness } from './parts';
+import { bedWet, boarded, dailyWear, decayMul, glass, hasGutter, leakHour, roomLit, settleWindow, stormMul, tightness } from './parts';
 import { add, feedGained, carriedLight, clothingWarmth, count, countTag, fixEquip, remove, removeTag } from './inv';
 import { darkHourly, darkStage, DARK_DRAIN, onFireDied, residentsTend, streakDawn, tickDark } from './dark';
+import { duskHook } from './dusk';
+import { tickClothes } from './garb';
 import { hearthDawn } from './hearths';
+import { listenerDawn } from './listener';
 import { npcDawn, setNpc, shortOf } from './npc';
 import { pestDawn, pestSleep } from './pests';
 import { anyFrozen, canWet, exposed, fireHere, MAT, WET_SLOTS, wetness, wornStack } from './wet';
@@ -63,6 +66,8 @@ function rollWeather(s: GameState, after: Weather, at: number): Weather {
     if ((k === 'mist' || k === 'fog') && darkish) x *= 2;
     if (k === 'still') x *= dayOf(s) < 4 ? 0 : s.director.tension < 35 ? 1.6 : 0.5;
     if (k === 'storm' || k === 'blizzard') x *= s.mode === 'forgiving' ? 0.7 : 1;
+    // the deep winter: more snow, more blizzards, hard frost, less clear sky
+    if (deepWinter(s)) x *= k === 'blizzard' ? 1.4 : k === 'snow' ? 1.2 : k === 'frost' ? 1.3 : k === 'clear' ? 0.8 : 1;
     return x;
   }) ?? 'overcast';
 }
@@ -153,6 +158,8 @@ function nextWeather(s: GameState): void {
   feed(s, lines[Math.floor(rnd(s) * lines.length)], 'q');
   if (w === 'storm') emit({ type: 'sound', id: 'thunder' });
   if (w === 'still') emit({ type: 'sound', id: 'silence' });
+  // a deep-winter blizzard leaves the long ways drifted shut for a day or two after it
+  if (w === 'blizzard' && deepWinter(s)) s.vars['drifts_until'] = Math.max(s.vars['drifts_until'] ?? 0, s.weatherUntil + rint(s, 1, 2) * DAY);
 }
 
 export const isWet = (w: Weather): boolean => ['drizzle', 'rain', 'downpour', 'storm'].includes(w);
@@ -748,12 +755,18 @@ function hourly(s: GameState, act: Activity = 'idle'): void {
     // closed shutters take half the battering off the glass; storm shutters take all of it
     if (!hasUp(s, 'storm_shutters')) p.windows = clamp(p.windows - (hasUp(s, 'shutters') ? 0.15 : 0.3) * stormMul(s, 'windows'));
     p.chimney = clamp(p.chimney - (hasUp(s, 'chimney_cowl') ? 0.1 : 0.3) * stormMul(s, 'chimney'));
+    // the wind works the door on its hinges; a storm door takes all of it
+    if (s.weather !== 'downpour') p.door = clamp(p.door - 0.2 * stormMul(s, 'door'));
     settleWindow(s);
   }
+  // a hard frost on a hot chimney: the mortar cracks between the cold outside and the fire within
+  if (outsideTemp(s) < -8 && s.fire.heat > 30) p.chimney = clamp(p.chimney - 0.04 * decayMul(s, 'chimney'));
   if (isWet(s.weather)) s.vars['rain_hours'] = (s.vars['rain_hours'] ?? 0) + 1;
   if (isSnowing(s.weather)) { s.vars['snow_hours'] = (s.vars['snow_hours'] ?? 0) + 1; s.vars['last_snow'] = dayOf(s); }
   leakHour(s);
   fabricHour(s);
+  // as the light goes: one thought you cannot put down, or one thing in the sky
+  if (Math.floor(hourOf(s)) === 17) duskHook(s);
   // tension eases with time
   const d = s.director;
   d.tension = clamp(d.tension - (atCabin(s) && s.fire.heat >= 13 ? 0.9 : 0.4));
@@ -981,14 +994,32 @@ function dawn(s: GameState): void {
 
   streakDawn(s);
   for (const k of Object.keys(s.flags)) if (k.endsWith('_today')) delete s.flags[k];
-  // on a hard winter morning the well freezes over, unless it has a lid
-  if (hasFeature(s, 'well') && !hasUp(s, 'well_cover') && (seasonOf(s) === 'winter' || (seasonOf(s) === 'firstsnow' && outsideTemp(s) < -4)) && chance(s, 0.4)) s.flags['well_frozen_today'] = true;
+  // on a hard winter morning the well freezes over, unless it has a lid; in the deep winter, most mornings
+  if (hasFeature(s, 'well') && !hasUp(s, 'well_cover') && (seasonOf(s) === 'winter' || (seasonOf(s) === 'firstsnow' && outsideTemp(s) < -4)) && chance(s, deepWinter(s) ? 0.75 : 0.4)) s.flags['well_frozen_today'] = true;
+  deepWinterDawn(s);
+  listenerDawn(s);
   delete s.flags['bell_rung_dusk'];
   hearthDawn(s);
   pestDawn(s);
   houseDawn(s);
   npcDawn(s);
   emit({ type: 'dawn' });
+}
+
+/** The deep winter comes in on day 30 and breaks after day 40: each said once, on the morning it happens, and a few
+ *  mornings before it comes the signs say it is on the way, time enough to lay in wood and food. */
+function deepWinterDawn(s: GameState): void {
+  const home = atCabin(s);
+  if (dayOf(s) === DEEP_FROM - 3 && !s.flags['thaw'] && home) feed(s, 'The sky has gone hard and pale, and the birds that stayed have left the ridge. A deeper cold is coming, and soon: under it, little will be found in the woods. Lay in wood and food while you can.', 'q');
+  if (deepWinter(s) && !s.flags['deep_winter']) {
+    s.flags['deep_winter'] = true;
+    addJournal(s, 'deep_winter');
+    if (home) feed(s, 'The frost in the night was the hardest yet. The nails in the walls crack like shots, the snow squeaks underfoot, and your breath freezes on the blanket. This is the deep winter.', 'bad');
+  } else if (s.flags['deep_winter'] && !deepWinter(s)) {
+    delete s.flags['deep_winter'];
+    delete s.vars['drifts_until'];
+    if (home && !s.flags['thaw']) feed(s, 'The worst of the cold has broken. The air still bites, but the nails have stopped cracking in the walls, and at midday water drips from the eaves.', 'good');
+  }
 }
 
 // --------------------------------------------------------------------- advance
@@ -1008,6 +1039,7 @@ export function advance(s: GameState, minutes: number, act: Activity = 'idle'): 
       tickDark(s);
       if (s.t >= s.weatherUntil) nextWeather(s);
       tickWet(s, f, act);
+      tickClothes(s, f, act);
       tickBody(s, f, act);
       tickLight(s, f);
       if (Math.floor(prev / 60) !== Math.floor(s.t / 60)) hourly(s, act);

@@ -82,6 +82,8 @@ export type Cond =
   | { t: 'keeps'; id?: string; loc?: string } // someone keeps a hearth fire: this person, at this hearth, or both
   | { t: 'spent'; id: string; n: number }   // at most n ordinary topics with this person are still unheard
   | { t: 'hdays'; loc: string; op: Op; v: number } // days of wood left in this relit hearth (0 when cold)
+  | { t: 'attention'; op: Op; v: number }   // how much the fires you keep draw what listens in the dark (systems/listener)
+  | { t: 'canSupply' }                       // you have two logs and a meal's worth of food to leave for a keeper
   | { t: 'not'; c: Cond }
   | { t: 'any'; cs: Cond[] }
   | { t: 'all'; cs: Cond[] };
@@ -140,6 +142,7 @@ export type Effect =
   | { t: 'mark'; id: string; on: boolean }          // leave (or clear) a trace in the cabin: see content/marks.ts
   | { t: 'fire'; d: number }                      // nudge hearth heat
   | { t: 'feedHearth'; loc: string }              // a log on a relit hearth: a day more of fire, up to five
+  | { t: 'supply'; id: string }                   // leave two logs and a meal's worth of food for this keeper
   | { t: 'firecolor'; c: 'blue' | 'green' | 'white' | 'none' }
   | { t: 'weather'; to: Weather }
   | { t: 'home' }                                 // return to the cabin immediately
@@ -401,7 +404,8 @@ export interface NpcDef {
   best?: Job;
   /** Item placed in the cabin when they move in. */
   keepsake?: string;
-  trader?: { stock: [string, number][]; wants: string[]; markup?: number };
+  /** season: what they bring only at that time of year, on top of the usual stock. */
+  trader?: { stock: [string, number][]; wants: string[]; markup?: number; season?: Partial<Record<Season, [string, number][]>> };
   /** First line when a conversation opens; variants by state (first talk, trust, place, time, recent events). */
   greet?: Text;
   /** How the conversation is closed: the first entry whose `if` holds is offered. Default: "Leave it there". */

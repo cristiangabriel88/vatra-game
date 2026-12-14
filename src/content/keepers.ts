@@ -3,10 +3,11 @@
 //  - the talk topic "Ask her to keep one of the hearth fires", offered late (few topics left, some trust);
 //  - the scene `keep.<id>`, where you name the hearth (the stubborn reach it through their own argument scene);
 //  - in each hearth room: put a log on the fire, fill a clay pot with embers, speak with whoever keeps it;
+//  - in each hearth room: leave food and wood for whoever keeps it (a kept, supplied fire draws nothing in the dark);
 //  - at each hearth-house's first scene: speak with whoever keeps it.
 import {
-  all, any, bond, feedHearth, flag, give, has, hasTag, hdays, keepAt, keeps, not, npc, remember, since, spent, take,
-  takeTag, talk, talks,
+  all, any, bond, bondUp, canSupply, feedHearth, flag, give, has, hasTag, hdays, keepAt, keeps, not, note, npc, remember,
+  since, spent, supply, take, takeTag, talk, talks,
 } from '../engine/dsl';
 import type { Choice, Cond, LocationDef, NpcDef, Scene } from '../engine/types';
 import { HEARTH_AT, MAX_DAYS, RING } from './hearths';
@@ -79,6 +80,16 @@ function roomChoices(loc: string): Choice[] {
   ];
 }
 
+/** Leave supplies for the person who keeps this hearth: a choice for each keeper who could be keeping it. */
+function supplyChoices(loc: string, keepers: NpcDef[]): Choice[] {
+  return keepers.filter((n) => !n.keeper!.own || n.keeper!.own === loc).map((n) => ({
+    id: `hearth_supply_${n.id}`, label: `Leave food and wood for ${callOf(n)}`, if: [keeps(n.id, loc), since(`supplied:${n.id}`, '>=', 3)],
+    needs: [canSupply()], hint: 'You need two logs and a good meal\'s worth of food to leave.', time: 10,
+    text: `You stack two logs by the hearth and set the food on the shelf where ${callOf(n)} will find it. ${callOf(n)} looks at it a long while before saying thank you. A fire kept and fed like this is a fire held.`,
+    fx: [supply(n.id), bondUp(n.id, 2), note('fires_seen'), remember(n.id, `You brought ${n.keeper!.pro} food and wood for the fire.`)],
+  }));
+}
+
 /** Adds the keeper topics and room choices to the loaded content, and returns the new scenes to register. */
 export function keeperContent(npcs: NpcDef[], locations: LocationDef[]): Scene[] {
   const out: Scene[] = [];
@@ -100,7 +111,7 @@ export function keeperContent(npcs: NpcDef[], locations: LocationDef[]): Scene[]
     if (room) {
       // after the relighting choice, so the fire's own choices sit together
       const at = room.choices.findIndex((c) => c.fx?.some((e) => e.t === 'flag' && e.k === h.flag && e.v));
-      room.choices.splice(at + 1, 0, ...roomChoices(l.id));
+      room.choices.splice(at + 1, 0, ...roomChoices(l.id), ...supplyChoices(l.id, keepers));
       room.choices.unshift(...speak(l.id));
     }
     if (start && start !== room) start.choices.unshift(...speak(l.id));

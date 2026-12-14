@@ -7,13 +7,14 @@ import { UPGRADE, UPGRADES } from './content/upgrades';
 import { emit } from './engine/bus';
 import { residentsOf, testAll } from './engine/cond';
 import { addJournal, apply, rollLoot, unlockFeature } from './engine/fx';
-import { atCabin, chance, clamp, DAY, dayOf, feed, hasFeature, hourOf, phaseOf, rint, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from './engine/state';
+import { atCabin, chance, clamp, DAY, dayOf, deepWinter, feed, hasFeature, hourOf, phaseOf, rint, seasonOf, stretchOf, toldThisStretch, whileTimePasses } from './engine/state';
 import type { GameState, Job, LeakSpot, Part, Recipe, Stack, Upgrade, WindowState } from './engine/types';
 import { canPay, displaySlots, hasTools, hasUp, pay } from './systems/cabin';
 import { add, feedGained, bestTool, lightSource, type Light, count, countSpendable, countTag, fixEquip, move, reach, remove, removeTag, wearTag } from './systems/inv';
 import { bedWet, dripVessel, LEAK_WHERE, leakWant, PATCH_CAP, VESSEL, vesselsInUse, workSlow } from './systems/parts';
 import { bondAdd, buyPrice, giftValue, npcOf, remember, sellPrice, shortOf, stockOf, stockTake } from './systems/npc';
 import { darkStage, encounterMul, gapMin, tellFedBy } from './systems/dark';
+import { nightFrom, nightMul } from './systems/listener';
 import { enterScene, onSceneClosed, trigger } from './systems/scenes';
 import { type Activity, addAilment, advance, bedWarmth, cureAilment, GRATE_KG, grateLoad, isSnowing, isWet, litOf, mendMarks, setMark } from './systems/world';
 import { MARKS } from './content/marks';
@@ -262,8 +263,8 @@ export function unplaceItem(s: GameState, i: number): void {
 }
 
 // ------------------------------------------------------------------ rest & wait
-/** Night visits come only between 23:00 and 05:00. */
-export const isNightHour = (t: number): boolean => { const h = (t % DAY) / 60; return h >= 23 || h < 5; };
+/** Night visits come only between 23:00 and 05:00; sitting up, from an hour or two sooner once your fires are noticed (`from`). */
+export const isNightHour = (t: number, from = 23): boolean => { const h = (t % DAY) / 60; return h >= from || h < 5; };
 
 /** Lying down in the evening or the night, you sleep through the night and wake some time between 06:30 and 08:00, later when worn out.
  *  The day turns at 06:00, so the morning always comes with the waking. By day it is a nap, as long as the tiredness asks for. */
@@ -313,7 +314,9 @@ function restFor(s: GameState, want: number, rate: number): void {
   const from = Math.max(s.t + 30, (s.vars['night_woken_at'] ?? -9999) + lock + 10);
   for (let t = Math.ceil(from / 10) * 10; t <= end - 30; t += 10) if (isNightHour(t) || dk >= 3) moments.push(t);
   const watched = (s.vars['watched_tonight'] ?? 0) > 0;
-  if (moments.length && chance(s, dk >= 2 ? 1 : watched ? 0.55 : 0.72)) {
+  // the night after a ring fire is relit, something always comes; the more your fires are noticed, the likelier a visit
+  const relit = !!s.flags['relit_night'] && atCabin(s);
+  if (moments.length && chance(s, dk >= 2 || relit ? 1 : Math.min(0.95, (watched ? 0.55 : 0.72) * nightMul(s)))) {
     asleep(moments[rint(s, 0, moments.length - 1)] - s.t);
     if (s.flags['dead']) return;
     s.flags['woke'] = true;
@@ -418,14 +421,14 @@ export function afterCabin(s: GameState, minutes: number): void {
   // up before the house: the morning's event comes between 06:00 and 09:00, and only one written for someone already awake
   const h = hourOf(s);
   if (s.lastDay !== (s.vars['dawn_evt'] ?? 1) && h >= 6 && h < 9) { dawnEvent(s, false); if (s.scene) return; }
-  const trig = isNightHour(s.t) ? 'night' : 'cabin';
+  const trig = isNightHour(s.t, nightFrom(s)) ? 'night' : 'cabin';
   if (trigger(s, trig, undefined, true)) return;
   if (!s.flags['stoked'] || minutes <= 0) return;
   // a dark hearth brings things sooner and closer together; past the third stage there is no quiet spell at all
   const dk = darkStage(s);
   if (s.t - s.director.lastEvent < gapMin(s) || (dk < 3 && s.t < s.director.quietUntil)) return;
   const cap = dk >= 4 ? 0.95 : dk >= 2 ? 0.8 : 0.6;
-  const p = Math.min(cap, (minutes / 60) * (trig === 'night' ? 0.28 : 0.2) * 1.5 * encounterMul(s));
+  const p = Math.min(cap, (minutes / 60) * (trig === 'night' ? 0.28 * nightMul(s) : 0.2) * 1.5 * encounterMul(s));
   if (chance(s, p)) trigger(s, trig);
 }
 
@@ -467,6 +470,11 @@ export function forage(s: GameState): void {
   if (chance(s, 0.55) && trigger(s, 'forage')) return;
   const season = seasonOf(s);
   const tab = season === 'autumn' ? 'forage_autumn' : season === 'thaw' ? 'forage_thaw' : 'forage_winter';
+  // in the deep winter fresh snow buries what is left: while it falls, half the hours bring nothing at all
+  if (deepWinter(s) && isSnowing(s.weather) && chance(s, 0.5)) {
+    feed(s, 'An hour digging at the new snow under the trees with numb hands. Everything that grows is under it, frozen hard. Nothing worth carrying.', 'q');
+    return;
+  }
   const rows = rollLoot(s, tab);
   const room = 10 - count(s, 'pine_needles');
   if (room > 0 && chance(s, 0.7)) rows.push(['pine_needles', Math.min(room, rint(s, 3, 5))]);

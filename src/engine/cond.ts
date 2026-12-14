@@ -1,7 +1,8 @@
 import { NPC } from '../content/index';
 import { ITEM } from '../content/items';
 import { beds, defence, HOME_RANKS, homeRank } from '../systems/cabin';
-import { hearthDays, keeperOf, keptBy } from '../systems/hearths';
+import { canSupply, hearthDays, keeperOf, keptBy } from '../systems/hearths';
+import { attention } from '../systems/listener';
 import { bestTool, carriedLight, countTag, count, lightSource, reach } from '../systems/inv';
 import { atCabin, dayOf, hasFeature, hourOf, phaseOf, seasonOf } from './state';
 import type { Cond, GameState, Op, Text } from './types';
@@ -151,6 +152,8 @@ export function test(s: GameState, c: Cond): boolean {
       return !!c.loc && keeperOf(s, c.loc) !== null;
     case 'spent': return openTopics(s, c.id) <= c.n;
     case 'hdays': return cmp(hearthDays(s, c.loc), c.op, c.v);
+    case 'attention': return cmp(attention(s), c.op, c.v);
+    case 'canSupply': return canSupply(s);
     case 'not': return !test(s, c.c);
     case 'any': return c.cs.some((x) => test(s, x));
     case 'all': return c.cs.every((x) => test(s, x));

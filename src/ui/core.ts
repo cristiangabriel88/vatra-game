@@ -3,7 +3,9 @@ import { DEATHS, ENDING } from '../content/endings';
 import { ITEM } from '../content/items';
 import { JOURNAL, LOCATION } from '../content/index';
 import { emit, on } from '../engine/bus';
+import { loadHistory, noteRun } from '../engine/history';
 import * as store from '../engine/save';
+import { showHistory } from './history';
 import { dayOf, feed, newGame } from '../engine/state';
 import type { GameState, Mode } from '../engine/types';
 import { resolveText } from '../engine/cond';
@@ -77,7 +79,7 @@ export function act(fn: () => void): void {
   if (s.trade) G.sheet = 'trade';
   else if (G.sheet === 'trade') G.sheet = null;
   if (s.where.at !== 'cabin' && (G.sheet === 'cabin' || G.sheet === 'map')) G.sheet = null;
-  if (s.lastDay !== day0) { store.save(s, 'dawn'); toast(`day ${dayOf(s)}`); }
+  if (s.lastDay !== day0) { store.save(s, 'dawn'); noteRun(s); toast(`day ${dayOf(s)}`); }
   store.save(s, 'auto');
   render();
 }
@@ -115,6 +117,7 @@ export function newRun(mode: Mode): void {
   s.endings = store.loadEndings();
   begin(s);
   store.save(s, 'dawn'); store.save(s, 'auto');
+  noteRun(s);
   start(s);
 }
 export function resume(slot: store.SlotId): boolean {
@@ -148,6 +151,7 @@ export function showTitle(): void {
       (() => { const bt = choice(auto ? 'Begin again' : 'Wake', 'If you die, you wake at the last dawn. Something small will be different.', () => newRun('forgiving')); if (auto || manual.length) bt.classList.add('gap'); return bt; })(),
       choice('Wake, and be careful', 'Harsher cold, leaner woods. Death still returns you to the last dawn.', () => newRun('hard')),
       choice('Wake once', 'One life. Death ends the story and takes the save with it.', () => newRun('permadeath')),
+      loadHistory().length ? (() => { const bt = choice('What the valley remembers', 'Every time you have woken here, and what came of it.', () => showHistory(showTitle)); bt.classList.add('gap'); return bt; })() : null,
       listen,
     ),
     seen.length ? h('div', { class: 'foot' }, `Endings found: ${seen.length} of 7.`) : null,
@@ -162,6 +166,7 @@ export function showDeath(): void {
   const c = G.deathCause;
   const line = DEATHS[c] ?? (c ? (/^[A-Z]/.test(c) ? c : `You ${c}`) + (/[.!?]$/.test(c) ? '' : '.') : 'The valley keeps you.');
   const perm = s.mode === 'permadeath';
+  noteRun(s, perm ? { over: true, cause: c } : {});
   if (perm) { for (const k of ['auto', 'dawn', 'backup'] as store.SlotId[]) store.wipe(k); }
   modal(
     h('h2', null, perm ? 'The fire goes out' : 'Dark'),
@@ -204,6 +209,7 @@ export function showEnding(): void {
   const s = G.s;
   const e = ENDING[s.ended ?? ''];
   store.recordEnding(s.ended ?? '');
+  noteRun(s);
   modal(
     h('h2', null, e?.title ?? 'An ending'),
     ...(e?.text ?? []).map((t) => resolveText(s, t)).filter(Boolean).map((t) => h('p', null, t)),

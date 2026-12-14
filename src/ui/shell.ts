@@ -15,6 +15,7 @@ import { beginReturn, restOnRoad, turnBack, walkOn } from '../systems/travel';
 import { bodyTrend, fireMinutes, grateWords, isSnowing } from '../systems/world';
 import { bedWet, LEAK_WHERE, VESSEL } from '../systems/parts';
 import { anyFrozen, wetness } from '../systems/wet';
+import { riskTip } from '../systems/odds';
 
 /** The backward watch counts the fire down: rounded the way you would read it off a dial. */
 const watchLeft = (m: number): string => (m < 50 ? `${Math.max(5, Math.round(m / 5) * 5)} min` : `${Math.round(m / 30) / 2} h`);
@@ -288,6 +289,8 @@ function sceneGroup(s: GameState, id: string, title: string): HTMLElement | null
   const rows = choicesOf(s, id);
   const btns: Btn[] = rows.map(({ i, c, ok }) => ({
     label: c.label, ok, risk: c.risk,
+    // on a choice with a risk, the one thing that most tilts it here, on hover
+    tip: c.risk && c.risk !== 'safe' ? riskTip(s, id) || undefined : undefined,
     hint: !ok ? c.hint ?? 'Not now.' : undefined, time: c.time,
     echo: false, // choose() writes the label itself
     fn: () => act(() => choose(s, id, i)),

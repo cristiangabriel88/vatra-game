@@ -3,8 +3,10 @@
 // var `hcold:<loc>` is 1 once a fire you relit has burned out (until it is relit), var `keep:<npc>` is the place in
 // the ring (1..8) of the hearth that person keeps.
 import { HEARTH_AT, MAX_DAYS, RELIT_DAYS, RING } from '../content/hearths';
+import { ITEM } from '../content/items';
 import { dayOf, feed } from '../engine/state';
-import type { GameState } from '../engine/types';
+import type { GameState, Stack } from '../engine/types';
+import { countSpendable, reach, remove, removeTag } from './inv';
 
 const ringIndex = (loc: string): number => RING.findIndex((h) => h.loc === loc) + 1;
 
@@ -31,12 +33,38 @@ export function hearthDays(s: GameState, loc: string): number {
   return Math.max(0, (s.vars[`hfire:${loc}`] ?? dayOf(s) + RELIT_DAYS) - dayOf(s));
 }
 
-/** A hearth flag has just been set: the fire has wood for a few days, and it is no longer "gone out again". */
-export function onHearthLit(s: GameState, flag: string): void {
+/** A hearth flag has just been set: the fire has wood for a few days, and it is no longer "gone out again".
+ * True when the flag is one of the ring's. */
+export function onHearthLit(s: GameState, flag: string): boolean {
   const h = RING.find((x) => x.flag === flag);
-  if (!h) return;
+  if (!h) return false;
   s.vars[`hfire:${h.loc}`] = dayOf(s) + RELIT_DAYS;
   delete s.vars[`hcold:${h.loc}`];
+  // the most fires of the ring ever burning at once, for the record of the run
+  const lit = RING.filter((x) => s.flags[x.flag]).length;
+  s.vars['hearths_peak'] = Math.max(s.vars['hearths_peak'] ?? 0, lit);
+  return true;
+}
+
+// ------------------------------------------------------------ supplying a keeper
+/** What a keeper is left: two logs, and food worth a good meal or two. */
+export const SUPPLY_LOGS = 2, SUPPLY_FOOD = 30;
+/** Food you could leave: what keeps a person going, not a sip or a crumb, nothing that might make them ill. */
+const fit = (st: Stack): boolean => { const d = ITEM[st.id]; const f = d?.food; return !!f && !d.unique && (f.food ?? 0) >= 6 && !(f.risk && f.risk > 0.2); };
+const foodOn = (s: GameState): number => reach(s).filter(fit).reduce((a, st) => a + (ITEM[st.id].food!.food ?? 0) * st.n, 0);
+export const canSupply = (s: GameState): boolean => countSpendable(s, 'log') >= SUPPLY_LOGS && foodOn(s) >= SUPPLY_FOOD;
+/** Leave the supplies: the logs, and food until it is a meal's worth, what spoils soonest first. */
+export function supplyKeeper(s: GameState, id: string): void {
+  if (!canSupply(s)) return;
+  removeTag(s, 'log', SUPPLY_LOGS);
+  let got = 0, guard = 0;
+  while (got < SUPPLY_FOOD && guard++ < 20) {
+    const st = reach(s).filter(fit).sort((a, b) => (ITEM[a.id].food!.spoil ?? 99) - (ITEM[b.id].food!.spoil ?? 99))[0];
+    if (!st) break;
+    got += ITEM[st.id].food!.food ?? 0;
+    remove(s, st.id, 1);
+  }
+  s.vars[`supplied:${id}`] = dayOf(s);
 }
 
 /** A log on the fire: one more day, up to the most it can hold. */

@@ -12,17 +12,18 @@ import type { Choice } from '../../engine/types';
 const WET = wx('drizzle', 'rain', 'downpour', 'storm');
 
 /** Feeding the stray: in a sound house it stays; in a poor one it eats, hunts a night and goes. */
-const feedCat = (tag: string, label: string): Choice => ({
-  label, if: tag === 'fish' ? [hasTag('fish'), not(hasTag('meat'))] : [hasTag('meat')], time: 10,
-  outcomes: [
-    { w: 1, if: [rank('>=', 2)],
+/** Two forms of the same choice: a sound house keeps the cat, a poor one only feeds it. */
+const feedCat = (tag: string, label: string): Choice[] => {
+  const has = tag === 'fish' ? [hasTag('fish'), not(hasTag('meat'))] : [hasTag('meat')];
+  return [
+    { label, if: [...has, rank('>=', 2)], time: 10,
       text: 'It eats with its eyes on you, then makes a slow tour of the room, the walls, the shelves, the warm stones. It lies down by the fire. By evening there is a dead mouse by the door. It is staying.',
       fx: [takeTag(tag), set('cat'), mice(-10), st('mind', 5), note('house_cat')] },
-    { w: 1, if: [rank('<', 2)],
+    { label, if: [...has, rank('<', 2)], time: 10,
       text: 'It eats, catches two mice before dark and sleeps by the fire. In the morning it looks at the drip, the draught, the rags, and goes out of the door and does not come back. A cat knows a poor house.',
       fx: [takeTag(tag), mice(-8), st('mind', 2)] },
-  ],
-});
+  ];
+};
 
 export const journal: JournalEntry[] = [
   { id: 'house_cat', tab: 'object', title: 'The cat', text: 'A grey cat with a torn ear came for the mice and stayed for the fire. It sleeps on the warm stones and does not answer to any name I give it.' },
@@ -83,8 +84,8 @@ export const encounters: Encounter[] = [
     when: [pests('>=', 25), noflag('cat'), rank('>=', 1), phase('dawn', 'morning', 'afternoon', 'dusk')],
     text: 'A cat is sitting on the woodpile by the door: grey, thin as a rake, one ear torn. It is watching the gap under the wall where the mice come and go, and it has not moved for an hour.',
     choices: [
-      feedCat('meat', 'Let it in and give it some meat'),
-      feedCat('fish', 'Let it in and give it some fish'),
+      ...feedCat('meat', 'Let it in and give it some meat'),
+      ...feedCat('fish', 'Let it in and give it some fish'),
       { label: 'Leave it be', text: 'You leave it to its watching. When you look again the woodpile is empty.' },
     ],
   },
@@ -97,15 +98,12 @@ export const encounters: Encounter[] = [
       { t: 'Scratching at the bottom logs, outside. Something is going round the house nose down, digging at the gaps where the mice come and go. A fox, by the smell. It has come for your mice.' },
     ],
     choices: [
-      { label: 'Let it hunt', time: 30,
-        outcomes: [
-          { w: 1, if: [up('meat_safe')],
-            text: 'It hunts along the wall half the night, and in the morning the mice are fewer. It found a way into the stores as well, and scratched at the meat safe until it gave up.',
-            fx: [mice(-15), sleepOn(0.85)] },
-          { w: 1, if: [not(up('meat_safe'))],
-            text: 'It hunts along the wall half the night, and in the morning the mice are fewer. So is the meat: the fox came in through the same gaps the mice use, and found the stores.',
-            fx: [mice(-15), takeTag('meat'), sleepOn(0.85)] },
-        ] },
+      { label: 'Let it hunt', if: [up('meat_safe')], time: 30,
+        text: 'It hunts along the wall half the night, and in the morning the mice are fewer. It found a way into the stores as well, and scratched at the meat safe until it gave up.',
+        fx: [mice(-15), sleepOn(0.85)] },
+      { label: 'Let it hunt', if: [not(up('meat_safe'))], time: 30,
+        text: 'It hunts along the wall half the night, and in the morning the mice are fewer. So is the meat: the fox came in through the same gaps the mice use, and found the stores.',
+        fx: [mice(-15), takeTag('meat'), sleepOn(0.85)] },
       { label: 'Bang on the wall and drive it off',
         text: 'Your fist on the logs. The scratching stops. A long while later it starts again, further along.',
         fx: [st('rest', -3), sleepOn(0.9)] },

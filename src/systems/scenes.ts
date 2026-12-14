@@ -176,7 +176,7 @@ function settle(s: GameState): void {
   if (!s.scene && !s.talk && !s.flags['dead'] && !s.ended) for (const f of closers) f(s);
 }
 
-const INDOORS = new Set(['cabin', 'cellar', 'station', 'tower', 'mine', 'tunnel', 'train']);
+const INDOORS = new Set(['cabin', 'room', 'cellar', 'station', 'tower', 'mine', 'tunnel', 'train']);
 /** Going from one place to another inside a location: boards underfoot indoors, leaf litter outdoors. Looking about stays silent. */
 function moveSound(s: GameState, from: string, to: string): void {
   if (s.where.at !== 'loc' || from === to) return;

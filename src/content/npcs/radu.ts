@@ -254,7 +254,7 @@ export const npc: NpcDef = {
       ],
     },
     {
-      id: 'radu.meet3', kind: 'cabin',
+      id: 'radu.meet3', kind: 'room',
       text: `He walks you into the hut, sits down at a desk squared to the wall and opens a log book. He uncaps a pen. "Name, for the log."`,
       choices: [
         { label: `Tell him you don't remember your name`,

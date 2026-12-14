@@ -29,7 +29,9 @@ export type Mat = 'cloth' | 'wadding' | 'wool' | 'felt' | 'leather' | 'fleece' |
 
 export type SceneKind =
   | 'cabin' | 'clearing' | 'forest' | 'deepforest' | 'village' | 'tower' | 'rail' | 'tunnel'
-  | 'water' | 'mine' | 'shrine' | 'station' | 'grave' | 'farm' | 'sawmill' | 'train' | 'cellar' | 'void';
+  | 'water' | 'mine' | 'shrine' | 'station' | 'grave' | 'farm' | 'sawmill' | 'train' | 'cellar' | 'void'
+  /** Somebody else's room: a hut, a shop, a kitchen. Drawn as that room, never as the player's cabin. */
+  | 'room';
 
 /** Things that can be switched on in the interface as the game reveals itself. */
 export type Feature =

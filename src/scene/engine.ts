@@ -8,9 +8,11 @@ import { addCue, C, cueLevel, cuePhase, tickCues } from './cues';
 import { Compositor, type Dot, type Frame, type Light, type OutFrame } from './gl';
 import { paintGlass } from './glass';
 import { cl, hash, makeSurf, vn, type Surf } from './materials';
-import { deriveOut, INDOOR, makeOSurf, outFrame, outSignature, paintFx, paintOut, viewOf, type OSurf, type OutModel, type OutPainted } from './outdoor';
-import { legacyFrame, legacyInit, legacyView, sceneUpdate as legacyUpdate } from './renderer';
+import { deriveOut, makeOSurf, outFrame, outSignature, paintFx, paintOut, skyLight, viewOf, type OSurf, type OutModel, type OutPainted } from './outdoor';
+import { deriveRoom, roomOf, roomSignature, WINDOW_VIEW, type RoomModel } from './room';
+import { legacyInit, legacyView, sceneUpdate as legacyUpdate } from './renderer';
 import { cabinGeo, paintCabin, type Geo, type Hot, type Painted } from './scenes/cabin';
+import { paintRoom, type RoomPainted } from './scenes/rooms';
 import type { PaintJob } from './paint.worker';
 
 let cv: HTMLCanvasElement;
@@ -20,11 +22,13 @@ let W = 0, H = 0, motion = true, last = 0, raf = 0, started = false;
 let model: CabinModel | null = null, notches = 0, mind = 100, isCabin = false;
 let surf: Surf | null = null, painted: Painted | null = null, geo: Geo | null = null, sig = '';
 /** Out of doors, or the yard seen through the cabin window: its model, its painting, and the layers laid over it. */
-let mode: 'cabin' | 'out' | 'legacy' = 'legacy';
+let mode: 'cabin' | 'out' | 'room' = 'out';
 let om: OutModel | null = null, osurf: OSurf | null = null, opaint: OutPainted | null = null, osig = '', osize = '';
 let fxCv: HTMLCanvasElement | null = null, fxKey = '', glassCv: HTMLCanvasElement | null = null, glassOn = false, lit: HTMLCanvasElement | null = null;
 let k = 0, hot = 0, snap = true, burst = 0, lastLogs = 0;
 let hover: Hot | null = null;
+/** Someone else's room, the tunnel, the mine, the train: its model and its painting. */
+let rm: RoomModel | null = null, rsurf: Surf | null = null, rpaint: RoomPainted | null = null, rsig = '', rsize = '', rk = 0;
 const sparks: { x: number; y: number; vx: number; vy: number; life: number; s: number }[] = [];
 const drops: { y: number; v: number; splash: number }[] = [];
 let dripClock = 0, glassClock = 0;
@@ -65,14 +69,17 @@ export function sceneCue(id: string): void { addCue(id); }
 export function sceneUpdate(s0: GameState): void {
   const s = sceneDebug.transform ? sceneDebug.transform(s0) : s0;
   legacyUpdate(s);
-  const v = viewOf(s);
+  const v = viewOf(s), room = roomOf(s);
   const was = mode;
-  mode = v.kind === 'cabin' ? 'cabin' : INDOOR.includes(v.kind) ? 'legacy' : 'out';
+  mode = room ? 'room' : v.kind === 'cabin' ? 'cabin' : 'out';
   isCabin = mode === 'cabin';
   model = isCabin ? deriveCabin(s) : null;
-  // from the cabin the window shows the yard; from someone else's room, only the woods
-  om = mode === 'out' ? deriveOut(s) : model ? deriveOut(s, model.home) : null;
-  if (mode !== was) osig = '';
+  rm = room ? deriveRoom(s, room) : null;
+  // from the cabin the window shows the yard; from someone else's room, what lies outside it
+  const wv = room ? WINDOW_VIEW[room] : undefined;
+  om = mode === 'out' ? deriveOut(s) : model ? deriveOut(s, model.home) : wv ? deriveOut(s, false, wv) : null;
+  // the room and the cabin share the card's colour, relief and shadow layers: a change of place paints them again
+  if (mode !== was) { osig = ''; sig = ''; rsig = ''; for (const j of Object.values(jobs)) { j.want = ''; j.have = ''; } }
   notches = s.vars['notches'] ?? 0;
   mind = s.stats.mind;
   if (mode !== was) { snap = true; sparks.length = 0; hover = null; }
@@ -83,6 +90,7 @@ export function sceneUpdate(s0: GameState): void {
     const lamps = model.lamps.filter((l) => l.lit).length + (model.windowLamp ? 1 : 0);
     document.documentElement.style.setProperty('--glow', cl(model.fire.heat / 70 + lamps * 0.12).toFixed(2));
   }
+  if (rm) document.documentElement.style.setProperty('--glow', cl(rm.carried * 0.15 + (['stove', 'fire', 'glow', 'saint'].some((k) => rm!.has.includes(k)) ? 0.35 : 0)).toFixed(2));
 }
 
 /** The thing under a point of the canvas (CSS pixels from its top left), if there is one to point at. */
@@ -108,10 +116,10 @@ const GLOW: Record<string, [number, number, number]> = { none: [1.0, 0.6, 0.31],
 
 // ---- the painter: a worker paints, the page keeps drawing the last picture until the new one is ready
 type Kind = PaintJob['kind'];
-interface Done { kind: Kind; key: string; ms: number; bm: ImageBitmap[]; geo?: Geo; painted?: Painted | OutPainted; error?: string }
+interface Done { kind: Kind; key: string; ms: number; bm: ImageBitmap[]; geo?: Geo; painted?: Painted | OutPainted | RoomPainted; error?: string }
 let painter: Worker | null = null;
 const jobs: Record<Kind, { busy: boolean; want: string; have: string; job: PaintJob | null }> = {
-  cabin: { busy: false, want: '', have: '', job: null }, out: { busy: false, want: '', have: '', job: null },
+  cabin: { busy: false, want: '', have: '', job: null }, out: { busy: false, want: '', have: '', job: null }, room: { busy: false, want: '', have: '', job: null },
 };
 function initPainter(): void {
   if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') return;
@@ -126,7 +134,7 @@ function dropPainter(why: string): void {
   console.warn('scene: painting on the page instead of in a worker:', why);
   painter?.terminate(); painter = null;
   for (const j of Object.values(jobs)) { j.busy = false; j.want = ''; j.have = ''; j.job = null; }
-  sig = ''; osig = '';
+  sig = ''; osig = ''; rsig = '';
 }
 /** Ask for a painting. Only the newest wish is kept: while one is being painted the next waits, and any in between are skipped. */
 function ask(job: PaintJob): void {
@@ -142,8 +150,11 @@ function paintDone(r: Done): void {
   j.have = r.key;
   sceneDebug.paintMs = r.ms;
   const u0 = performance.now();
-  if (r.kind === 'cabin') {
-    geo = r.geo!; painted = r.painted as Painted; sig = r.key;
+  if (r.kind === 'cabin' || r.kind === 'room') {
+    // a painting of the place just left is of no use any more
+    if (r.kind !== (mode === 'room' ? 'room' : 'cabin')) { for (const b of r.bm) b.close(); return; }
+    if (r.kind === 'cabin') { geo = r.geo!; painted = r.painted as Painted; sig = r.key; }
+    else { rpaint = r.painted as RoomPainted; rsig = r.key; rsize = r.key.slice(0, r.key.indexOf('|')); }
     comp?.upload('col', r.bm[0]); comp?.upload('rel', r.bm[1]); comp?.upload('shd', r.bm[2]);
   } else {
     opaint = r.painted as OutPainted; osig = r.key; osize = r.key.slice(0, r.key.indexOf('|')); fxKey = '';
@@ -199,11 +210,8 @@ function frame(now: number, dt: number): void {
   tickCues(now, dt);
   const t = motion ? now : 3;
   if (mode === 'out' && om) { drawOut(om, now, t); return; }
-  if (!isCabin || !model) {
-    const img = legacyFrame(W, H, now, dt, motion);
-    if (comp) { comp.upload('col', img); comp.draw({ ...blank(t), mode: 'flat' }, W, H); } else flat?.drawImage(img, 0, 0);
-    return;
-  }
+  if (mode === 'room' && rm) { drawRoom(rm, now, t, dt); return; }
+  if (!isCabin || !model) return;
   const m = model;
   const want = `${W}x${H}|${notches}|${signature(m)}`;
   if (painter) {
@@ -341,7 +349,73 @@ function frame(now: number, dt: number): void {
     winOut, winSize: [ww, wh],
   };
   if (comp) comp.draw(fr, W, H);
-  else if (flat) fallback(flat, fr);
+  else if (flat && surf) fallback(flat, fr, surf.c.canvas);
+}
+
+/** Someone else's room, or the ground underneath: painted once, lit every frame by what is really burning there. */
+function drawRoom(m: RoomModel, now: number, t: number, dt: number): void {
+  const size = `${W}x${H}`, want = `${size}|${roomSignature(m)}`;
+  if (painter) {
+    if (want !== rsig || !rpaint) ask({ kind: 'room', key: want, w: W, h: H, model: m });
+  } else {
+    if (!rsurf || rsurf.w !== W || rsurf.h !== H) { rsurf = makeSurf(W, H); rsig = ''; }
+    if (want !== rsig || !rpaint) {
+      const p0 = performance.now();
+      rpaint = paintRoom(rsurf, m); rsig = want; rsize = size;
+      if (comp) { comp.upload('col', rsurf.c.canvas); comp.upload('rel', rsurf.r.canvas); comp.upload('shd', rsurf.s.canvas); }
+      sceneDebug.paintMs = performance.now() - p0;
+    }
+  }
+  // until this room is painted at this size, the picture already on screen stays
+  if (!rpaint || rsize !== size) return;
+  const pt = rpaint, u = H / 100, fx = sceneDebug.effects;
+  const lights: Light[] = [], dots: Dot[] = [];
+  const sky = skyLight(m.hour, m.wx), flash = C.flash, open = sky.day * 1.7 + sky.moon;
+  // the day, the moon, the lightning: only where there is a way in for them
+  for (const o of pt.sky) { const I = (open + flash * 1.8) * o.k; if (I > 0.003) lights.push({ x: o.x, y: o.y, z: o.z, r: 0.62 * I, g: 0.7 * I, b: 0.84 * I, radius: o.reach }); }
+  // lights that stand in the room: a candle, a spirit burner, coals, a stone, a flame far off
+  for (const [i, l] of pt.lamps.entries()) {
+    const w = motion && l.flicker ? 1 - 0.1 * l.flicker + 0.1 * l.flicker * vn(now * 8.3 + i * 31) : 1, I = l.power * w;
+    lights.push({ x: l.x, y: l.y, z: l.z, r: l.c[0] * I, g: l.c[1] * I, b: l.c[2] * I, radius: l.reach });
+    dots.push({ x: l.x, y: l.y, size: u * (3 + 5 * l.power), r: l.c[0], g: l.c[1], b: l.c[2], a: 0.14 * w }, { x: l.x, y: l.y, size: Math.max(2, u * (0.6 + 0.6 * l.power)), r: Math.min(1, l.c[0] + 0.2), g: Math.min(1, l.c[1] + 0.25), b: Math.min(1, l.c[2] + 0.3), a: 0.9 });
+  }
+  // a stove or hearth lit here: the flame in its mouth, and its light thrown into the room
+  let fire: Frame['fire'] = null;
+  if (pt.fire) {
+    // a fire just lit grows into its light over a second or so
+    if (snap || sceneDebug.instant) { rk = 1; snap = false; }
+    rk += (1 - rk) * (1 - Math.exp(-dt / 0.8));
+    const flick = motion ? 0.84 + 0.16 * (0.5 * vn(now * 2.9) + 0.32 * vn(now * 7.3) + 0.18 * vn(now * 16.1)) : 1, I = 2.4 * flick * rk, f = pt.fire;
+    lights.push({ x: f.x, y: f.y - f.h * 0.5, z: 0.22, r: GLOW.none[0] * I, g: GLOW.none[1] * I, b: GLOW.none[2] * I, radius: 0.55 });
+    fire = { x: f.x, y: f.y, hw: f.hw, h: f.h, k: 0.5 * rk, hot: rk, smoke: 0.1, pal: PAL.none, seed: 0.61 };
+  } else rk = 0;
+  // what you carry: held low and a little to the right, the only light most of these places will ever have
+  if (m.carried > 0) {
+    const f = motion ? 0.92 + 0.08 * vn(now * 6.7) * vn(now * 2.9 + 3) : 1, c = m.blue ? [0.42, 0.58, 1] : [1, 0.64, 0.32], I = (1.9 + 0.7 * m.carried) * f;
+    lights.push({ x: pt.hand[0] + (motion ? (vn(now * 0.6) - 0.5) * u * 3 : 0), y: pt.hand[1], z: 0.32 + 0.2 * pt.deep, r: c[0] * I, g: c[1] * I, b: c[2] * I, radius: 0.7 + 0.22 * m.carried + 0.35 * pt.deep });
+  }
+  const ambient: [number, number, number] = [0.002 + 0.02 * open * Math.min(1, pt.sky.length), 0.0025 + 0.022 * open * Math.min(1, pt.sky.length), 0.004 + 0.026 * open * Math.min(1, pt.sky.length)];
+  // the world through the window, lit by the same outdoor pass as everywhere else
+  let winOut: OutFrame | undefined, win: [number, number, number, number] | null = null, ws: [number, number] | undefined;
+  if (pt.win && om) {
+    const ww = Math.max(8, Math.round(pt.win.w)), wh = Math.max(8, Math.round(pt.win.h)), wp = outPaint(om, ww, wh);
+    if (wp) {
+      const r = outFrame(om, wp, ww, wh, now, motion, { room: pt.fire ? 0.5 : 0.1 * m.carried });
+      winOut = r.frame; win = [pt.win.x, pt.win.y, pt.win.w, pt.win.h]; ws = [ww, wh];
+      if (glassOn && glassCv) { glassCv.getContext('2d')!.clearRect(0, 0, glassCv.width, glassCv.height); comp?.upload('glass', glassCv); glassOn = false; }
+    }
+  }
+  const sh = Math.max(cuePhase('shake'), cuePhase('knock'));
+  let shake: [number, number] = [0, 0];
+  if (sh >= 0 && motion) { const amp = cuePhase('shake') >= 0 ? 6 * (1 - sh) : (Math.sin(sh * Math.PI * 6) > 0.6 ? 3 : 0); shake = [(Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp]; }
+  const low = cl((45 - mind) / 45), sw = cuePhase('shadow');
+  const fr: Frame = {
+    mode: 'lit', time: t, ambient, lights: lights.slice(0, 12), floorY: pt.floor, window: win, fire, dots,
+    vignette: 0.55 + low * 0.4 + (motion ? Math.sin(now * 0.7) * 0.03 * low : 0), grain: fx ? 0.03 : 0, sweep: sw >= 0 ? sw * 1.6 - 0.3 : -1,
+    hover: null, shake, view: sceneDebug.view, shimmer: 0, sky: skyColour(sky.day, m.wx, flash), haze: 0, winOut, winSize: ws,
+  };
+  if (comp) comp.draw(fr, W, H);
+  else if (flat && rsurf) fallback(flat, fr, rsurf.c.canvas);
 }
 
 /** A place out of doors: the painting, lit by the sky of this hour and this weather. */
@@ -385,12 +459,12 @@ function skyColour(day: number, wx: string, flash: number): [number, number, num
 }
 
 /** Without WebGL2: the same painted room and the same lights, as plain pools of light. Flatter, but honest. */
-function fallback(c: CanvasRenderingContext2D, f: Frame): void {
-  if (!surf || !geo) return;
+function fallback(c: CanvasRenderingContext2D, f: Frame, col: CanvasImageSource): void {
+  const [wx, wy, ww, wh] = f.window ?? [0, 0, 0, 0];
   c.globalCompositeOperation = 'source-over';
   c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
-  c.fillStyle = `rgb(${f.sky.map((x) => Math.min(255, (1 - Math.exp(-x * 1.55)) * 255) | 0).join(',')})`; c.fillRect(geo.win.x, geo.win.y, geo.win.w, geo.win.h);
-  c.drawImage(surf.c.canvas, 0, 0);
+  c.fillStyle = `rgb(${f.sky.map((x) => Math.min(255, (1 - Math.exp(-x * 1.55)) * 255) | 0).join(',')})`; c.fillRect(wx, wy, ww, wh);
+  c.drawImage(col, 0, 0);
   // a light map, multiplied over the room
   const lm = document.createElement('canvas'); lm.width = W >> 2; lm.height = H >> 2;
   const l = lm.getContext('2d')!;
@@ -404,7 +478,7 @@ function fallback(c: CanvasRenderingContext2D, f: Frame): void {
     l.fillStyle = gr; l.fillRect(0, 0, lm.width, lm.height);
   }
   c.save();
-  c.beginPath(); c.rect(0, 0, W, H); c.rect(geo.win.x, geo.win.y, geo.win.w, geo.win.h); c.clip('evenodd');
+  c.beginPath(); c.rect(0, 0, W, H); c.rect(wx, wy, ww, wh); c.clip('evenodd');
   c.globalCompositeOperation = 'multiply'; c.drawImage(lm, 0, 0, W, H);
   c.restore();
   if (f.fire && f.fire.hot > 0) {

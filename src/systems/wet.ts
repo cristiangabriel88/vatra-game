@@ -75,7 +75,7 @@ export function fireHere(s: GameState): number {
 }
 
 /** Kinds of place with a roof and walls over you. */
-const SHELTER = new Set(['cabin', 'cellar', 'tunnel', 'mine', 'train']);
+const SHELTER = new Set(['cabin', 'room', 'cellar', 'tunnel', 'mine', 'train']);
 
 /** Out under the sky: a chore in the yard, the road, or a place without a roof over the spot you stand in. */
 export function exposed(s: GameState): boolean {

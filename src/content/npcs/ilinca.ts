@@ -375,7 +375,7 @@ export const npc: NpcDef = {
       ],
     },
     {
-      id: 'ilinca.invite', kind: 'village',
+      id: 'ilinca.invite', kind: 'room',
       text: `"Up to the cabin." She looks round her kitchen: one cup, one plate, one chair pulled up to the stove. "For a night, or to live there?"`,
       choices: [
         { label: 'Ask her to come up for a night', goto: 'end',
@@ -392,7 +392,7 @@ export const npc: NpcDef = {
 
     // ---- the dispensary
     {
-      id: 'ilinca.dispensary', kind: 'village',
+      id: 'ilinca.dispensary', kind: 'room',
       text: `The dispensary door stands open. It smells of carbolic, and it is cold inside. Ilinca stops on the doorstep with one hand on the frame. She opened this door every day for eleven years.`,
       choices: [
         { label: 'Go in with her', time: 10, goto: 'ilinca.dispensary_in' },
@@ -401,7 +401,7 @@ export const npc: NpcDef = {
       ],
     },
     {
-      id: 'ilinca.dispensary_in', kind: 'village',
+      id: 'ilinca.dispensary_in', kind: 'room',
       text: `The bag is under the desk. She doesn't look at it. She looks at the iron bed by the stove: the blanket turned back, a cup on the chair, a dent still in the pillow.`,
       choices: [
         { label: 'Pick up the bag and wait', time: 15,

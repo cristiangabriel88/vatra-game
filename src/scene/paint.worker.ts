@@ -4,13 +4,16 @@
 import type { CabinModel } from './derive';
 import { makeSurf, type Surf } from './materials';
 import { makeOSurf, paintOut, type OSurf, type OutModel } from './outdoor';
+import type { RoomModel } from './room';
 import { cabinGeo, paintCabin } from './scenes/cabin';
+import { paintRoom } from './scenes/rooms';
 
 export type PaintJob =
   | { kind: 'cabin'; key: string; w: number; h: number; model: CabinModel; notches: number }
-  | { kind: 'out'; key: string; w: number; h: number; model: OutModel };
+  | { kind: 'out'; key: string; w: number; h: number; model: OutModel }
+  | { kind: 'room'; key: string; w: number; h: number; model: RoomModel };
 
-let surf: Surf | null = null, osurf: OSurf | null = null;
+let surf: Surf | null = null, osurf: OSurf | null = null, rsurf: Surf | null = null;
 const bits = (cs: CanvasRenderingContext2D[]): ImageBitmap[] => cs.map((c) => (c.canvas as unknown as OffscreenCanvas).transferToImageBitmap());
 
 self.onmessage = (e: MessageEvent<PaintJob>): void => {
@@ -21,6 +24,11 @@ self.onmessage = (e: MessageEvent<PaintJob>): void => {
       const geo = cabinGeo(j.w, j.h), painted = paintCabin(surf, geo, j.model, j.notches);
       const bm = bits([surf.c, surf.r, surf.s]);
       postMessage({ kind: j.kind, key: j.key, geo, painted, bm, ms: performance.now() - t0 }, { transfer: bm });
+    } else if (j.kind === 'room') {
+      if (!rsurf || rsurf.w !== j.w || rsurf.h !== j.h) rsurf = makeSurf(j.w, j.h);
+      const painted = paintRoom(rsurf, j.model);
+      const bm = bits([rsurf.c, rsurf.r, rsurf.s]);
+      postMessage({ kind: j.kind, key: j.key, painted, bm, ms: performance.now() - t0 }, { transfer: bm });
     } else {
       if (!osurf || osurf.w !== j.w || osurf.h !== j.h) osurf = makeOSurf(j.w, j.h);
       const painted = paintOut(osurf, j.model);

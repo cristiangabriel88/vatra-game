@@ -400,7 +400,7 @@ export const npc: NpcDef = {
 
     // ---- the shop in the village, with her as your companion
     {
-      id: 'anca.shop', kind: 'village',
+      id: 'anca.shop', kind: 'room',
       text: `FOTO DOBRE, in gold on black. The shop bell still works, and Anca flinches at it. Dust, a painted backdrop of a lake, a posing chair. "Back room," she says. "Talk to me while I look."`,
       choices: [
         { label: 'Talk to her while she looks', time: 30,

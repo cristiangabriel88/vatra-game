@@ -145,7 +145,7 @@ export const location: LocationDef = {
     {
       id: 'sawmill.store',
       title: 'The tool store',
-      kind: 'cabin',
+      kind: 'room',
       text: [
         { if: [npc('costin', 'known')], t: `The tool store. Painted outlines on the wall show where each tool belongs. More of them are empty than the mill's closing would explain. You have a fair idea who took some of them.` },
         { t: `A brick store with a split door. Inside, a wall of painted outlines, each the shape of a tool: saws, cant hooks, axes. Some outlines still have their tools hanging in them.` },
@@ -167,7 +167,7 @@ export const location: LocationDef = {
     {
       id: 'sawmill.house',
       title: `The foreman's house`,
-      kind: 'cabin',
+      kind: 'room',
       onEnter: [set('know_hearth_houses'), note('nine_hearths')],
       text: [
         { if: [flag('hearth_sawmill')], t: `The foreman's kitchen, warm. Fire crackles in the tiled stove, and the tiles give the heat back slowly. They are green and brown, each one pressed with a small fir tree.` },
@@ -210,7 +210,7 @@ export const location: LocationDef = {
     {
       id: 'sawmill.ledger',
       title: 'The pay record book',
-      kind: 'cabin',
+      kind: 'room',
       text: `A long green book. Names down the left, days across, a tick for each day worked, sums in the right-hand column. The foreman's figures are small and upright and never corrected.`,
       choices: [
         {
@@ -239,7 +239,7 @@ export const location: LocationDef = {
     {
       id: 'sawmill.bunkhouse',
       title: 'The bunkhouse',
-      kind: 'cabin',
+      kind: 'room',
       text: [
         { if: [dark()], t: `Too dark to see much: the shapes of bunks in two rows, a table between them. It smells of old tobacco and wet wool. Something on the table is laid out square.` },
         { if: [afterDark()], t: `Twelve bunks in two rows, a table between. Your light finds boots under every bunk, in pairs, and on the table four hands of cards lying face down.` },

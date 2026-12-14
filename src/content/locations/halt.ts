@@ -189,7 +189,7 @@ export const location: LocationDef = {
     {
       id: 'halt.hut',
       title: `The signalman's hut`,
-      kind: 'cabin',
+      kind: 'room',
       text: [
         { if: [flag('hearth_halt'), raduHere], t: `The hut is warm to its corners. The stove ticks, and Radu sits at his desk with his tunic unbuttoned one button, which for him is a great deal.` },
         { if: [flag('hearth_halt')], t: `The hut is warm to its corners. The pot-bellied stove ticks, and the window has steamed so the halt outside is only a green smear.` },

@@ -13,8 +13,14 @@ import type { Dot, Light, OutFrame } from './gl';
 import { bounds, cl, makeCtx, fill, glowStops, groove, hash, oval, poly, ramp, rect, shape, tint, vn, W as gray, type Ctx, type Fill, type Mat, type PathFn, type Surf } from './materials';
 
 type RGB = [number, number, number];
-/** Kinds drawn as rooms or under the ground, not by this painter. */
-export const INDOOR: SceneKind[] = ['cabin', 'cellar', 'tunnel', 'mine', 'train'];
+/** Kinds drawn as rooms or under the ground, not by this painter (see room.ts for which scenes those are). */
+export const INDOOR: SceneKind[] = ['cabin', 'room', 'cellar', 'tunnel', 'mine', 'train'];
+/** Scenes of the mine, the tunnel and the train that stand out of doors, and the view each is painted as. */
+export const OUT_SCENES: Record<string, string> = {
+  'mine.headframe': 'headframe', 'tunnel.mouth': 'portal', 'tunnel.farmouth': 'farportal', 'train.embankment': 'embankment', 'train.last': 'washout',
+};
+/** How a location of an indoor kind looks from outside, when no scene of it is open. */
+const OUT_LOCS: Record<string, string> = { mine: 'headframe', tunnel: 'portal', train: 'embankment' };
 
 export interface OutModel {
   /** What is painted: a place's id (weir, halt...), a stretch of country (forest, deepforest, clearing, stream, line, road, ridge), or the yard. */
@@ -40,9 +46,17 @@ export interface OutModel {
 const GENERIC: Partial<Record<SceneKind, string>> = { forest: 'forest', deepforest: 'deepforest', clearing: 'clearing', water: 'stream', rail: 'line' };
 const strHash = (s: string): number => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973; return h / 9973; };
 
+/** The scene that decides what is painted: the open one if it says where it is (it has a kind, or it is one of this
+ *  place's own scenes), otherwise the place's scene it opened over. An encounter at the mine is drawn at the mine. */
+export function sceneAt(s: GameState): string | null {
+  const id = s.scene, loc = s.where.at === 'loc' ? s.where.loc : '';
+  if (id && (SCENES[id]?.kind || OUT_SCENES[id] || (loc && id.startsWith(`${loc}.`)))) return id;
+  return (loc && s.node) || id;
+}
+
 /** Which scene the state is in: its kind, and which painting shows it. */
 export function viewOf(s: GameState): { kind: SceneKind; view: string; seed: number } {
-  const sc = s.scene ? SCENES[s.scene] : null, w = s.where;
+  const id = sceneAt(s) ?? '', sc = SCENES[id] ?? null, w = s.where;
   // a kind only one place has is that place; a kind of country is drawn as country, wherever it happens
   const pick = (k: SceneKind, here: string): string => GENERIC[k] ?? (LOCATION[here]?.kind === k ? here : Object.values(LOCATION).find((l) => l.kind === k)?.id ?? 'forest');
   if (w.at === 'cabin') { const k = sc?.kind ?? 'cabin'; return { kind: k, view: k === 'cabin' ? 'cabin' : pick(k, ''), seed: 0.31 }; }
@@ -54,12 +68,14 @@ export function viewOf(s: GameState): { kind: SceneKind; view: string; seed: num
     return { kind: view === 'line' ? 'rail' : view === 'stream' ? 'water' : 'forest', view, seed };
   }
   const loc = LOCATION[w.loc], k = sc?.kind ?? loc?.kind ?? 'forest';
+  const outside = OUT_SCENES[id] ?? (!sc && INDOOR.includes(k) ? OUT_LOCS[w.loc] : undefined);
+  if (outside) return { kind: k, view: outside, seed: strHash(w.loc) };
   return { kind: k, view: k === loc?.kind ? w.loc : pick(k, w.loc), seed: strHash(w.loc) };
 }
 
-/** The outdoor model for the place the state is in, or for the yard when `yard` is asked for. */
-export function deriveOut(s: GameState, yard = false): OutModel {
-  const v = yard ? { view: 'yard', seed: 0.31 } : viewOf(s);
+/** The outdoor model for the place the state is in, for the yard when `yard` is asked for, or for `view` as seen from a room's window. */
+export function deriveOut(s: GameState, yard = false, view?: string): OutModel {
+  const v = view ? { view, seed: 0.5 } : yard ? { view: 'yard', seed: 0.31 } : viewOf(s);
   const se = seasonOf(s), day = dayOf(s), wx = s.weather;
   let snow = se === 'winter' ? 1 : se === 'firstsnow' ? 0.5 : se === 'thaw' ? 0.25 : 0;
   if (wx === 'snow') snow = Math.max(snow, 0.5);
@@ -70,7 +86,7 @@ export function deriveOut(s: GameState, yard = false): OutModel {
   return {
     view: v.view, seed: v.seed,
     snow: Math.round(snow * 4) / 4, rime: wx === 'frost', leaves: Math.round(leaves * 5) / 5,
-    hearth: !!(loc && s.flags[`hearth_${loc}`]),
+    hearth: !view && !!(loc && s.flags[`hearth_${loc}`]),
     ice: wx === 'frost' || (snow >= 0.75 && wx !== 'mild'), flood: wx === 'downpour' || wx === 'storm',
     flags: ['signal_fixed', 'played_reel'].filter((f) => s.flags[f]),
     yard: yard ? { ups: [...s.cabin.upgrades].sort(), marks: (s.cabin.marks ?? []).map((m) => m.id).sort(), well: !!s.flags['found_well'] } : null,
@@ -703,6 +719,154 @@ function paintHalt(p: P): void {
   line(p, [sx + u * 2, sb - sh - u * 1, sx + u * 9, sb - sh - u * 6], Math.max(1, u * 0.7), 'rgb(40,38,36)', { d: 0.48 }, 0.7);
   p.out.glows.push({ x: sx, y: sb - sh - u * 2.6, c: [0.25, 1, 0.5], power: m.flags.includes('signal_fixed') ? 1.1 : 0.8, d: 0.48, kind: 'lamp' });
 }
+/** A hillside rising across the back of the picture, firs along its brow: what a tunnel or an adit is cut into. */
+function hillside(p: P, y: number, x0: number, x1: number, col: RGB, d: number): PathFn {
+  const { W, H, u, m } = p;
+  const pts: number[] = [-4, H + 4];
+  for (let x = -4; x <= W + 4; x += u * 3) { const t = x / W, rise = x > x0 && x < x1 ? 1 : x <= x0 ? cl(1 - (x0 - x) / (W * 0.3)) : cl(1 - (x - x1) / (W * 0.3)); pts.push(x, y - u * 22 * Math.pow(rise, 0.7) - u * 3 * Math.sin(t * 9 + m.seed * 10)); }
+  pts.push(W + 4, H + 4);
+  const path = poly(...pts);
+  put(p, path, { col: css(snowy(col, m, 0.5)), mat: 'grime', sx: u * 20, sy: u * 10, lift: 0.5, grain: 0.8 }, { d, up: 0.5, wet: 1 });
+  tint(p.o, path, ramp(p.o.c, 0, y - u * 26, 0, H, [0, 'rgb(255,255,255)'], [1, 'rgb(120,120,120)']));
+  return path;
+}
+/** A brick portal in a hillside: horseshoe arch, black inside, ferns in the mortar, the rails running in. */
+function portal(p: P, cx: number, base: number, w: number, h: number, d: number, o: { stone?: boolean; icicles?: boolean } = {}): void {
+  const { u, m } = p, hw = w / 2;
+  const outer: PathFn = (g) => { g.moveTo(cx - hw - u * 5, base); g.lineTo(cx - hw - u * 5, base - h * 0.55); g.quadraticCurveTo(cx, base - h * 1.45, cx + hw + u * 5, base - h * 0.55); g.lineTo(cx + hw + u * 5, base); g.closePath(); };
+  const inner: PathFn = (g) => { g.moveTo(cx - hw, base); g.lineTo(cx - hw, base - h * 0.55); g.quadraticCurveTo(cx, base - h * 1.25, cx + hw, base - h * 0.55); g.lineTo(cx + hw, base); g.closePath(); };
+  put(p, outer, { col: o.stone ? 'rgb(104,96,88)' : 'rgb(96,60,46)', mat: 'stone', sx: u * 5, sy: u * 3, lift: 0.68 }, { d, wet: 0.6 });
+  for (let i = 0; i < 18; i++) { const a = Math.PI * (i / 17); line(p, [cx - Math.cos(a) * hw, base - h * 0.55 - Math.sin(a) * h * 0.35, cx - Math.cos(a) * (hw + u * 5), base - h * 0.55 - Math.sin(a) * h * 0.45], Math.max(1, u * 0.2), 'rgb(40,30,26)', { d }, 0.4); }
+  tint(p.o, outer, 'rgb(150,140,134)');
+  put(p, inner, { col: 'rgb(2,2,2)', lift: 0.1 }, { d: d + 0.02 });
+  put(p, rect(cx - u * 2.2, base - h * 1.02 - u * 2.6, u * 4.4, u * 3), { col: 'rgb(140,132,120)', mat: 'stone', sx: u * 3, sy: u * 3, lift: 0.8 }, { d });
+  for (let i = 0; i < 6; i++) { const a = Math.PI * (0.15 + 0.7 * p.R(i + 700)), x = cx - Math.cos(a) * (hw + u * 2.5), y = base - h * 0.55 - Math.sin(a) * h * 0.42; for (let k = 0; k < 4; k++) line(p, [x, y, x + (k - 1.5) * u * 1.4, y - u * (1.5 + p.R(i + k) * 1.5)], Math.max(1, u * 0.3), css(snowy([60, 90, 50], m)), { d, sway: 0.4 }, 0.6); }
+  if (o.icicles) for (let i = 0; i < 14; i++) { const t = (i + 0.5) / 14, x = cx - hw + w * t, y = base - h * 0.55 - Math.sin(Math.PI * t) * h * 0.66; line(p, [x, y, x, y + u * (2 + 5 * p.R(i + 720))], Math.max(1, u * 0.45), 'rgb(200,214,224)', { d, wet: 1 }, 0.9); }
+}
+/** A stopped train side on: the engine at the head, carriages behind with every door open, snow on the roofs when it lies. */
+function train(p: P, x0: number, base: number, sc: number, n: number, d: number, o: { lean?: number } = {}): void {
+  const { u, m } = p, ch = u * 11 * sc, cw = u * 30 * sc, gap = u * 1.4 * sc;
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * (cw + gap), last = i === n - 1, lean = last ? (o.lean ?? 0) : 0;
+    const at = (dx: number, dy: number): [number, number] => [x + dx * Math.cos(lean) - dy * Math.sin(lean), base + dx * Math.sin(lean) + dy * Math.cos(lean)];
+    const q = (...pts: number[]): PathFn => { const out: number[] = []; for (let k = 0; k < pts.length; k += 2) out.push(...at(pts[k], pts[k + 1])); return poly(...out); };
+    put(p, q(0, -u * 2.4 * sc, cw, -u * 2.4 * sc, cw, -ch, 0, -ch), { col: 'rgb(44,58,48)', mat: 'wood', sx: u * 30, sy: u * 6, lift: 0.6 }, { d, wet: 0.5 });
+    put(p, q(-u * 0.4 * sc, -ch, cw + u * 0.4 * sc, -ch, cw - u * 1.2 * sc, -ch - u * 2 * sc, u * 1.2 * sc, -ch - u * 2 * sc), { col: 'rgb(54,52,50)', mat: 'iron', sx: u * 10, sy: u * 2, lift: 0.7 }, { d, up: 0.7, wet: 1 });
+    if (m.snow > 0.2) put(p, q(u * 1.2 * sc, -ch - u * 2 * sc, cw - u * 1.2 * sc, -ch - u * 2 * sc, cw - u * 1.6 * sc, -ch - u * 2.8 * sc, u * 1.6 * sc, -ch - u * 2.8 * sc), { col: css(SNOW), lift: 0.8 }, { d, up: 1 });
+    for (let k = 0; k < 8; k++) { const wx = u * (2.5 + k * 3.4) * sc; put(p, q(wx, -ch + u * 2 * sc, wx + u * 2.2 * sc, -ch + u * 2 * sc, wx + u * 2.2 * sc, -ch + u * 5 * sc, wx, -ch + u * 5 * sc), { col: 'rgb(8,10,10)', lift: 0.4 }, { d, wet: 1 }); }
+    for (const dx of [u * 0.6 * sc, cw - u * 2.2 * sc]) put(p, q(dx, -u * 2.4 * sc, dx + u * 1.6 * sc, -u * 2.4 * sc, dx + u * 1.6 * sc, -ch + u * 1 * sc, dx, -ch + u * 1 * sc), { col: 'rgb(4,4,4)', lift: 0.3 }, { d });
+    for (const bx of [u * 5 * sc, cw - u * 5 * sc]) for (const wx of [-1.6, 1.6]) { const [cxw, cyw] = at(bx + wx * u * sc, -u * 1 * sc); put(p, oval(cxw, cyw, u * 1.2 * sc, u * 1.2 * sc), { col: 'rgb(30,28,26)', mat: 'iron', sx: u * 3, sy: u * 3, lift: 0.7 }, { d }); }
+  }
+  // the engine at the head, facing away up the line
+  const ex = x0 - u * 26 * sc;
+  put(p, rect(ex, base - u * 9 * sc, u * 18 * sc, u * 6.5 * sc, u * 3 * sc), { col: 'rgb(26,26,26)', mat: 'iron', sx: u * 8, sy: u * 4, lift: 0.75 }, { d, wet: 0.5 });
+  put(p, rect(ex + u * 16 * sc, base - u * 13 * sc, u * 8 * sc, u * 11 * sc), { col: 'rgb(30,30,30)', mat: 'iron', sx: u * 6, sy: u * 6, lift: 0.7 }, { d, wet: 0.5 });
+  put(p, rect(ex + u * 17 * sc, base - u * 11.5 * sc, u * 2.6 * sc, u * 3 * sc), { col: 'rgb(4,4,4)', lift: 0.3 }, { d });
+  put(p, rect(ex + u * 2 * sc, base - u * 13 * sc, u * 2.2 * sc, u * 4.4 * sc), { col: 'rgb(24,24,24)', mat: 'iron', sx: u * 3, sy: u * 3, lift: 0.75 }, { d });
+  for (let k = 0; k < 4; k++) put(p, oval(ex + u * (3 + k * 4.4) * sc, base - u * 1.8 * sc, u * 2 * sc, u * 2 * sc), { col: 'rgb(36,30,28)', mat: 'iron', sx: u * 3, sy: u * 3, lift: 0.7 }, { d });
+  if (m.snow > 0.2) put(p, rect(ex + u * 0.5 * sc, base - u * 9.6 * sc, u * 15 * sc, u * 0.8 * sc), { col: css(SNOW), lift: 0.8 }, { d, up: 1 });
+}
+/** An embankment carrying the line across the picture, a hay meadow below it. */
+function embankment(p: P, top: number, d: number): void {
+  const { W, u, m } = p;
+  ground(p, p.hz, grassCol(m));
+  const bank = poly(-4, top, W + 4, top - u * 2, W + 4, top + u * 14, -4, top + u * 16);
+  put(p, bank, { col: css(m.snow >= 0.85 ? SNOW : [84, 78, 58]), mat: 'grime', sx: u * 30, sy: u * 6, lift: 0.55, grain: 0.8 }, { d: d - 0.05, up: 0.6, wet: 1 });
+  tint(p.o, bank, ramp(p.o.c, 0, top, 0, top + u * 16, [0, 'rgb(255,255,255)'], [1, 'rgb(150,150,150)']));
+  put(p, poly(-4, top + u * 0.4, W + 4, top - u * 1.6, W + 4, top - u * 0.2, -4, top + u * 1.8), { col: 'rgb(86,82,78)', mat: 'stone', sx: u * 4, sy: u * 1, lift: 0.55 }, { d, up: 1, wet: 1 });
+  for (const dy of [-0.2, 0.6]) line(p, [-4, top + u * dy, W + 4, top + u * (dy - 2)], Math.max(1, u * 0.35), 'rgb(70,60,52)', { d, up: 0.4, wet: 1 }, 0.75);
+  grass(p, top + u * 12, 160, grassCol(m));
+}
+function paintHeadframe(p: P): void {
+  const { W, H, u, hz, m } = p;
+  ridge(p, hz - u * 8, u * 8, 0.95, RIDGE, true);
+  treeline(p, hz - u * 1, u * 22, 0.82, { density: 1.3, broad: 0.1 });
+  hillside(p, hz + u * 2, W * 0.55, W * 1.1, [70, 74, 56], 0.7);
+  ground(p, hz + u * 2, [86, 78, 62]);
+  // the adit's black mouth in the hill, timbered, the rails running in
+  const ax = W * 0.78, ab = hz + u * 6;
+  put(p, rect(ax - u * 6, ab - u * 11, u * 12, u * 11), { col: 'rgb(3,3,3)', lift: 0.1 }, { d: 0.6 });
+  for (const dx of [-6.5, 5.5]) line(p, [ax + u * dx, ab, ax + u * dx, ab - u * 11.5], Math.max(1, u * 1), 'rgb(80,66,50)', { d: 0.58 }, 0.8);
+  line(p, [ax - u * 7.5, ab - u * 11.5, ax + u * 7.5, ab - u * 11.5], Math.max(1, u * 1.2), 'rgb(80,66,50)', { d: 0.58 }, 0.8);
+  for (const sd of [-1, 1]) line(p, [ax + sd * u * 2.4, ab, ax + sd * u * 9, H + 4], Math.max(1, u * 0.5), 'rgb(90,58,40)', { d: 0.4, up: 0.5, wet: 1 }, 0.75);
+  // the spoil heap, blueberry starting up its south side
+  const sp = poly(W * 0.52, hz + u * 8, W * 0.6, hz - u * 6, W * 0.66, hz + u * 8);
+  put(p, sp, { col: 'rgb(48,46,46)', mat: 'stone', sx: u * 4, sy: u * 3, lift: 0.5 }, { d: 0.62, up: 0.6, wet: 1 });
+  // the winding house and the brick lamp room
+  house(p, { x: W * 0.06, base: hz + u * 12, w: W * 0.2, h: u * 15, d: 0.5, roof: u * 6, roofCol: [60, 56, 54], roofMat: 'iron', wall: [116, 74, 54], wallMat: 'stone', side: u * 5, wins: 3, door: 0.78 });
+  house(p, { x: W * 0.32, base: hz + u * 14, w: W * 0.12, h: u * 10, d: 0.45, roof: u * 4, roofCol: [60, 56, 54], roofMat: 'iron', wall: [124, 80, 58], wallMat: 'stone', wins: 2, door: 0.5 });
+  // the tower: four legs of riveted steel, braced, and the great wheel at the top that does not turn
+  const tx = W * 0.43, tb = hz + u * 4, th = u * 52, tw = u * 14;
+  const col = 'rgb(46,42,40)';
+  for (const sd of [-1, 1]) line(p, [tx + sd * tw / 2, tb, tx + sd * tw * 0.18, tb - th], Math.max(1, u * 0.9), col, { d: 0.5 }, 0.7);
+  for (let i = 0; i < 7; i++) { const t0 = i / 7, t1 = (i + 1) / 7, w0 = tw / 2 - (tw / 2 - tw * 0.18) * t0, w1 = tw / 2 - (tw / 2 - tw * 0.18) * t1; line(p, [tx - w0, tb - th * t0, tx + w1, tb - th * t1], Math.max(1, u * 0.3), col, { d: 0.5 }, 0.6); line(p, [tx + w0, tb - th * t0, tx - w1, tb - th * t1], Math.max(1, u * 0.3), col, { d: 0.5 }, 0.6); line(p, [tx - w1, tb - th * t1, tx + w1, tb - th * t1], Math.max(1, u * 0.35), col, { d: 0.5 }, 0.6); }
+  line(p, [tx + tw / 2, tb, tx + tw * 1.4, tb - th * 0.55], Math.max(1, u * 0.8), col, { d: 0.5 }, 0.7);
+  const wy = tb - th - u * 4, wr = u * 6;
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI; line(p, [tx - Math.cos(a) * wr, wy - Math.sin(a) * wr, tx + Math.cos(a) * wr, wy + Math.sin(a) * wr], Math.max(1, u * 0.25), col, { d: 0.5 }, 0.6); }
+  const ring: number[] = []; for (let i = 0; i <= 24; i++) { const a = (i / 24) * Math.PI * 2; ring.push(tx + Math.cos(a) * wr, wy + Math.sin(a) * wr); }
+  line(p, ring, Math.max(1, u * 0.6), col, { d: 0.5 }, 0.7);
+  line(p, [tx + wr, wy, W * 0.2, hz + u * 2], Math.max(1, u * 0.2), 'rgb(30,30,30)', { d: 0.5, sway: 0.05 }, 0.5);
+  for (let i = 0; i < 4; i++) fir(p, W * (0.02 + i * 0.27 + p.R(i) * 0.05), H + u * 4, u * (30 + 8 * p.R(i + 3)), 0.15);
+  grass(p, hz + u * 10, 110, grassCol(m));
+  p.out.edge = hz + u * 2; p.out.figH = H * 0.2;
+}
+function paintPortal(p: P): void {
+  const { W, H, u, hz, m } = p;
+  ridge(p, hz - u * 10, u * 6, 0.95, RIDGE, true);
+  // the wood on top of the hill first, so the crest hides where the trunks stand
+  treeline(p, hz - u * 16, u * 14, 0.7, { density: 1.2, broad: 0.15, x0: W * 0.18, x1: W * 0.82 });
+  hillside(p, hz + u * 2, W * 0.2, W * 0.8, [66, 72, 52], 0.66);
+  // the cutting walls either side, then the portal itself, the line going into it
+  paintLineInto(p, W * 0.5, hz + u * 12);
+  portal(p, W * 0.5, hz + u * 12, u * 22, u * 26, 0.5, { icicles: m.snow >= 0.75 && m.ice });
+  for (const sd of [-1, 1]) { const wall = poly(W * 0.5 + sd * u * 16, hz + u * 12, W * 0.5 + sd * W * 0.6, H + 4, W * 0.5 + sd * W * 0.6, hz - u * 6, W * 0.5 + sd * u * 16, hz - u * 6); put(p, wall, { col: 'rgb(96,92,84)', mat: 'stone', sx: u * 8, sy: u * 6, lift: 0.6 }, { d: 0.4, wet: 1 }); tint(p.o, wall, ramp(p.o.c, W * 0.5 + sd * u * 16, 0, W * 0.5 + sd * W * 0.6, 0, [0, 'rgb(120,120,120)'], [1, 'rgb(220,220,220)'])); }
+  p.out.edge = hz + u * 10; p.out.figH = H * 0.2;
+}
+/** The line on its ballast, running from the foot of the picture into a portal at (x, y). */
+function paintLineInto(p: P, x: number, y: number): void {
+  const { W, H, u, m } = p;
+  const bal = poly(x - u * 10, y, x + u * 10, y, x + W * 0.32, H + 2, x - W * 0.32, H + 2);
+  put(p, bal, { col: m.snow >= 0.85 ? css(SNOW, 0.92) : 'rgb(88,84,80)', mat: 'stone', sx: u * 4, sy: u * 2, lift: 0.5 }, { d: 0.5, d1: 0, up: 1, wet: 1 });
+  for (let i = 0; i < 16; i++) { const t = Math.pow(i / 16, 1.6), yy = y + (H - y) * t, hw = u * 8 + (W * 0.24 - u * 8) * t; line(p, [x - hw, yy, x + hw, yy], Math.max(1, u * (0.3 + 1.6 * t)), 'rgb(58,46,36)', { d: 0.5 * (1 - t), up: 0.6, wet: 1 }, 0.62); }
+  for (const sd of [-1, 1]) line(p, [x + sd * u * 5, y, x + sd * W * 0.16, H + 2], Math.max(1, u * 0.5), 'rgb(70,58,50)', { d: 0.45, wet: 1, up: 0.5 }, 0.8);
+}
+function paintFarportal(p: P): void {
+  const { W, H, u, hz } = p;
+  farHills(p, 2);
+  treeline(p, hz + u * 0.5, u * 9, 0.85, { broad: 0.5, density: 0.8 });
+  embankment(p, hz + u * 6, 0.6);
+  train(p, W * 0.42, hz + u * 5.6, 0.55, 5, 0.62);
+  // the tunnel you came out of, close behind you on either side: sooted brick at the edges of the picture
+  for (const [x0, x1] of [[-4, W * 0.08], [W * 0.92, W + 4]]) { const wall = rect(x0, -4, x1 - x0, H + 8); put(p, wall, { col: 'rgb(50,40,36)', mat: 'stone', sx: u * 6, sy: u * 3, lift: 0.6 }, { d: 0.02 }); }
+  put(p, poly(-4, -4, W + 4, -4, W + 4, u * 6, W * 0.5, u * 2, -4, u * 6), { col: 'rgb(46,38,34)', mat: 'stone', sx: u * 6, sy: u * 3, lift: 0.6 }, { d: 0.02 });
+  p.out.edge = hz + u * 2; p.out.figH = H * 0.18;
+}
+function paintEmbankment(p: P): void {
+  const { W, H, u, hz } = p;
+  farHills(p, 2);
+  treeline(p, hz, u * 10, 0.85, { broad: 0.5, density: 0.8 });
+  const top = hz + u * 14;
+  embankment(p, top, 0.45);
+  train(p, W * 0.2, top - u * 0.2, 0.9, 3, 0.44);
+  // the leaning telegraph pole, a carriage-length behind the last carriage now
+  line(p, [W * 0.94, top + u * 1, W * 0.9, top - u * 34], Math.max(1, u * 0.8), 'rgb(56,46,36)', { d: 0.42 }, 0.7);
+  line(p, [W * 0.87, top - u * 31, W * 0.94, top - u * 32], Math.max(1, u * 0.5), 'rgb(56,46,36)', { d: 0.42 }, 0.7);
+  p.out.edge = top - u * 2; p.out.figH = H * 0.22;
+}
+function paintWashout(p: P): void {
+  const { W, H, u, hz } = p;
+  farHills(p, 2);
+  treeline(p, hz, u * 10, 0.85, { broad: 0.5, density: 0.8 });
+  const top = hz + u * 14;
+  embankment(p, top, 0.45);
+  // the bank washed out from under the last carriage: raw clay, and the carriage leaning out over it
+  const gx = W * 0.62, gw = W * 0.26;
+  const scar = poly(gx - gw * 0.5, top - u * 1, gx + gw * 0.5, top - u * 1.6, gx + gw * 0.3, H + 4, gx - gw * 0.3, H + 4);
+  put(p, scar, { col: 'rgb(132,96,64)', mat: 'grime', sx: u * 10, sy: u * 20, lift: 0.45, grain: 0.9 }, { d: 0.4, up: 0.5, wet: 1 });
+  for (let i = 0; i < 9; i++) line(p, [gx - gw * 0.4 + i * gw * 0.1, top, gx - gw * 0.3 + i * gw * 0.07, H], Math.max(1, u * 0.3), 'rgb(96,66,44)', { d: 0.4, wet: 1 }, 0.4);
+  train(p, W * 0.04, top - u * 0.2, 0.9, 2, 0.44, { lean: 0.1 });
+  p.out.edge = top - u * 2; p.out.figH = H * 0.22;
+}
 function paintHollow(p: P): void {
   const { W, H, u, hz } = p;
   p.out.still = true;
@@ -935,6 +1099,7 @@ const PAINT: Record<string, (p: P) => void> = {
   line: (p) => paintLine(p, false), road: paintRoad, ridge: paintRidge,
   blind: paintBlind, cemetery: paintCemetery, farm: paintFarm, halt: paintHalt, hollow: paintHollow, sawmill: paintSawmill,
   shrine: paintShrine, station: paintStation, tower: paintTower, village: paintVillage, weir: paintWeir, yard: paintYard,
+  headframe: paintHeadframe, portal: paintPortal, farportal: paintFarportal, embankment: paintEmbankment, washout: paintWashout,
 };
 
 /** Paint the scene for this model onto `o`. Done only when its signature changes. */
@@ -990,6 +1155,14 @@ export function sunAt(hour: number): { e: number; t: number } {
 const ss = (a: number, b: number, x: number): number => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const add = (a: RGB, b: RGB, k = 1): RGB => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mul = (a: RGB, k: number): RGB => [a[0] * k, a[1] * k, a[2] * k];
+
+/** The light of the sky at this hour in this weather, as it comes in at a door or a window: day 0..~1.3, moon 0..~0.3. */
+export function skyLight(hour: number, wx: Weather): { day: number; moon: number } {
+  const { e } = sunAt(hour), cloud = CLOUD[wx] ?? 0.5, dim = DIM[wx] ?? 1;
+  const dl = ss(-0.12, 0.18, e), night = 1 - ss(-0.22, 0, e), mt = ((hour + 24 - 18) % 24) / 12;
+  const moonUp = night * (mt > 0 && mt < 1 ? Math.sin(Math.PI * mt) : 0);
+  return { day: dl * dim * (1 - cloud * 0.45), moon: moonUp * (1 - cloud * 0.9) * 0.3 };
+}
 
 export interface OutFrameResult { frame: OutFrame; dots: Dot[]; daylight: number }
 /** Everything that changes from frame to frame: sun, moon, sky colours, the air, lights that flicker, smoke that rises. */

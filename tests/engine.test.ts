@@ -330,8 +330,9 @@ describe('the outdoor picture follows the state', () => {
     expect(viewOf(put(s, way('rail'))).view).toBe('line');
     expect(viewOf(put(s, way('water', ['rail']))).view).toBe('stream');
     expect(viewOf(put(s, { at: 'cabin' })).kind).toBe('cabin');
-    // rooms and the ground underneath are not painted as open country
-    for (const loc of ['tunnel', 'mine', 'train']) expect(INDOOR).toContain(viewOf(put(s, { at: 'loc', loc })).kind);
+    // the mine, the tunnel and the train are seen from outside until you go in
+    for (const [loc, view] of [['tunnel', 'portal'], ['mine', 'headframe'], ['train', 'embankment']]) expect(viewOf(put(s, { at: 'loc', loc })).view).toBe(view);
+    expect(INDOOR).toContain(viewOf(put(s, { at: 'loc', loc: 'mine' })).kind);
   });
 
   it('shows the yard only from your own cabin, and only what has been built or found there', () => {
@@ -380,6 +381,60 @@ describe('the outdoor picture follows the state', () => {
     expect(sunAt(2).e).toBeLessThan(0);
     expect(sunAt(22).e).toBeLessThan(0);
     expect(sunAt(9).t).toBeLessThan(sunAt(15).t);
+  });
+});
+
+// ------------------------------------------------------------- rooms and the ground underneath
+import { SCENES } from '../src/content/index';
+import { deriveRoom, roomOf, roomSignature, ROOMS } from '../src/scene/room';
+import { OUT_SCENES } from '../src/scene/outdoor';
+import { ROOM_IDS } from '../src/scene/scenes/rooms';
+
+describe('every interior is drawn as itself', () => {
+  const at = (s: GameState, loc: string, scene: string): GameState => { s.where = { at: 'loc', loc }; s.scene = scene; s.node = scene; return s; };
+
+  it('names only scenes that exist, and has a painting for every room it names', () => {
+    for (const id of [...Object.keys(ROOMS), ...Object.keys(OUT_SCENES)]) expect(SCENES[id], id).toBeDefined();
+    for (const r of new Set(Object.values(ROOMS))) expect(ROOM_IDS, r).toContain(r);
+  });
+
+  it('gives every indoor scene a room or an outdoor view of its own, so none falls back on a stand-in', () => {
+    const indoor = new Set(['room', 'cellar', 'tunnel', 'mine', 'train']);
+    for (const [id, sc] of Object.entries(SCENES)) {
+      const loc = id.split('.')[0];
+      if (!indoor.has(sc.kind ?? '') && !['mine', 'tunnel', 'train'].includes(loc)) continue;
+      if (sc.kind && !indoor.has(sc.kind)) continue;
+      expect(ROOMS[id] ?? OUT_SCENES[id], id).toBeDefined();
+    }
+  });
+
+  it("never shows the player's cabin for somebody else's room", () => {
+    const s = newGame(7, 'forgiving');
+    expect(roomOf(at(s, 'halt', 'halt.hut'))).toBe('hut');
+    expect(roomOf(at(s, 'sawmill', 'sawmill.store'))).toBe('store');
+    expect(roomOf(at(s, 'mine', 'mine.headframe'))).toBeNull();
+    s.where = { at: 'cabin' }; s.scene = null; s.node = null;
+    expect(roomOf(s)).toBeNull();
+  });
+
+  it('paints a thing only while it can still be taken', () => {
+    const s = at(newGame(7, 'forgiving'), 'sawmill', 'sawmill.store');
+    const before = deriveRoom(s, 'store');
+    expect(before.has).toContain('saw');
+    const i = SCENES['sawmill.store'].choices.findIndex((c) => c.label.startsWith('Take the bow saw'));
+    choose(s, 'sawmill.store', i);
+    const after = deriveRoom(s, 'store');
+    expect(after.has).not.toContain('saw');
+    expect(roomSignature(after)).not.toBe(roomSignature(before));
+  });
+
+  it('repaints for what changes in the room, not for the hour or the weather', () => {
+    const s = at(newGame(7, 'forgiving'), 'halt', 'halt.hut');
+    const a = roomSignature(deriveRoom(s, 'hut'));
+    s.t += 5 * 60; s.weather = 'storm';
+    expect(roomSignature(deriveRoom(s, 'hut'))).toBe(a);
+    s.flags['hearth_halt'] = true;
+    expect(roomSignature(deriveRoom(s, 'hut'))).not.toBe(a);
   });
 });
 

@@ -138,7 +138,7 @@ export const encounters: Encounter[] = [
     id: 'dark.lodger', title: 'The Lodger', trig: 'night', cat: 'dark', beats: ['danger', 'suspense'], w: 5, cd: 4,
     when: [cold, stage(2), woke()],
     onEnter: [snd('breath'), tense(10)],
-    text: 'You are lying on your side, facing the wall, and you wake because the mattress has sunk behind you. Something has lain down at your back, between you and the room, and fitted itself to the shape of you: shoulders, spine, the backs of your knees. It did it very carefully. It is colder than the room, and it is not breathing.',
+    text: 'You wake on your side, facing the wall, because the mattress has sunk behind you. Something has lain down at your back and fitted itself to you: shoulders, spine, the backs of your knees. It is colder than the room, and it is not breathing.',
     choices: [
       {
         label: 'Lie still until it goes', risk: 'risky',

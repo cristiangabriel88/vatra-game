@@ -326,7 +326,7 @@ export const npc: NpcDef = {
       onEnter: [set('know_custom_names'), note('custom_names')],
       text: [
         { if: [afterDark()], t: `"Don't." He holds up a hand. "That was a test, and you nearly failed it. Never a name out of doors after dark. Not to anyone, and least of all to me."` },
-        { t: `"Don't." He holds up a hand. "Better I don't know it. What I don't know I can't let slip, up here or anywhere." He looks at the treeline, then back at you. "Down in the village they only keep quiet after dark. I keep quiet all day."` },
+        { t: `"Don't." He holds up a hand. "Better I don't know it. What I don't know I can't let slip." He looks at the treeline, then back at you. "Down in the village they only keep quiet after dark. I keep quiet all day."` },
       ],
       choices: [
         { label: 'Tell him you could not have told him anyway',

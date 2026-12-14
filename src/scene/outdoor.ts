@@ -1166,7 +1166,7 @@ export function skyLight(hour: number, wx: Weather): { day: number; moon: number
 
 export interface OutFrameResult { frame: OutFrame; dots: Dot[]; daylight: number }
 /** Everything that changes from frame to frame: sun, moon, sky colours, the air, lights that flicker, smoke that rises. */
-export function outFrame(m: OutModel, pt: OutPainted, w: number, h: number, now: number, motion: boolean, extra: { room?: number } = {}): OutFrameResult {
+export function outFrame(m: OutModel, pt: OutPainted, w: number, h: number, now: number, motion: boolean, extra: { room?: number; smoke?: number } = {}): OutFrameResult {
   const wx = m.wx, hollow = m.view === 'hollow';
   const { e, t } = sunAt(m.hour);
   const cloud = hollow ? 0.3 : CLOUD[wx] ?? 0.5, dim = DIM[wx] ?? 1, clear = 1 - cloud;
@@ -1213,8 +1213,9 @@ export function outFrame(m: OutModel, pt: OutPainted, w: number, h: number, now:
   }
   if (extra.room) lights.push({ x: w * 0.5, y: h * 1.08, z: 0.2, r: 1.0 * extra.room, g: 0.62 * extra.room, b: 0.32 * extra.room, radius: 0.5, depth: 0.02 });
   // smoke from a chimney that has a fire under it: soft and grey, easy to see against the trees by day, gone at night
-  if (pt.smoke.length) for (const [si, sm] of pt.smoke.entries()) for (let i = 0; i < 26; i++) {
-    const ph = ((motion ? now * 0.09 : 0) + i / 26 + si * 0.37) % 1, rise = ph * u * 34 * sm.k * (1 - sm.d * 0.4);
+  const puffs = extra.smoke ?? 26;
+  if (pt.smoke.length) for (const [si, sm] of pt.smoke.entries()) for (let i = 0; i < puffs; i++) {
+    const ph = ((motion ? now * 0.09 : 0) + i / puffs + si * 0.37) % 1, rise = ph * u * 34 * sm.k * (1 - sm.d * 0.4);
     const drift = rise * (0.35 + wind * 0.5) + Math.sin(now * 0.6 + i) * u * 0.8 * ph;
     dots.push({ x: sm.x + drift, y: sm.y - rise, size: u * (2.5 + 9 * ph) * (1 - sm.d * 0.4), r: 0.6, g: 0.6, b: 0.62, a: (1 - ph) * Math.min(1, ph * 5) * 0.09 * (0.15 + 0.85 * dl) * dim });
   }

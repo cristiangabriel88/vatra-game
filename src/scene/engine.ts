@@ -2,7 +2,8 @@
 // painted (colour + relief) only when it changes, and every frame is lit from the light sources that really exist.
 // Animation here never touches the game clock.
 import { on } from '../engine/bus';
-import type { GameState } from '../engine/types';
+import { hourOf } from '../engine/state';
+import type { GameState, Weather } from '../engine/types';
 import { deriveCabin, signature, type CabinModel } from './derive';
 import { addCue, C, cueLevel, cuePhase, tickCues } from './cues';
 import { Compositor, type Dot, type Frame, type Light, type OutFrame } from './gl';
@@ -10,7 +11,6 @@ import { paintGlass } from './glass';
 import { cl, hash, makeSurf, vn, type Surf } from './materials';
 import { deriveOut, makeOSurf, outFrame, outSignature, paintFx, paintOut, skyLight, viewOf, type OSurf, type OutModel, type OutPainted } from './outdoor';
 import { deriveRoom, roomOf, roomSignature, WINDOW_VIEW, type RoomModel } from './room';
-import { legacyInit, legacyView, sceneUpdate as legacyUpdate } from './renderer';
 import { cabinGeo, paintCabin, type Geo, type Hot, type Painted } from './scenes/cabin';
 import { paintRoom, type RoomPainted } from './scenes/rooms';
 import type { PaintJob } from './paint.worker';
@@ -32,34 +32,54 @@ let rm: RoomModel | null = null, rsurf: Surf | null = null, rpaint: RoomPainted 
 const sparks: { x: number; y: number; vx: number; vy: number; life: number; s: number }[] = [];
 const drops: { y: number; v: number; splash: number }[] = [];
 let dripClock = 0, glassClock = 0;
+/** The hour and the weather, for the light that comes in at a window. False until the first state arrives. */
+let ready = false, hour = 12, wx: Weather = 'clear';
+
+/** How much the picture may cost. Level 2 is everything; each step down paints fewer pixels and fewer particles. */
+const LEVELS = [
+  { scale: 0.6, sparks: 30, glassHz: 12, smoke: 10, grain: false },
+  { scale: 0.8, sparks: 55, glassHz: 20, smoke: 16, grain: false },
+  { scale: 1, sparks: 90, glassHz: 31, smoke: 26, grain: true },
+];
+let level = 2;
+/** Frames timed in the current window, and how many windows in a row came in slow or fast. */
+const meter = { n: 0, sum: 0, slow: 0, good: 0, settle: 0 };
+/** Each level that proved too slow is tried again once at most, so the picture does not keep switching back and forth. */
+const failed = [0, 0, 0];
 
 /** Hooks for the development inspector. Nothing in the game itself sets these. */
-export const sceneDebug: { transform: ((s: GameState) => GameState) | null; view: number; effects: boolean; ms: number; fps: number; paintMs: number; uploadMs: number; instant: boolean } =
-  { transform: null, view: 0, effects: true, ms: 0, fps: 0, paintMs: 0, uploadMs: 0, instant: false };
+export const sceneDebug: { transform: ((s: GameState) => GameState) | null; view: number; effects: boolean; ms: number; fps: number; paintMs: number; uploadMs: number; instant: boolean; quality: number; level: number } =
+  { transform: null, view: 0, effects: true, ms: 0, fps: 0, paintMs: 0, uploadMs: 0, instant: false, quality: -1, level: 2 };
+const Q = (): typeof LEVELS[number] => LEVELS[level];
 
 export function initScene(canvas: HTMLCanvasElement): void {
   cv = canvas;
-  legacyInit();
   comp = Compositor.create(cv);
   if (!comp) flat = cv.getContext('2d');
   else initPainter();
   // match the screen pixel for pixel where the browser tells us the exact size: a canvas stretched by a fraction of a pixel turns film grain into a visible lattice
-  const fit = (exact?: ResizeObserverSize): void => {
-    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-    const d = Math.min(2, dpr), k = exact && dpr <= 2 ? 1 : d;
-    const w = Math.max(320, Math.round((exact && dpr <= 2 ? exact.inlineSize : r.width) * k)), h = Math.max(120, Math.round((exact && dpr <= 2 ? exact.blockSize : r.height) * k));
+  // at a lower quality the canvas holds fewer pixels and the browser stretches it; the grain is off then, so nothing shows a lattice
+  fit = (exact?: ResizeObserverSize): void => {
+    if (exact) lastExact = exact;
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, q = Q().scale;
+    const ex = q === 1 && exact && dpr <= 2 ? exact : null;
+    const d = Math.min(2, dpr) * q, k = ex ? 1 : d;
+    const w = Math.max(240, Math.round((ex ? ex.inlineSize : r.width) * k)), h = Math.max(90, Math.round((ex ? ex.blockSize : r.height) * k));
     if (w === W && h === H) return;
     W = w; H = h; cv.width = W; cv.height = H; sig = '';
+    meter.settle = 1.5;
   };
   fit();
   const ro = new ResizeObserver((es) => fit(es[0]?.devicePixelContentBoxSize?.[0]));
   try { ro.observe(cv, { box: 'device-pixel-content-box' }); } catch { ro.observe(cv); }
-  window.addEventListener('resize', () => fit());
+  window.addEventListener('resize', () => fit(lastExact));
   on((e) => { if (e.type === 'cue') sceneCue(e.id); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
   started = true;
   start();
 }
+let fit: (exact?: ResizeObserverSize) => void = () => {};
+let lastExact: ResizeObserverSize | undefined;
 function start(): void { if (started && !raf && !document.hidden) { last = 0; raf = requestAnimationFrame(loop); } }
 function stop(): void { if (raf) cancelAnimationFrame(raf); raf = 0; }
 
@@ -68,7 +88,7 @@ export function sceneCue(id: string): void { addCue(id); }
 
 export function sceneUpdate(s0: GameState): void {
   const s = sceneDebug.transform ? sceneDebug.transform(s0) : s0;
-  legacyUpdate(s);
+  ready = true; hour = hourOf(s); wx = s.weather;
   const v = viewOf(s), room = roomOf(s);
   const was = mode;
   mode = room ? 'room' : v.kind === 'cabin' ? 'cabin' : 'out';
@@ -90,6 +110,8 @@ export function sceneUpdate(s0: GameState): void {
     const lamps = model.lamps.filter((l) => l.lit).length + (model.windowLamp ? 1 : 0);
     document.documentElement.style.setProperty('--glow', cl(model.fire.heat / 70 + lamps * 0.12).toFixed(2));
   }
+  // out of doors: the day, and whatever light you carry
+  if (mode === 'out' && om) document.documentElement.style.setProperty('--glow', cl(skyLight(hour, wx).day * 0.35 + (om.carried ? 0.25 : 0)).toFixed(2));
   if (rm) document.documentElement.style.setProperty('--glow', cl(rm.carried * 0.15 + (['stove', 'fire', 'glow', 'saint'].some((k) => rm!.has.includes(k)) ? 0.35 : 0)).toFixed(2));
 }
 
@@ -168,14 +190,42 @@ function paintDone(r: Done): void {
 
 function loop(ts: number): void {
   raf = requestAnimationFrame(loop);
-  if (!legacyView()) return;
+  if (!ready) return;
   if (!motion && ts - last < 400) return;
-  const dt = last ? Math.min(0.05, Math.max(0.001, (ts - last) / 1000)) : 0.016;
+  const gap = last ? (ts - last) / 1000 : 0;
+  const dt = last ? Math.min(0.05, Math.max(0.001, gap)) : 0.016;
   last = ts;
+  if (motion && gap > 0) judge(gap);
   const t0 = performance.now();
   try { frame(ts / 1000, dt); } catch (err) { console.error(err); }
   const ms = performance.now() - t0;
   sceneDebug.ms += (ms - sceneDebug.ms) * 0.05; sceneDebug.fps += (1 / dt - sceneDebug.fps) * 0.05;
+}
+
+/** Time the frames in windows of two seconds. Two slow windows in a row (under 40 a second) step the quality down;
+ *  ten good seconds at a lower level try the next level up again, once for each level that failed before. */
+function judge(gap: number): void {
+  if (sceneDebug.quality >= 0) { if (sceneDebug.quality !== level) setLevel(sceneDebug.quality); return; }
+  // a repaint, a resize or a tab coming back costs a frame or two: that is not the machine being slow
+  if (meter.settle > 0 || gap > 0.25) { meter.settle -= Math.min(gap, 0.25); meter.n = 0; meter.sum = 0; return; }
+  meter.n++; meter.sum += gap;
+  if (meter.sum < 2) return;
+  const fps = meter.n / meter.sum;
+  meter.n = 0; meter.sum = 0;
+  if (fps < 40) { meter.good = 0; if (++meter.slow >= 2 && level > 0) { failed[level]++; setLevel(level - 1); } return; }
+  meter.slow = 0;
+  if (fps >= 55 && level < 2 && failed[level + 1] < 2 && ++meter.good >= 5) setLevel(level + 1);
+}
+function setLevel(n: number): void {
+  level = Math.max(0, Math.min(2, n)); sceneDebug.level = level;
+  meter.slow = 0; meter.good = 0; meter.n = 0; meter.sum = 0;
+  sparks.length = Math.min(sparks.length, Q().sparks);
+  fit(lastExact);
+}
+
+/** The strongest lights, when there are more than the lighting pass can take. */
+function strongest(ls: Light[], n = 12): Light[] {
+  return ls.length <= n ? ls : [...ls].sort((a, b) => (b.r + b.g + b.b) * b.radius - (a.r + a.g + a.b) * a.radius).slice(0, n);
 }
 
 /** Paint the outdoor scene at this size when it has changed, and send it to the card. Null while no painting of this size is ready yet. */
@@ -243,7 +293,7 @@ function frame(now: number, dt: number): void {
   const flick = motion ? 0.84 + 0.16 * (0.5 * vn(now * 2.9) + 0.32 * vn(now * 7.3) + 0.18 * vn(now * 16.1)) : 1;
   const slow = motion ? 0.9 + 0.1 * vn(now * 0.21) - 0.12 * Math.max(0, vn(now * 0.09) - 0.82) / 0.18 : 1;
 
-  const v = legacyView()!;
+  const sky = skyLight(hour, wx);
   const u = g.u, fy = g.ob - g.oh * (0.28 + 0.22 * k);
   const lights: Light[] = [];
   const dots: Dot[] = [];
@@ -275,8 +325,7 @@ function frame(now: number, dt: number): void {
     dots.push({ x: gl0.x, y: gl0.y, size: u * (1 + gl0.power * 3), r: 1, g: 0.42, b: 0.16, a: 0.5 * w });
   }
   // the day, or the moon, comes in at the window and nowhere else
-  const clearSky = v.wx === 'clear' || v.wx === 'frost' || v.wx === 'still' || v.wx === 'mild';
-  const day = Math.max(0, v.day - 0.05), moon = v.day < 0.2 ? (clearSky ? 0.3 : 0.05) : 0;
+  const day = sky.day, moon = sky.moon;
   const wx0 = g.win.x + g.win.w / 2, wy0 = g.win.y + g.win.h / 2;
   const shut = m.ups.includes('heavy_curtain') ? 0.6 : 1;
   const dI = (day * 2.2 + moon) * shut;
@@ -292,18 +341,18 @@ function frame(now: number, dt: number): void {
   let winOut: OutFrame | undefined;
   const wpt = om ? outPaint(om, ww, wh) : null;
   if (om && wpt) {
-    const r = outFrame(om, wpt, ww, wh, now, motion, { room: roomLit * 0.7 });
+    const r = outFrame(om, wpt, ww, wh, now, motion, { room: roomLit * 0.7, smoke: Q().smoke });
     winOut = r.frame;
     for (const d of r.dots) dots.push({ ...d, x: d.x + g.win.x, y: d.y + g.win.y });
   }
   // rain on the glass, frost in its corners
   glassCv ??= document.createElement('canvas');
   if (glassCv.width !== ww || glassCv.height !== wh) { glassCv.width = ww; glassCv.height = wh; glassOn = true; }
-  const rainK = v.wx === 'drizzle' ? 0.3 : v.wx === 'rain' ? 0.65 : v.wx === 'downpour' || v.wx === 'storm' ? 1 : 0;
-  const frost = v.wx === 'frost', snowing = v.wx === 'snow' || v.wx === 'blizzard';
-  // water on glass moves slowly: thirty paintings a second are plenty, and halve the cost on a slow machine
+  const rainK = wx === 'drizzle' ? 0.3 : wx === 'rain' ? 0.65 : wx === 'downpour' || wx === 'storm' ? 1 : 0;
+  const frost = wx === 'frost', snowing = wx === 'snow' || wx === 'blizzard';
+  // water on glass moves slowly: thirty paintings a second are plenty, and fewer on a slow machine
   glassClock += dt;
-  if (rainK || frost || snowing) { if (glassClock >= 1 / 31 || !glassOn) { paintGlass(glassCv, u, { rain: rainK, frost, snow: snowing, day: v.day, lit: roomLit }, now, Math.min(0.1, glassClock), motion && fx); comp?.upload('glass', glassCv); glassOn = true; glassClock = 0; } }
+  if (rainK || frost || snowing) { if (glassClock >= 1 / Q().glassHz || !glassOn) { paintGlass(glassCv, u, { rain: rainK, frost, snow: snowing, day: sky.day, lit: roomLit }, now, Math.min(0.1, glassClock), motion && fx); comp?.upload('glass', glassCv); glassOn = true; glassClock = 0; } }
   else if (glassOn) { glassCv.getContext('2d')!.clearRect(0, 0, ww, wh); comp?.upload('glass', glassCv); glassOn = false; }
 
   // sparks: a few always when there is flame, a rush of them when the fire is fed
@@ -311,7 +360,7 @@ function frame(now: number, dt: number): void {
     const rate = k > 0 ? (0.6 + 14 * k + f.spark * 9 * k) : hot > 0.2 ? 0.12 : 0;
     let n = Math.random() < rate * dt ? 1 : 0;
     if (burst > 0.95) n += 14;
-    for (let i = 0; i < n && sparks.length < 90; i++) sparks.push({ x: g.hx + (Math.random() - 0.5) * g.ow * 0.6, y: g.ob - u * (3 + Math.random() * 3), vx: (Math.random() - 0.5) * g.ow * 0.35, vy: -g.oh * (0.25 + Math.random() * 0.6), life: 1, s: Math.random() * 100 });
+    for (let i = 0; i < n && sparks.length < Q().sparks; i++) sparks.push({ x: g.hx + (Math.random() - 0.5) * g.ow * 0.6, y: g.ob - u * (3 + Math.random() * 3), vx: (Math.random() - 0.5) * g.ow * 0.35, vy: -g.oh * (0.25 + Math.random() * 0.6), life: 1, s: Math.random() * 100 });
     const pc = PAL[tint] ?? PAL.none, top = g.ob - g.oh * 1.02;
     for (let i = sparks.length - 1; i >= 0; i--) {
       const e = sparks[i];
@@ -341,11 +390,11 @@ function frame(now: number, dt: number): void {
   if (sh >= 0 && motion) { const amp = cuePhase('shake') >= 0 ? 6 * (1 - sh) : (Math.sin(sh * Math.PI * 6) > 0.6 ? 3 : 0); shake = [(Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp]; }
   const low = cl((45 - mind) / 45), sw = cuePhase('shadow');
   const fr: Frame = {
-    mode: 'lit', time: t, ambient, lights, floorY: g.floor, window: [g.win.x, g.win.y, g.win.w, g.win.h],
+    mode: 'lit', time: t, ambient, lights: strongest(lights), floorY: g.floor, window: [g.win.x, g.win.y, g.win.w, g.win.h],
     fire: { x: g.hx, y: g.ob, hw: g.ow / 2, h: g.oh, k: Math.min(1, k * (1 + 0.25 * burst)), hot, smoke: cl(f.smoke / 3), pal: PAL[tint] ?? PAL.none, seed: 0.37 },
-    dots, vignette: 0.5 + low * 0.4 + (motion ? Math.sin(now * 0.7) * 0.03 * low : 0), grain: fx ? 0.03 : 0, sweep: sw >= 0 ? sw * 1.6 - 0.3 : -1,
+    dots, vignette: 0.5 + low * 0.4 + (motion ? Math.sin(now * 0.7) * 0.03 * low : 0), grain: fx && Q().grain ? 0.03 : 0, sweep: sw >= 0 ? sw * 1.6 - 0.3 : -1,
     hover: hover ? [hover.x, hover.y, hover.w, hover.h] : null, shake, view: sceneDebug.view, shimmer: fx && motion ? k : 0,
-    sky: skyColour(v.day, v.wx, flash), haze: m.parts.chimney < 40 && k > 0.05 ? cl((40 - m.parts.chimney) / 40) * (0.4 + 0.6 * k) : 0,
+    sky: skyColour(sky.day, wx, flash), haze: m.parts.chimney < 40 && k > 0.05 ? cl((40 - m.parts.chimney) / 40) * (0.4 + 0.6 * k) : 0,
     winOut, winSize: [ww, wh],
   };
   if (comp) comp.draw(fr, W, H);
@@ -400,7 +449,7 @@ function drawRoom(m: RoomModel, now: number, t: number, dt: number): void {
   if (pt.win && om) {
     const ww = Math.max(8, Math.round(pt.win.w)), wh = Math.max(8, Math.round(pt.win.h)), wp = outPaint(om, ww, wh);
     if (wp) {
-      const r = outFrame(om, wp, ww, wh, now, motion, { room: pt.fire ? 0.5 : 0.1 * m.carried });
+      const r = outFrame(om, wp, ww, wh, now, motion, { room: pt.fire ? 0.5 : 0.1 * m.carried, smoke: Q().smoke });
       winOut = r.frame; win = [pt.win.x, pt.win.y, pt.win.w, pt.win.h]; ws = [ww, wh];
       if (glassOn && glassCv) { glassCv.getContext('2d')!.clearRect(0, 0, glassCv.width, glassCv.height); comp?.upload('glass', glassCv); glassOn = false; }
     }
@@ -410,8 +459,8 @@ function drawRoom(m: RoomModel, now: number, t: number, dt: number): void {
   if (sh >= 0 && motion) { const amp = cuePhase('shake') >= 0 ? 6 * (1 - sh) : (Math.sin(sh * Math.PI * 6) > 0.6 ? 3 : 0); shake = [(Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp]; }
   const low = cl((45 - mind) / 45), sw = cuePhase('shadow');
   const fr: Frame = {
-    mode: 'lit', time: t, ambient, lights: lights.slice(0, 12), floorY: pt.floor, window: win, fire, dots,
-    vignette: 0.55 + low * 0.4 + (motion ? Math.sin(now * 0.7) * 0.03 * low : 0), grain: fx ? 0.03 : 0, sweep: sw >= 0 ? sw * 1.6 - 0.3 : -1,
+    mode: 'lit', time: t, ambient, lights: strongest(lights), floorY: pt.floor, window: win, fire, dots,
+    vignette: 0.55 + low * 0.4 + (motion ? Math.sin(now * 0.7) * 0.03 * low : 0), grain: fx && Q().grain ? 0.03 : 0, sweep: sw >= 0 ? sw * 1.6 - 0.3 : -1,
     hover: null, shake, view: sceneDebug.view, shimmer: 0, sky: skyColour(sky.day, m.wx, flash), haze: 0, winOut, winSize: ws,
   };
   if (comp) comp.draw(fr, W, H);
@@ -423,14 +472,14 @@ function drawOut(m: OutModel, now: number, t: number): void {
   const pt = outPaint(m, W, H);
   // until this place is painted at this size, the picture already on screen stays
   if (!pt) return;
-  const r = outFrame(m, pt, W, H, now, motion);
+  const r = outFrame(m, pt, W, H, now, motion, { smoke: Q().smoke });
   const sh = Math.max(cuePhase('shake'), cuePhase('knock'));
   let shake: [number, number] = [0, 0];
   if (sh >= 0 && motion) { const amp = cuePhase('shake') >= 0 ? 6 * (1 - sh) : (Math.sin(sh * Math.PI * 6) > 0.6 ? 3 : 0); shake = [(Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp]; }
   const low = cl((45 - mind) / 45), sw = cuePhase('shadow'), fx = sceneDebug.effects;
   const fr: Frame = {
     ...blank(t), mode: 'lit', dots: r.dots, out: r.frame, shake, view: sceneDebug.view,
-    vignette: 0.3 + low * 0.45 + (motion ? Math.sin(now * 0.7) * 0.03 * low : 0), grain: fx ? 0.03 : 0, sweep: sw >= 0 ? sw * 1.6 - 0.3 : -1,
+    vignette: 0.3 + low * 0.45 + (motion ? Math.sin(now * 0.7) * 0.03 * low : 0), grain: fx && Q().grain ? 0.03 : 0, sweep: sw >= 0 ? sw * 1.6 - 0.3 : -1,
   };
   if (comp) comp.draw(fr, W, H);
   else if (flat) outFallback(flat, r.frame);

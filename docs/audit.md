@@ -59,6 +59,7 @@ Done since 2026-12-11 but never logged:
 - **House rank (6b4dfb6).** Rank lifts or drains mind; residents in a shelter complain, stop working and one leaves on day 6. Residents mend only to a patch.
 - **The map ring** matches canon, and Simion and Bogdan point you to the fire tower (d6cb562, 2d80392).
 - **Perspective doc, roadmap item 1** (unify the two code versions): done; there is one repo.
+- **Renderer stages 4 and 5 (2026-12-14).** Rooms, tunnels, the mine, the train, the cellars and the basement are painted from the state like the cabin. The old 2D renderer is deleted; the cabin's window light now follows the same sun as the outdoor views, so the room darkens with the outdoor dusk (sunset 17:06) instead of at 19:30. The picture steps its quality down on a slow machine.
 
 Fixed on 2026-12-14, with tests in `tests/fixes.test.ts`:
 - **Exploits.** A box of matches or a trowel no longer spares the lighter or the shovel from wear (`wearTag` wears only something that can wear). Black Salt comforts once a day. Re-pointing the spear keeps the knife. A one-of-a-kind thing can't pay for a repair. Teas give back no more water than went in (14 a cup). Melting snow gives one cup, as its text says.
@@ -233,8 +234,8 @@ Ranked within each group. Verdicts on the perspective doc's ideas are in bracket
 
 ## 10. Renderer and known gaps
 
-117. **Renderer stage 4, interiors** (M). Still drawn by the old `scene/renderer.ts` through mode `legacy` (`scene/engine.ts:70`): tunnel, mine and train; the cellar scenes (farm, shrine, the basement, passage, ninth fire, last match); the signalman's hut and the sawmill rooms, which wrongly show your cabin (need new kinds such as `hut` and `millroom`); Anca's shop and Ilinca's dispensary, which show the village (need `shop` and `dispensary`). Plan: one room painter reusing the cabin's lit pass.
-118. **Renderer stage 5, cleanup** (S to M). Adaptive quality and particle caps; delete `renderer.ts` and the legacy mode; write the scene rules into the content guide.
+117. **DONE** (2026-12-14): every interior has its own room painter (`scene/room.ts`, `scene/scenes/rooms.ts`) under a new `room` kind, which counts as shelter. See section 2.
+118. **DONE** (2026-12-14): `renderer.ts` and the legacy mode are gone; adaptive quality and light and particle caps are in; the scene rules and templates are in the content guide. See section 2.
 119. **Coat mending works only for the thin coat** (S). Only it is tagged `fabric_item`.
 120. **Burn marks on the floor can't be repaired** (S). There is no `floor` part.
 
@@ -246,4 +247,4 @@ Ranked within each group. Verdicts on the perspective doc's ideas are in bracket
 4. **Endings and people:** 55, 56, 58, 60, 61, 69. Then the threads 63 to 67.
 5. **Replayability:** 99, 100, then 101.
 6. **Learnable danger:** 113, 114, 115, with 78 and 79.
-7. **Renderer** 117 and 118 whenever there is a quiet day.
+7. **Renderer** 117 and 118 are done.

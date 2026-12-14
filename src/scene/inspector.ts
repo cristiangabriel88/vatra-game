@@ -95,6 +95,8 @@ function build(): HTMLElement {
   const cue = (id: string): HTMLElement => h('button', { onclick: () => emit({ type: 'cue', id }) }, id === 'flash' ? 'lightning' : id);
   const fx = h('input', { type: 'checkbox' }); fx.checked = true; fx.addEventListener('change', () => { sceneDebug.effects = fx.checked; });
   const inst = h('input', { type: 'checkbox' }); inst.addEventListener('change', () => { sceneDebug.instant = inst.checked; });
+  const qual = h('select', null, ...['auto', 'low', 'middle', 'full'].map((x, i) => h('option', { value: i - 1 }, x)));
+  qual.addEventListener('change', () => { sceneDebug.quality = Number(qual.value); });
   stat = h('pre', { style: 'margin:4px 0 0;color:#8a8' });
   const showable = ITEMS.filter((x) => x.comfort || x.light).map((x) => x.id).sort();
   return h('div', { id: 'scene-inspector', style: 'position:fixed;right:8px;bottom:8px;z-index:61;width:330px;max-height:86vh;overflow:auto;background:#000d;border:1px solid #444;padding:8px;font:12px/1.5 ui-monospace,monospace;color:#9c9' },
@@ -107,7 +109,7 @@ function build(): HTMLElement {
     many('objects', 'object', showable), many('stored', 'stored thing', ITEMS.filter((x) => !x.light && !x.fuel).map((x) => x.id).sort()),
     many('ups', 'upgrade', UPGRADES.map((x) => x.id)), many('marks', 'trace', Object.keys(MARKS)), many('people', 'resident', NPCS.map((x) => x.id)),
     h('div', null, ...['flash', 'figure', 'eyes', 'stag', 'knock', 'moths', 'shadow', 'bluefire', 'lightfar', 'shake'].map(cue)),
-    row('layer', view),
+    row('layer', view), row('quality', qual),
     h('div', null, h('label', { style: 'margin-right:8px' }, fx, ' effects'), h('label', { style: 'margin-right:8px' }, inst, ' no easing'), check('hots', 'show hotspots', drawHots)),
     stat,
   );
@@ -128,7 +130,7 @@ export function toggleInspector(): void {
 }
 setInterval(() => {
   if (!box || !stat) return;
-  stat.textContent = `${sceneDebug.fps.toFixed(0)} fps · frame ${sceneDebug.ms.toFixed(1)} ms · repaint ${sceneDebug.paintMs.toFixed(0)} ms`;
+  stat.textContent = `${sceneDebug.fps.toFixed(0)} fps · frame ${sceneDebug.ms.toFixed(1)} ms · repaint ${sceneDebug.paintMs.toFixed(0)} ms · quality ${['low', 'middle', 'full'][sceneDebug.level]}`;
   if (o.hots) drawHots();
 }, 500);
 window.addEventListener('keydown', (e) => { if (e.key === 'F2') { e.preventDefault(); toggleInspector(); } });

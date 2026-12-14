@@ -220,4 +220,24 @@ These hold for the cabin and for every other place, now and for any scene added 
 - A hotspot's `target` (`fire`, `door`, `window`, `pile:<class>`, `lamp:<item>`, `placed:<index>`) is matched to actions filed with `put(target, …)` in `src/ui/shell.ts`. A hub choice joins a target with `at: 'door'`. Every action must also remain in the side panel.
 - In a dev build, F2 (or `?scene`) opens the scene inspector: fire, hour, weather, stores, objects, damage, traces, cues, layers, hotspots, frame time.
 
-Places not yet moved to this pipeline are still drawn by `src/scene/renderer.ts`.
+- Every place goes through this pipeline: the cabin (`scenes/cabin.ts`), everything out of doors (`outdoor.ts`) and every other interior (`room.ts` and `scenes/rooms.ts`). Painting happens in a worker (`paint.worker.ts`); the page keeps the last picture until the new one is ready.
+- In every place, light comes in only where the painting has an opening for it (a window, a door, a gap in the roof), and only as much as the sky outside gives at that hour (`skyLight` in `outdoor.ts`, the same sun and moon the outdoor views use).
+
+### Adding a place out of doors
+
+1. Pick the view. A location is painted under its own id when its `kind` is one only it has; otherwise the kind's generic country (`forest`, `deepforest`, `clearing`, `stream`, `line`, `road`, `ridge`) is used. A scene that stands outside at an indoor place (the headframe, a tunnel mouth) goes in `OUT_SCENES`, and the view of an indoor location with no scene open goes in `OUT_LOCS`.
+2. Write `paint<Name>(p)` in `outdoor.ts` and add it to `PAINT`. Build it from the shared pieces (`ridge`, `fir`, `broadleaf`, `bole`, `grass`, `stone`, `pole`, buildings by `put`) at depths `d` from 0 (near) to 1 (the ridge). Set `p.hz` for the horizon, and push into `out.glows` (a lit window, a signal lamp) and `out.smoke` (a chimney) only what the state says is burning.
+3. Anything that changes the painting (snow, ice, a hearth relit, a story flag) must be in `OutModel` and in `outSignature`. Hour and weather are not: the light pass reads them every frame.
+
+### Adding a room
+
+1. Give the scene `kind: 'room'` (or `cellar`, `tunnel`, `mine`, `train`; all of these count as shelter). Map its id to a `RoomId` in `ROOMS` in `room.ts`; scenes not listed fall back on `BY_KIND`. If the room has a window or an open door, say what it looks out on in `WINDOW_VIEW`.
+2. In `deriveRoom`, add a `case` that pushes short words into `has` (and counts into `n`). A thing that can be taken is in `has` exactly while the choice that takes it is still on offer: use `live(s, scene, label)` and `done(s, scene, label)`, never a flag of the picture's own.
+3. In `scenes/rooms.ts`, write the painter and add it to `ROOM`. A room against its back wall starts from `shell()`; a tunnel, a mine level or a passage from `bore()` with `depth()`. Report every light: `out.lamps` for what stands in the room, `out.sky` for each opening, `out.fire` for a lit stove, `out.win` for a window, `out.hand` and `out.deep` for where a carried light is held and how far the dark runs. A place with no source and no opening is black, and stays black.
+4. Check it with the inspector (F2): every hour, a carried light and none, before and after each taking choice.
+
+### Cost
+
+- A painting is redone only when its signature changes; every frame after that is lighting alone.
+- The engine times the frames. Two slow stretches in a row (under 40 frames a second) step the quality down (`LEVELS` in `engine.ts`: fewer pixels, no grain, fewer sparks and smoke puffs, rain on the glass repainted less often); ten good seconds try the next level up, at most twice for a level that failed. The inspector's quality menu fixes a level by hand.
+- The lighting pass takes at most 12 lights (the strongest are kept) and 256 points of light (sparks, flames, smoke, eyes). Keep a new effect inside those.

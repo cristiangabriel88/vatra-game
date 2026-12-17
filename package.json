@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:single": "tsc --noEmit && vite build --mode single --outDir dist-single",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -17,6 +18,8 @@
   "devDependencies": {
     "@fontsource/bona-nova": "^5.3.1",
     "@fontsource/eb-garamond": "^5.1.0",
+    "@netlify/blobs": "^11.1.13",
+    "@netlify/functions": "^7.0.0",
     "@types/node": "^26.6.11",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",

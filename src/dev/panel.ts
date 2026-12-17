@@ -13,6 +13,7 @@ import { setNpc } from '../systems/npc';
 import { eligible, startEncounter, wantedBeats } from '../systems/scenes';
 import { advance, setWeather } from '../systems/world';
 import { canWet, WET_SLOTS, wornStack } from '../systems/wet';
+import { playTampered } from '../stats';
 import { $, G, act, h, onRender, render } from '../ui/core';
 
 let open = false;
@@ -22,7 +23,7 @@ const WX: Weather[] = ['clear', 'overcast', 'drizzle', 'rain', 'downpour', 'stor
 
 export function initDev(): void { onRender(() => { if (open && !busy) draw(); }); }
 let busy = false;
-export function toggleDev(): void { open = !open; $('dev').classList.toggle('open', open); if (open) draw(); }
+export function toggleDev(): void { open = !open; $('dev').classList.toggle('open', open); if (open) { if (G.playing) playTampered(G.s); draw(); } }
 
 const pick = (label: string, opts: string[], fn: (v: string) => void): HTMLElement => {
   const sel = h('select', null, h('option', { value: '' }, label), ...opts.map((o) => h('option', { value: o }, o)));

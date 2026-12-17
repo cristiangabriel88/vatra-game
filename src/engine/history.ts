@@ -35,6 +35,17 @@ export interface RunRecord {
   over: boolean;
   /** For a one-life death: what killed you. */
   cause?: string;
+  // ---- for the anonymous play statistics (src/stats.ts), only filled in on the real site
+  /** A random number for this playthrough, and whether this browser had played before it. */
+  rid?: string;
+  again?: boolean;
+  mins?: number;
+  sits?: number;
+  causes?: string[];
+  steps?: string[];
+  places?: string[];
+  /** The developer panel was opened in it: never counted. */
+  dev?: boolean;
 }
 
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
@@ -80,6 +91,16 @@ export function noteRun(s: GameState, extra: { over?: boolean; cause?: string } 
   }
   if (extra.over) r.over = true;
   if (extra.cause) r.cause = extra.cause;
+  saveHistory(rs);
+  return r;
+}
+
+/** Bring this run's record up to date, then change it: `fn` gets the record and all the records kept. */
+export function editRun(s: GameState, fn: (r: RunRecord, all: RunRecord[]) => void): RunRecord {
+  const fresh = noteRun(s);
+  const rs = loadHistory();
+  const r = rs.find((x) => x.seed === s.seed && x.mode === s.mode) ?? fresh;
+  fn(r, rs);
   saveHistory(rs);
   return r;
 }

@@ -18,5 +18,18 @@ and reloads the page when you edit code.
 
 ### A single file you can double-click
 
-`npm run build` produces `dist/index.html`, the whole game in one file.
+`npm run build:single` produces `dist-single/index.html`, the whole game in one file.
 Double-click it to play with no server at all.
+
+## The website
+
+playvatra.com is built by Netlify from the main branch with `npm run build`: a tiny page, with the code and the
+sounds in separate files beside it. Keep it that way: traffic is paid for by size, and most visitors are bots
+that only fetch the page.
+
+- A push deploys only when something the site is made of has changed (the `ignore` line in `netlify.toml`).
+- **Statistics:** tap the VATRA title five times, or open `/stats`. The passphrase is the `STATS_KEY` environment
+  variable in Netlify. The game sends one anonymous summary per playthrough (`src/stats.ts`), and the functions in
+  `netlify/functions` keep it in Netlify Blobs.
+- To try the statistics on this computer: `STATS_KEY=test npx netlify-cli dev`, then open `http://localhost:8888`.
+- `public/og.jpg` is the picture shown when the link is shared.

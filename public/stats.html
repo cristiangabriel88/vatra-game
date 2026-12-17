@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Vatra: statistics</title>
+<style>
+:root { --bg: #0b0d0c; --card: #111413; --line: #262b28; --ink: #cdbf9f; --dim: #9a937f; --amber: #d9903d; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 Georgia, 'Times New Roman', serif; font-variant-numeric: tabular-nums lining-nums; }
+main { max-width: 1120px; margin: 0 auto; padding: 28px 18px 80px; }
+h1 { font-size: 1.5rem; font-weight: 400; letter-spacing: .08em; margin: 0; }
+h2 { font-size: 1.05rem; font-weight: 400; margin: 0; }
+p { margin: 0; } a { color: var(--amber); }
+.dim { color: var(--dim); font-size: .86rem; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-bottom: 20px; align-items: center; }
+select, input[type=password], button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px; }
+button { cursor: pointer; } button:hover { border-color: var(--amber); }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+label { display: inline-flex; gap: 8px; align-items: center; }
+input[type=checkbox] { accent-color: var(--amber); width: 16px; height: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 16px; min-width: 0; }
+.tile b { display: block; font-weight: 400; font-size: 1.9rem; line-height: 1.2; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; margin-bottom: 12px; }
+.card > .dim { margin: 2px 0 12px; }
+.bar { display: grid; grid-template-columns: minmax(0, 10.5em) 1fr 6.2em; gap: 10px; align-items: center; padding: 3px 0; font-size: .92rem; }
+.bar:hover { background: #181c1a; }
+.bar .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .v { text-align: right; white-space: nowrap; } .bar .v i { font-style: normal; color: var(--dim); margin-left: 6px; font-size: .86em; }
+.track { height: 12px; } .fill { height: 100%; background: var(--amber); border-radius: 0 4px 4px 0; min-width: 2px; }
+.days { display: flex; align-items: flex-end; gap: 2px; height: 150px; border-bottom: 1px solid var(--line); }
+.days div { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
+.days div:hover { background: #181c1a; }
+.days span { display: block; width: 100%; max-width: 24px; background: var(--amber); border-radius: 4px 4px 0 0; }
+.ends { display: flex; justify-content: space-between; margin-top: 6px; }
+#tip { position: fixed; pointer-events: none; background: #1b201d; border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; font-size: .86rem; display: none; z-index: 2; max-width: 280px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; } th { text-align: left; font-weight: 400; color: var(--dim); }
+th, td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+#login { max-width: 340px; margin: 24vh auto 0; display: grid; gap: 12px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<form id="login" hidden>
+  <h1>Vatra: statistics</h1>
+  <label for="key">Passphrase</label>
+  <input id="key" type="password" autocomplete="current-password" required>
+  <button>Open</button>
+  <p id="msg" role="alert"></p>
+</form>
+<main id="page" hidden>
+  <header><h1>Vatra: statistics</h1><a href="/">Back to the game</a></header>
+  <div class="filters">
+    <label>Begun in <select id="range"><option value="7">the last 7 days</option><option value="30" selected>the last 30 days</option><option value="90">the last 90 days</option><option value="0">all time</option></select></label>
+    <label>Mode <select id="mode"><option value="">all</option><option value="forgiving">forgiving</option><option value="hard">hard</option><option value="permadeath">permadeath</option></select></label>
+    <label>Players <select id="who"><option value="">all</option><option value="new">new</option><option value="again">returning</option></select></label>
+    <label><input id="mine" type="checkbox"> Leave out my own games on this device</label>
+    <button id="out" type="button">Forget passphrase</button>
+  </div>
+  <div id="body" aria-live="polite"></div>
+</main>
+<div id="tip"></div>
+<script>
+'use strict';
+// Every value below comes from strangers' browsers: it is only ever put on the page as text.
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k != null) e.append(k); return e; };
+const DAY = 864e5;
+const KEY = 'vatra:stats-key', MINE = 'vatra:mine';
+const STEPS = { fire: 'Fed the fire', day2: 'Reached day 2', out: 'Reached another place', met: 'Met someone', home: 'Someone moved in', book: 'Read the record book', hearth1: 'Relit a hearth', hearth4: 'Four hearths at once', hearth8: 'All eight hearths', ending: 'Reached an ending' };
+const FATES = { kept: 'kept a fire', lived: 'lived with you', met: 'met', left: 'left', died: 'died' };
+const words = (id) => { const s = String(id).replace(/[_.:]+/g, ' ').trim(); return s ? s[0].toUpperCase() + s.slice(1) : 'Nowhere special'; };
+const place = (at) => at.startsWith('to:') ? 'On the way to ' + words(at.slice(3)).toLowerCase() : at === 'cabin' ? 'The cabin' : words(at);
+const time = (m) => m < 60 ? Math.round(m) + ' min' : m < 6000 ? (m / 60).toFixed(1) + ' h' : Math.round(m / 60) + ' h';
+const median = (xs) => { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b), i = s.length >> 1; return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2; };
+const pct = (n, of) => of ? Math.round(100 * n / of) + '%' : '0%';
+const tally = (xs) => { const m = new Map(); for (const x of xs) m.set(x, (m.get(x) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
+const date = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+const tip = $('tip');
+function hover(e, text) {
+  e.addEventListener('pointermove', (v) => { tip.textContent = text; tip.style.display = 'block'; tip.style.left = Math.min(v.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = Math.max(8, v.clientY - 36) + 'px'; });
+  e.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+}
+const card = (title, sub, ...kids) => el('section', 'card', el('h2', '', title), el('p', 'dim', sub), ...kids);
+const none = () => el('p', 'dim', 'Nothing yet.');
+/** Bars with the count, and the share of `of` beside it. */
+function bars(rows, of, most = 12) {
+  if (!rows.length) return none();
+  const max = Math.max(1, ...rows.map((r) => r[1])), box = el('div');
+  for (const [name, n, note] of rows.slice(0, most)) {
+    const fill = el('div', 'fill'); fill.style.width = 100 * n / max + '%'; if (!n) fill.style.visibility = 'hidden';
+    const row = el('div', 'bar', el('span', 'n', name), el('div', 'track', fill), el('span', 'v', String(n), el('i', '', pct(n, of))));
+    hover(row, `${name}: ${n} of ${of}${note ? ', ' + note : ''}`);
+    box.append(row);
+  }
+  if (rows.length > most) box.append(el('p', 'dim', `and ${rows.length - most} more`));
+  return box;
+}
+function daily(runs, from) {
+  const day0 = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d; };
+  const n = new Map(); for (const r of runs) { const k = day0(r.began).toDateString(); n.set(k, (n.get(k) || 0) + 1); }
+  const list = [], d = day0(from), end = day0(Date.now());
+  const weekly = (end - d) / DAY > 100;
+  while (d <= end) {
+    const start = +d; let c = 0;
+    for (let i = 0; i < (weekly ? 7 : 1); i++) { c += n.get(d.toDateString()) || 0; d.setDate(d.getDate() + 1); }
+    list.push([start, c]);
+  }
+  const max = Math.max(1, ...list.map((x) => x[1])), box = el('div', 'days');
+  for (const [t, c] of list) { const b = el('span'); b.style.height = 100 * c / max + '%'; const col = el('div', '', b); hover(col, `${weekly ? 'Week of ' : ''}${date(t)}: ${c}`); box.append(col); }
+  return card(weekly ? 'Playthroughs begun each week' : 'Playthroughs begun each day', `The most: ${max === 1 && !runs.length ? 0 : max}`, box, el('div', 'ends dim', el('span', '', date(list[0][0])), el('span', '', 'today')));
+}
+
+let all = [], left = 0, total = 0;
+function draw() {
+  const range = +$('range').value, mode = $('mode').value, who = $('who').value;
+  const since = range ? Date.now() - range * DAY : 0;
+  const runs = all.filter((r) => r.began >= since && (!mode || r.mode === mode) && (!who || r.again === (who === 'again')));
+  const N = runs.length, body = $('body');
+  if (!N) { body.replaceChildren(card('No playthroughs here yet', total ? 'None match these choices. Try a longer time.' : 'They appear here about a minute after someone begins or continues a game.')); return; }
+  const tile = (v, name, note) => el('div', 'card tile', el('b', '', v), name, el('p', 'dim', note));
+  const fresh = runs.filter((r) => !r.again).length, mins = runs.map((r) => r.mins);
+  // someone has stopped when nothing has come from the playthrough for two days and it did not finish
+  const stopped = runs.filter((r) => Date.now() - r.seen > 2 * DAY && !r.endings.length && !r.over);
+  const S = stopped.length;
+  const bucket = (d) => d <= 5 ? `Day ${d}` : d <= 10 ? 'Days 6 to 10' : d <= 20 ? 'Days 11 to 20' : d <= 40 ? 'Days 21 to 40' : 'After day 40';
+  const ORDER = ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Days 6 to 10', 'Days 11 to 20', 'Days 21 to 40', 'After day 40'];
+  const byDay = (xs) => { const m = new Map(tally(xs.map(bucket))); return ORDER.map((k) => [k, m.get(k) || 0]); };
+  const LOW = { warmth: 'Cold', food: 'Hungry', water: 'Thirsty', rest: 'Exhausted', mind: 'Low in mind', health: 'Badly hurt or ill' };
+  const people = {}; for (const r of runs) for (const [id, f] of Object.entries(r.fates)) { (people[id] ||= {})[f] = (people[id][f] || 0) + 1; }
+  const peopleRows = Object.entries(people).map(([id, f]) => [words(id), Object.values(f).reduce((a, b) => a + b, 0), Object.entries(f).map(([k, n]) => `${FATES[k]} ${n}`).join(', ')]).sort((a, b) => b[1] - a[1]);
+  const deaths = runs.reduce((a, r) => a + r.deaths, 0);
+  const oldest = runs.reduce((a, r) => Math.min(a, r.began), Date.now());
+
+  const head = el('tr', ''); for (const t of ['Last played', 'Player', 'Mode', 'Played', 'Sittings', 'Day', 'Deaths', 'Hearths', 'Stands at', 'Ending']) head.append(el('th', '', t));
+  const table = el('table', '', el('thead', '', head)), tb = el('tbody'); table.append(tb);
+  for (const r of [...runs].sort((a, b) => b.seen - a.seen).slice(0, 50)) {
+    const tr = el('tr');
+    for (const v of [new Date(r.seen).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), (r.again ? 'returning' : 'new') + (r.touch ? ', touch' : ''), r.mode, time(r.mins), r.sits, r.day, r.deaths, r.hearths, place(r.stop.at), r.endings.map(words).join(', ') || (r.over ? 'died' : '')]) tr.append(el('td', '', String(v)));
+    tb.append(tr);
+  }
+  body.replaceChildren(
+    el('div', 'tiles',
+      tile(String(N), 'playthroughs', `${new Set(runs.filter((r) => Date.now() - r.seen < DAY).map((r) => r.id)).size} active in the last 24 hours`),
+      tile(String(fresh), 'new players', `${N - fresh} begun by returning players`),
+      tile(time(median(mins)), 'typical time played', `${time(mins.reduce((a, b) => a + b, 0))} in all, longest ${time(Math.max(...mins))}`),
+      tile(String(median(runs.map((r) => r.day))), 'typical day reached', `furthest: day ${Math.max(...runs.map((r) => r.day))}`),
+      tile(pct(runs.filter((r) => r.sits > 1).length, N), 'came back to their game', 'played it in more than one sitting'),
+      tile(pct(runs.filter((r) => r.endings.length).length, N), 'reached an ending', `${deaths} deaths in all`)),
+    daily(runs, since || oldest),
+    el('div', 'grid', ''),
+  );
+  const g = body.querySelector('.grid'); body.children[1].style.marginBottom = '12px';
+  g.append(
+    card('How far into the story', `Share of the ${N} playthroughs that got to each step`, bars(Object.entries(STEPS).map(([k, n]) => [n, runs.filter((r) => r.steps.includes(k)).length]), N)),
+    card('Furthest day reached', 'All playthroughs', bars(byDay(runs.map((r) => Math.max(1, r.day))), N)),
+    card('The day they stopped', `${S} unfinished playthroughs with nothing new for two days`, S ? bars(byDay(stopped.map((r) => Math.max(1, r.stop.day))), S) : none()),
+    card('Where they stopped', `The same ${S}: the place they were last in`, bars(tally(stopped.map((r) => place(r.stop.at))), S)),
+    card('In the middle of', `The same ${S}: the scene that was open`, bars(tally(stopped.filter((r) => r.stop.scene && r.stop.scene !== 'hub').map((r) => words(r.stop.scene))), S)),
+    card('How they were doing when they stopped', `The same ${S}: a need below 25 of 100`, bars(Object.entries(LOW).map(([k, n]) => [n, stopped.filter((r) => r.stop[k] < 25).length]).sort((a, b) => b[1] - a[1]), S)),
+    card('Causes of death', 'Share of the deaths recorded', (() => { const c = runs.flatMap((r) => r.causes); return bars(tally(c.map(words)), c.length); })()),
+    card('Endings', 'Share of playthroughs', bars(tally(runs.flatMap((r) => r.endings.map(words))), N)),
+    card('People met', 'Share of playthroughs. Point at a name to see what became of them.', bars(peopleRows, N, 30)),
+    card('Places reached', 'Share of playthroughs', bars(tally(runs.flatMap((r) => r.places.map(words))), N, 30)),
+    card('How they play', 'Share of playthroughs', bars([...tally(runs.map((r) => 'Mode: ' + r.mode)), ['On a touch screen', runs.filter((r) => r.touch).length], ['With sound on', runs.filter((r) => r.sound).length]], N)),
+  );
+  body.append(card('Latest playthroughs', N > 50 ? `The last 50 of ${N}` : `All ${N}`, el('div', 'scroll', table)));
+  if (left) body.append(el('p', 'dim', `${left} older playthroughs are not shown: there are too many to load at once.`));
+}
+
+const ask = (msg) => { $('page').hidden = true; $('login').hidden = false; $('msg').textContent = msg || ''; $('key').focus(); };
+async function load() {
+  const key = localStorage.getItem(KEY);
+  if (!key) return ask();
+  const days = +$('range').value;
+  const from = days ? new Date(Date.now() - days * DAY).toISOString().slice(0, 7) : '';
+  try {
+    const res = await fetch('/api/stats?from=' + from, { headers: { 'x-stats-key': encodeURIComponent(key) } });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { localStorage.removeItem(KEY); return ask(data.error); }
+    if (!res.ok) return ask(data.error || (res.status === 429 ? 'Too many tries. Wait a minute.' : `The server answered ${res.status}. Try again.`));
+    all = data.runs; left = data.left; total = data.total;
+    $('login').hidden = true; $('page').hidden = false;
+    draw();
+  } catch { ask('The statistics could not be reached. Try again.'); }
+}
+$('login').addEventListener('submit', (e) => { e.preventDefault(); localStorage.setItem(KEY, $('key').value); $('key').value = ''; load(); });
+$('range').addEventListener('change', load);
+for (const id of ['mode', 'who']) $(id).addEventListener('change', draw);
+$('mine').checked = localStorage.getItem(MINE) === '1';
+$('mine').addEventListener('change', (e) => { if (e.target.checked) localStorage.setItem(MINE, '1'); else localStorage.removeItem(MINE); });
+$('out').addEventListener('click', () => { localStorage.removeItem(KEY); ask(); });
+load();
+</script>
+</body>
+</html>

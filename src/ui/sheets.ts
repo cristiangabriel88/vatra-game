@@ -21,6 +21,7 @@ import { beginTalk, buyPrice, isHere, nameOf, npcOf, sellPrice, shortOf, stockOf
 import { defenceFactor, talkId } from '../systems/scenes';
 import { HOME, closedWay, crossMinutes, crossRouteMinutes, depart, knownLocations, routeMinutes, routesOf } from '../systems/travel';
 import { $, G, act, closeModal, h, hooks, onRender, render, showTitle, stir, toast } from './core';
+import { playStarted } from '../stats';
 import { showHistory } from './history';
 import { openSheet } from './shell';
 
@@ -582,7 +583,7 @@ function menu(s: GameState): (HTMLElement | null)[] {
     out.push(h('div', { class: 'row' }, h('span', null, `Place ${id.slice(4)}`, h('span', { class: 'n' }, inf ? `  day ${inf.day}, ${new Date(inf.when).toLocaleDateString()}` : '  empty')),
       h('span', { class: 'btns', style: 'margin:0' },
         b('Keep here', () => { store.save(s, id); toast('kept'); render(); }, !s.scene || s.scene === 'hub', 'Not in the middle of something.'),
-        inf ? b('Go back to it', () => { const r = store.load(id); if (r) { G.s = r; G.sheet = null; toast('returned'); render(); } }) : null)));
+        inf ? b('Go back to it', () => { const r = store.load(id); if (r) { G.s = r; G.sheet = null; toast('returned'); render(); playStarted(r, st.audio); } }) : null)));
   }
   out.push(h('div', { class: 'btns', style: 'margin-top:10px' },
     b('Save to a file', () => {
@@ -595,7 +596,7 @@ function menu(s: GameState): (HTMLElement | null)[] {
         const text = await f.files?.[0]?.text();
         const r = text ? store.unpack(text) : null;
         if (!r) { toast('that file could not be read'); return; }
-        G.s = r; G.sheet = null; store.save(r, 'auto'); toast('loaded'); render();
+        G.s = r; G.sheet = null; store.save(r, 'auto'); toast('loaded'); render(); playStarted(r, st.audio);
       });
       f.click();
     }),
@@ -605,6 +606,7 @@ function menu(s: GameState): (HTMLElement | null)[] {
   const found = ENDINGS.filter((e) => seen.includes(e.id)).map((e) => e.title);
   if (found.length) out.push(h('p', { class: 'note' }, found.join('   ')));
   out.push(h('div', { class: 'btns' }, b('What the valley remembers', () => showHistory(() => { closeModal(); render(); }))));
+  if (location.hostname === 'playvatra.com') out.push(h('p', { class: 'note' }, 'The site counts playthroughs and how far they get, without names or cookies, to make the game better.'));
   out.push(h('div', { class: 'credit-line' }, h('a', { href: 'https://cristiangabriel.dev', target: '_blank', rel: 'noopener' }, 'cristiangabriel.dev')));
   return out;
 }

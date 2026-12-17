@@ -12,6 +12,7 @@ import { resolveText } from '../engine/cond';
 import { afterCabin, begin } from '../game';
 import { deathScar } from '../systems/dark';
 import { beginAct, enterScene } from '../systems/scenes';
+import { playLeft, playNoted, playStarted } from '../stats';
 
 export type SheetId = 'pack' | 'make' | 'cabin' | 'map' | 'journal' | 'people' | 'trade' | 'menu';
 
@@ -79,7 +80,7 @@ export function act(fn: () => void): void {
   if (s.trade) G.sheet = 'trade';
   else if (G.sheet === 'trade') G.sheet = null;
   if (s.where.at !== 'cabin' && (G.sheet === 'cabin' || G.sheet === 'map')) G.sheet = null;
-  if (s.lastDay !== day0) { store.save(s, 'dawn'); noteRun(s); toast(`day ${dayOf(s)}`); }
+  if (s.lastDay !== day0) { store.save(s, 'dawn'); noteRun(s); playNoted(s, 'dawn', G.settings.audio); toast(`day ${dayOf(s)}`); }
   store.save(s, 'auto');
   render();
 }
@@ -110,6 +111,7 @@ function start(s: GameState): void {
   closeModal();
   hooks.started();
   render();
+  playStarted(s, G.settings.audio);
 }
 
 export function newRun(mode: Mode): void {
@@ -129,8 +131,17 @@ export function resume(slot: store.SlotId): boolean {
   return true;
 }
 
+// five taps on the title, one after another, open the author's statistics (public/stats.html, behind a passphrase)
+let knocks: number[] = [];
+function knock(): void {
+  const now = Date.now();
+  knocks = [...knocks.filter((t) => now - t < 3000), now];
+  if (knocks.length >= 5) { knocks = []; if (location.protocol.startsWith('http')) location.href = '/stats.html'; }
+}
+
 export function showTitle(): void {
   G.playing = false;
+  playLeft();
   const auto = store.info('auto');
   const seen = store.loadEndings();
   const listen = h('button', {
@@ -143,7 +154,7 @@ export function showTitle(): void {
   }, G.settings.audio ? 'Sound is on' : 'Sound is off', h('small', null, 'Best with headphones.'));
   const manual = (['slot1', 'slot2', 'slot3'] as store.SlotId[]).map((id) => store.info(id)).filter(Boolean) as store.SlotInfo[];
   const m = modal(
-    h('h1', null, 'VATRA'),
+    h('h1', { onclick: knock }, 'VATRA'),
     h('div', { class: 'sub' }, 'the listening woods'),
     h('div', { class: 'choices' },
       auto ? choice('Continue', `Day ${auto.day}, ${auto.mode}`, () => { resume('auto') || newRun('forgiving'); }) : null,
@@ -167,6 +178,7 @@ export function showDeath(): void {
   const line = DEATHS[c] ?? (c ? (/^[A-Z]/.test(c) ? c : `You ${c}`) + (/[.!?]$/.test(c) ? '' : '.') : 'The valley keeps you.');
   const perm = s.mode === 'permadeath';
   noteRun(s, perm ? { over: true, cause: c } : {});
+  playNoted(s, 'death', G.settings.audio, c || 'unknown');
   if (perm) { for (const k of ['auto', 'dawn', 'backup'] as store.SlotId[]) store.wipe(k); }
   modal(
     h('h2', null, perm ? 'The fire goes out' : 'Dark'),
@@ -210,6 +222,7 @@ export function showEnding(): void {
   const e = ENDING[s.ended ?? ''];
   store.recordEnding(s.ended ?? '');
   noteRun(s);
+  playNoted(s, 'ending', G.settings.audio);
   modal(
     h('h2', null, e?.title ?? 'An ending'),
     ...(e?.text ?? []).map((t) => resolveText(s, t)).filter(Boolean).map((t) => h('p', null, t)),

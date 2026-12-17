@@ -1,4 +1,6 @@
 node_modules
 dist
+dist-single
+.netlify
 /sounds/
 explore-unseen.txt

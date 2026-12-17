@@ -168,7 +168,7 @@ for (const e of Object.keys(ENDING)) { let found = false; const f = (o: any): vo
   const DASH = '\u2014';
   const root = join(import.meta.dirname, '..');
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
-    d.isDirectory() ? (['node_modules', 'dist', 'dist-single', '.netlify', '.git', 'sounds'].includes(d.name) ? [] : files(join(dir, d.name))) : /\.(ts|js|mjs|cjs|css|html|md|json)$/.test(d.name) ? [join(dir, d.name)] : []);
+    d.isDirectory() ? (['node_modules', 'dist', 'dist-single', 'netlify-upload', '.netlify', '.git', 'sounds'].includes(d.name) ? [] : files(join(dir, d.name))) : /\.(ts|js|mjs|cjs|css|html|md|json)$/.test(d.name) ? [join(dir, d.name)] : []);
   for (const f of files(root)) readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
     if (line.includes(DASH)) err(`${relative(root, f)}:${i + 1}: em dash; use a comma, colon, full stop, or an ellipsis for broken-off speech`);
   });

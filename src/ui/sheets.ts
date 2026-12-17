@@ -20,7 +20,7 @@ import { isGuest, testAll } from '../engine/cond';
 import { beginTalk, buyPrice, isHere, nameOf, npcOf, sellPrice, shortOf, stockOf } from '../systems/npc';
 import { defenceFactor, talkId } from '../systems/scenes';
 import { HOME, closedWay, crossMinutes, crossRouteMinutes, depart, knownLocations, routeMinutes, routesOf } from '../systems/travel';
-import { $, G, act, closeModal, h, hooks, onRender, render, showTitle, stir, toast } from './core';
+import { $, G, act, closeModal, credits, h, hooks, onRender, render, showTitle, stir, toast } from './core';
 import { playStarted } from '../stats';
 import { showHistory } from './history';
 import { openSheet } from './shell';
@@ -607,7 +607,7 @@ function menu(s: GameState): (HTMLElement | null)[] {
   if (found.length) out.push(h('p', { class: 'note' }, found.join('   ')));
   out.push(h('div', { class: 'btns' }, b('What the valley remembers', () => showHistory(() => { closeModal(); render(); }))));
   if (location.hostname === 'playvatra.com') out.push(h('p', { class: 'note' }, 'The site counts playthroughs and how far they get, without names or cookies, to make the game better.'));
-  out.push(h('div', { class: 'credit-line' }, h('a', { href: 'https://cristiangabriel.dev', target: '_blank', rel: 'noopener' }, 'cristiangabriel.dev')));
+  out.push(h('div', { class: 'credit-line' }, ...credits()));
   return out;
 }
 

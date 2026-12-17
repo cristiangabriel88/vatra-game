@@ -1,9 +1,6 @@
 [build]
   command = "npm run build"
   publish = "dist"
-  # A production deploy costs credits, so a push that changes nothing on the site is not deployed (exit 0 skips it).
-  # The same commit built again is a deploy asked for by hand, and always goes through.
-  ignore = '[ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- src public netlify index.html package.json package-lock.json vite.config.ts tsconfig.json netlify.toml'
 
 [build.environment]
   NODE_VERSION = "22"

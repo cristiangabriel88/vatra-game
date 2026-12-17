@@ -23,12 +23,15 @@ Double-click it to play with no server at all.
 
 ## The website
 
-playvatra.com is built by Netlify from the main branch with `npm run build`: a tiny page, with the code and the
-sounds in separate files beside it. Keep it that way: traffic is paid for by size, and most visitors are bots
+playvatra.com is put up by hand. Run `npm run upload`, then drag the `netlify-upload` folder it makes onto the
+project's Deploys page in Netlify, which builds the site and its functions. (Dragging `dist` leaves the statistics out.)
+A push to GitHub does not change the site.
+
+The site is a tiny page, with the code and the sounds in separate files beside it. Keep it that way: traffic is paid for by size, and most visitors are bots
 that only fetch the page.
 
-- A push deploys only when something the site is made of has changed (the `ignore` line in `netlify.toml`).
-- **Statistics:** tap the VATRA title five times, or open `/stats`. The passphrase is the `STATS_KEY` environment
+- Every upload costs 15 of the month's 300 credits.
+- **Statistics:** tap the VATRA title five times, or open `/stats.html`. The passphrase is the `STATS_KEY` environment
   variable in Netlify. The game sends one anonymous summary per playthrough (`src/stats.ts`), and the functions in
   `netlify/functions` keep it in Netlify Blobs.
 - To try the statistics on this computer: `STATS_KEY=test npx netlify-cli dev`, then open `http://localhost:8888`.

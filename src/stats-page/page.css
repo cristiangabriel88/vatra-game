@@ -1,0 +1,83 @@
+/* The author's statistics, in the game's own hand: the same faces, colours, hairlines and ember bars (src/ui/style.css). */
+:root {
+  --bg: #0b0d0c; --line: #262b28; --ink: #cdbf9f; --bright: #eadcb8; --dim: #918b78; --amber: #d9903d; --rust: #c9694f;
+  --serif: 'EB Garamond', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --italic: 'Bona Nova', var(--serif);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { overflow-x: clip; font-size: clamp(17px, 0.5vw + 12px, 20px); }
+body { margin: 0; overflow-x: clip; min-height: 100vh; background: var(--bg); color: var(--ink); font-family: var(--serif); line-height: 1.45; -webkit-font-smoothing: antialiased; }
+p { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 1px solid var(--amber); outline-offset: 4px; }
+::selection { background: #2f4a3a; }
+h1 { font-weight: 400; letter-spacing: 0.5em; font-size: 2.3rem; line-height: 1.2; margin: 0 -0.5em 0 0; color: var(--bright); text-shadow: 0 0 40px rgba(217, 144, 61, .45); }
+.sub { font-style: italic; font-family: var(--italic); color: var(--dim); letter-spacing: 0.08em; margin-top: 4px; }
+footer button, footer a, #login button, #login .home { border-bottom: 1px solid var(--line); transition: color .25s, border-color .25s; }
+footer button:hover, footer a:hover, #login button:hover, #login .home:hover { color: #f4e7c5; border-bottom-color: var(--amber); }
+
+#login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px; text-align: center; background: #040505; }
+#login label { margin-top: 48px; font-variant: small-caps; letter-spacing: 0.16em; color: var(--dim); }
+#login input { width: min(18rem, 80vw); margin: 6px 0 20px; padding: 6px; font: inherit; color: var(--bright); text-align: center; letter-spacing: 0.15em; background: none; border: 0; border-bottom: 1px solid #4d4b43; border-radius: 0; outline: 0; }
+#login input:focus { border-bottom-color: var(--amber); box-shadow: 0 8px 12px -12px var(--amber); }
+#msg { min-height: 3em; margin-top: 18px; color: var(--rust); font-style: italic; font-family: var(--italic); }
+#login .home { color: var(--dim); font-size: 0.85em; }
+
+#page { max-width: 64rem; margin: 0 auto; padding: 3rem clamp(18px, 4vw, 40px) 3rem; }
+#page header { text-align: center; margin-bottom: 2.2rem; }
+#filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 2.6rem; padding: 0.7rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px 1rem; }
+.chips button { color: var(--dim); font-variant: small-caps; letter-spacing: 0.1em; border-bottom: 1px solid transparent; transition: color .25s; }
+.chips button:hover { color: var(--ink); }
+.chips button[aria-pressed=true] { color: var(--bright); border-bottom-color: var(--amber); }
+
+.sums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem 1.5rem; margin: 2.6rem 0 3rem; text-align: center; }
+.sums b { display: block; font-weight: 400; font-size: 2.7rem; line-height: 1.1; color: var(--bright); text-shadow: 0 0 34px rgba(217, 144, 61, .28); }
+.sums span { font-variant: small-caps; letter-spacing: 0.12em; }
+.quiet { font-style: italic; font-family: var(--italic); color: var(--dim); font-size: 0.84rem; }
+
+section { min-width: 0; }
+h2 { margin: 0; padding-bottom: 4px; font-weight: 400; font-variant: small-caps; letter-spacing: 0.16em; color: var(--amber); font-size: 1.05rem; border-bottom: 1px solid #3a3226; }
+section > .quiet { margin: 6px 0 12px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.6rem 3.4rem; margin: 2.8rem 0; }
+
+/* a bar is the game's own body and fire gauge: a hairline with a lit part */
+.bar { padding: 4px 0 7px; }
+.bar div { display: flex; align-items: baseline; gap: 10px; }
+.bar .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .v { color: var(--bright); }
+.bar .p { width: 2.9em; text-align: right; color: var(--dim); font-size: 0.86em; }
+.bar > i { display: block; height: 1px; margin-top: 4px; background: var(--line); position: relative; }
+.bar > i b { position: absolute; left: 0; top: -1px; height: 3px; border-radius: 0 2px 2px 0; background: var(--amber); box-shadow: 0 0 9px rgba(217, 144, 61, .6); }
+.bar:hover .n { color: #f4e7c5; }
+.bar.none .n, .bar.none .v { color: var(--dim); }
+
+.days { display: flex; align-items: flex-end; height: 8.5rem; border-bottom: 1px solid var(--line); margin-top: 1rem; }
+.days div { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 1px; }
+.days span { width: 100%; max-width: 10px; border-radius: 3px 3px 0 0; background: #8f5524 linear-gradient(to top, #8f5524, var(--amber)) bottom / 100% 8.5rem no-repeat; box-shadow: 0 -2px 12px -2px rgba(217, 144, 61, .5); }
+.days div:hover span { background: #f0b467; }
+.ends { display: flex; justify-content: space-between; margin-top: 5px; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+th { text-align: left; font-weight: 400; font-variant: small-caps; letter-spacing: 0.1em; color: var(--dim); }
+th, td { padding: 5px 16px 5px 0; white-space: nowrap; border-bottom: 1px solid #171a18; }
+td:first-child { color: var(--bright); }
+tbody tr:hover td { color: #f4e7c5; }
+
+footer { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 12px 2.4rem; margin-top: 3.4rem; color: var(--dim); font-size: 0.88rem; }
+footer label { cursor: pointer; }
+footer input { accent-color: var(--amber); vertical-align: -1px; margin-right: 4px; }
+#tip { position: fixed; z-index: 2; display: none; pointer-events: none; max-width: 300px; padding: 2px 10px 3px; font-style: italic; font-family: var(--italic); font-size: 0.84rem; color: #cfc4a8; background: rgba(6, 7, 6, .94); border: 1px solid var(--line); }
+
+@media (max-width: 760px) {
+  #page { padding-top: 2rem; }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 2.2rem; }
+  .sums { grid-template-columns: repeat(2, 1fr); gap: 1.6rem 1rem; }
+  .sums b { font-size: 2.2rem; }
+  .sums span { letter-spacing: 0.06em; }
+  #filters { flex-direction: column; align-items: center; }
+  .chips { justify-content: center; }
+}

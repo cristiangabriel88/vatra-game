@@ -10,6 +10,6 @@ export default defineConfig(({ mode }) => {
     base: './',
     plugins: single ? [viteSingleFile()] : [],
     publicDir: single ? false : 'public',
-    build: { target: 'es2022', chunkSizeWarningLimit: 4000 },
+    build: { target: 'es2022', chunkSizeWarningLimit: 4000, rollupOptions: { input: single ? 'index.html' : ['index.html', 'stats.html'] } },
   };
 });

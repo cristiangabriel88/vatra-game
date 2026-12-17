@@ -139,6 +139,12 @@ function knock(): void {
   if (knocks.length >= 5) { knocks = []; if (location.protocol.startsWith('http')) location.href = '/stats.html'; }
 }
 
+/** The author's two links, at the foot of the title and of the menu. */
+export const credits = (): HTMLElement[] => [
+  h('a', { href: 'https://ko-fi.com/s/1bd08ce885', target: '_blank', rel: 'noopener' }, 'support the game on Ko-fi'),
+  h('a', { href: 'https://cristiangabriel.dev', target: '_blank', rel: 'noopener' }, 'cristiangabriel.dev'),
+];
+
 export function showTitle(): void {
   G.playing = false;
   playLeft();
@@ -169,7 +175,7 @@ export function showTitle(): void {
   );
   // the title is black from the first frame: no fading the scene out behind it, only the words come up
   m.classList.add('title');
-  m.append(h('a', { class: 'credit', href: 'https://cristiangabriel.dev', target: '_blank', rel: 'noopener' }, 'cristiangabriel.dev'));
+  m.append(h('div', { class: 'credit' }, ...credits()));
 }
 
 export function showDeath(): void {
